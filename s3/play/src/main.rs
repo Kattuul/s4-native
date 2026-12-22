@@ -1,4 +1,4 @@
-//! Plays the lifted Settlers III: `s3play [game dir] [--scale pixelart|linear|nearest|integer] [--windowed]`.
+//! Plays the lifted Settlers III: `s3play [game dir] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--windowed]`.
 //!
 //! The game runs on its own thread (the lifted code, with the Windows functions it imports implemented
 //! by `s4-host`); this thread owns the SDL3 window: it shows the guest's screen, turns SDL's mouse,
@@ -9,7 +9,9 @@
 mod audio;
 #[path = "../../../s4/play/src/keys.rs"]
 mod keys;
+mod filter;
 
+use filter::Filter;
 use s4_host::{present, user32};
 use sdl3_sys::everything::*;
 use std::ffi::{c_int, c_void, CStr, CString};
@@ -32,11 +34,17 @@ struct App {
     window: *mut SDL_Window,
     renderer: *mut SDL_Renderer,
     texture: *mut SDL_Texture,
-    /// The guest screen size the texture and the renderer's logical size currently have.
+    /// The guest screen size, also used for mouse and cursor coordinates.
+    /// The presented texture can be larger when a filter is active.
     shown: (u32, u32),
     /// How the game's picture is scaled to the window (`--scale`, `S4_SCALE`).
     scale: Scale,
+    /// Optional pixel-art pre-upscale (`--filter`, `S4_FILTER`).
+    filter: Filter,
+    /// The unmodified guest frame (also used by the frame-dump test hooks).
     frame: Option<std::sync::Arc<present::Frame>>,
+    /// Cached filtered texture frame; invalidated whenever a new guest frame arrives.
+    filtered: Option<present::Frame>,
     seen: u64,
     seen_at_report: u64,
     /// S4_AUTODRAG="x0,y0,x1,y1@secs[:l|r|R]": press at (x0,y0), move to (x1,y1) over 2 s in steps, release. 'R': a right
@@ -101,21 +109,49 @@ fn sdl_error() -> String {
 }
 
 impl App {
-    fn new(window_size: (i32, i32), scale: Scale, fullscreen: bool) -> App {
+    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, fullscreen: bool, display: SDL_DisplayID) -> App {
         let title = CString::new(std::env::var("S4_TITLE").unwrap_or_else(|_| "The Settlers IV (native)".into())).unwrap();
-        let mut flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-        if fullscreen {
-            flags |= SDL_WINDOW_FULLSCREEN;
-        }
+        // Vollbild wird erst nach der Positionierung auf dem Ziel-Monitor aktiviert.
+        let flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
         let (window, renderer) = unsafe {
             let window = SDL_CreateWindow(title.as_ptr(), window_size.0, window_size.1, flags);
             assert!(!window.is_null(), "cannot create a window: {}", sdl_error());
+            if display != 0 {
+                let mut b = SDL_Rect { x: 0, y: 0, w: 0, h: 0 };
+                if SDL_GetDisplayBounds(display, &mut b) {
+                    SDL_SetWindowPosition(window, b.x, b.y);
+                }
+            }
+            // Bildwiederholrate (Hz) des Ziel-Monitors automatisch erkennen.
+            let mut hz: f32 = 0.0;
+            if display != 0 {
+                let m = SDL_GetCurrentDisplayMode(display);
+                if !m.is_null() {
+                    hz = (*m).refresh_rate;
+                }
+            }
+            if fullscreen {
+                if display != 0 {
+                    let m = SDL_GetCurrentDisplayMode(display);
+                    if !m.is_null() {
+                        // Nativen Modus des Monitors uebernehmen (Aufloesung UND Hz).
+                        SDL_SetWindowFullscreenMode(window, m);
+                    }
+                }
+                SDL_SetWindowFullscreen(window, true);
+            }
             let renderer = SDL_CreateRenderer(window, null());
             assert!(!renderer.is_null(), "cannot create a renderer: {}", sdl_error());
-            if std::env::var_os("S4_VSYNC").is_some() {
+            // VSync standardmaessig an (Present an die Monitor-Hz koppeln), S4_VSYNC=0 schaltet ab.
+            let vsync = std::env::var("S4_VSYNC").map(|v| v != "0").unwrap_or(true);
+            if vsync {
                 SDL_SetRenderVSync(renderer, 1);
             }
-            SDL_SetRenderLogicalPresentation(renderer, 800, 600, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+            if hz > 0.0 {
+                eprintln!("display refresh rate: {:.2} Hz, vsync {}", hz, if vsync { "on" } else { "off" });
+            }
+            let filter_factor = filter.factor() as c_int;
+            SDL_SetRenderLogicalPresentation(renderer, 800 * filter_factor, 600 * filter_factor, scale.presentation());
             let started = SDL_StartTextInput(window);
             if std::env::var_os("S4_INPUT_TRACE").is_some() {
                 eprintln!("text input started: {started}, active: {}", SDL_TextInputActive(window));
@@ -128,7 +164,9 @@ impl App {
             texture: null_mut(),
             shown: (800, 600),
             scale,
+            filter,
             frame: None,
+            filtered: None,
             seen: 0,
             seen_at_report: 0,
             drags: std::env::var("S4_AUTODRAG").unwrap_or_default().split(';').filter_map(|d| { let (c, rest) = d.split_once('@')?; let v: Vec<i32> = c.split(',').filter_map(|n| n.trim().parse().ok()).collect(); let (t, k) = rest.split_once(':').unwrap_or((rest, "r")); (v.len() == 4).then(|| (v[0], v[1], v[2], v[3], t.trim().parse().unwrap_or(0.0), k.chars().next().unwrap_or('r'))) }).collect(),
@@ -163,6 +201,12 @@ impl App {
         let (mut w, mut h) = (0, 0);
         unsafe { SDL_GetWindowSizeInPixels(self.window, &mut w, &mut h) };
         (w as f32 / self.shown.0 as f32).min(h as f32 / self.shown.1 as f32).max(0.01)
+    }
+
+    /// Converts guest coordinates to the renderer's (possibly filtered) logical coordinates.
+    fn render_point(&self, x: f32, y: f32) -> (f32, f32) {
+        let factor = self.filter.factor() as f32;
+        (x * factor, y * factor)
     }
 
     fn flags(&self) -> u32 {
@@ -205,7 +249,8 @@ impl App {
             SDL_SetWindowRelativeMouseMode(self.window, on);
             if !on {
                 let (mut wx, mut wy) = (0.0, 0.0);
-                SDL_RenderCoordinatesToWindow(self.renderer, self.mouse.0 as f32, self.mouse.1 as f32, &mut wx, &mut wy);
+                let (rx, ry) = self.render_point(self.mouse.0 as f32, self.mouse.1 as f32);
+                SDL_RenderCoordinatesToWindow(self.renderer, rx, ry, &mut wx, &mut wy);
                 SDL_WarpMouseInWindow(self.window, wx, wy);
                 self.last_real = (self.mouse.0 as f32, self.mouse.1 as f32);
             }
@@ -219,7 +264,8 @@ impl App {
         }
         let (mut wx, mut wy) = (0.0, 0.0);
         unsafe {
-            SDL_RenderCoordinatesToWindow(self.renderer, self.mouse.0 as f32, self.mouse.1 as f32, &mut wx, &mut wy);
+            let (rx, ry) = self.render_point(self.mouse.0 as f32, self.mouse.1 as f32);
+            SDL_RenderCoordinatesToWindow(self.renderer, rx, ry, &mut wx, &mut wy);
             SDL_WarpMouseInWindow(self.window, wx, wy);
         }
         self.last_real = (self.mouse.0 as f32, self.mouse.1 as f32);
@@ -242,8 +288,15 @@ impl App {
                 SDL_EVENT_WINDOW_EXPOSED | SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_SHOWN => self.redraw = true,
                 SDL_EVENT_MOUSE_MOTION => {
                     let (w, h) = (self.shown.0 as f32, self.shown.1 as f32);
-                    // Window coordinates -> the renderer's logical (guest) coordinates, letterbox included.
+                    // Window coordinates -> renderer coordinates, letterbox included. A filter
+                    // doubles the renderer's logical size; convert back to guest pixels so input,
+                    // relative camera motion and the game's cursor keep their original scale.
                     SDL_ConvertEventToRenderCoordinates(self.renderer, ev);
+                    let filter_factor = self.filter.factor() as f32;
+                    ev.motion.x /= filter_factor;
+                    ev.motion.y /= filter_factor;
+                    ev.motion.xrel /= filter_factor;
+                    ev.motion.yrel /= filter_factor;
                     if self.relative {
                         // The cursor stays; the movement goes to the DirectInput mouse (game pixels, fractions kept).
                         self.rel_resid.0 += ev.motion.xrel;
@@ -470,8 +523,8 @@ impl App {
                 if !self.seq_done[i] && now >= t {
                     self.seq_done[i] = true;
                     let mut out = format!("P6\n{} {}\n255\n", f.w, f.h).into_bytes();
-                    for p in &f.pixels {
-                        out.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8]);
+                    for p in f.pixels.chunks_exact(4) {
+                        out.extend_from_slice(&[p[0], p[1], p[2]]);
                     }
                     let _ = std::fs::write(format!("{path}.{i}.ppm"), out);
                 }
@@ -513,8 +566,8 @@ impl App {
             if now >= std::env::var("S4_FRAME_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0) {
                 self.dumped = true;
                 let mut out = format!("P6\n{} {}\n255\n", f.w, f.h).into_bytes();
-                for p in &f.pixels {
-                    out.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8]);
+                for p in f.pixels.chunks_exact(4) {
+                    out.extend_from_slice(&[p[0], p[1], p[2]]);
                 }
                 let _ = std::fs::write(path, out);
             }
@@ -582,6 +635,7 @@ impl App {
                 eprintln!("first frame after {:.1} s", self.started.elapsed().as_secs_f32());
             }
             self.frame = Some(f);
+            self.filtered = None;
             self.redraw = true;
         }
         // Until the game's first picture (it takes a few seconds to start) show that the program is
@@ -603,24 +657,33 @@ impl App {
 
     fn draw(&mut self) {
         unsafe {
-            let Some(frame) = &self.frame else {
+            let Some(source) = self.frame.as_ref().cloned() else {
                 SDL_SetRenderDrawColor(self.renderer, 0x10, 0x14, 0x18, 255);
                 SDL_RenderClear(self.renderer);
                 let t = self.started.elapsed().as_secs_f64();
-                let (bw, x) = (200.0f32, (((t * 0.6).sin() * 0.5 + 0.5) * 600.0) as f32);
+                let factor = self.filter.factor() as f32;
+                let (bw, x) = (200.0 * factor, (((t * 0.6).sin() * 0.5 + 0.5) * 600.0 * factor as f64) as f32);
                 SDL_SetRenderDrawColor(self.renderer, 0xc8, 0xa8, 0x50, 255);
-                SDL_RenderFillRect(self.renderer, &SDL_FRect { x, y: 296.0, w: bw, h: 8.0 });
+                SDL_RenderFillRect(self.renderer, &SDL_FRect { x, y: 296.0 * factor, w: bw, h: 8.0 * factor });
                 SDL_RenderPresent(self.renderer);
                 return;
             };
-            if self.texture.is_null() || self.shown != (frame.w, frame.h) {
+            // Filter only when a new guest frame arrived; exposes and redraws reuse the cache.
+            if self.filtered.is_none() {
+                self.filtered = self.filter.apply(source.as_ref());
+            }
+            let frame = self.filtered.as_ref().unwrap_or(source.as_ref());
+            if self.texture.is_null() || self.shown != (source.w, source.h) {
                 if !self.texture.is_null() {
                     SDL_DestroyTexture(self.texture);
                 }
-                self.texture = SDL_CreateTexture(self.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, frame.w as c_int, frame.h as c_int);
+                // Frame pixels are byte-wise RGBA; XBGR8888 has R,G,B,X memory order on little-endian hosts.
+                self.texture = SDL_CreateTexture(self.renderer, SDL_PIXELFORMAT_XBGR8888, SDL_TEXTUREACCESS_STREAMING, frame.w as c_int, frame.h as c_int);
                 assert!(!self.texture.is_null(), "cannot create the screen texture: {}", sdl_error());
                 self.scale.apply(self.texture);
-                self.shown = (frame.w, frame.h);
+                // Input and cursor coordinates stay in guest pixels; only SDL's render
+                // coordinates and the texture use the filtered dimensions.
+                self.shown = (source.w, source.h);
                 SDL_SetRenderLogicalPresentation(self.renderer, frame.w as c_int, frame.h as c_int, self.scale.presentation());
             }
             let t0 = std::time::Instant::now();
@@ -632,7 +695,7 @@ impl App {
             let t2 = std::time::Instant::now();
             SDL_RenderPresent(self.renderer);
             if std::env::var_os("S4_DRAW_TRACE").is_some() {
-                eprintln!("draw: update {:.1} ms, render {:.1} ms, present {:.1} ms", (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3);
+                eprintln!("draw: guest {}x{} -> texture {}x{}, update {:.1} ms, render {:.1} ms, present {:.1} ms", source.w, source.h, frame.w, frame.h, (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3);
             }
         }
     }
@@ -701,20 +764,64 @@ fn parse_clicks() -> (Vec<(i32, i32, f32, bool)>, Vec<char>) {
     (clicks, kinds)
 }
 
+/// One connected display, as reported by SDL (for `--display`).
+struct Display {
+    id: SDL_DisplayID,
+    name: String,
+    bounds: SDL_Rect,
+    usable: SDL_Rect,
+    primary: bool,
+}
+
+/// Lists all connected displays.
+fn displays() -> Vec<Display> {
+    unsafe {
+        let primary = SDL_GetPrimaryDisplay();
+        let mut count: c_int = 0;
+        let ids = SDL_GetDisplays(&mut count);
+        let mut out = Vec::new();
+        if !ids.is_null() {
+            for i in 0..count as isize {
+                let id = *ids.offset(i);
+                let name_ptr = SDL_GetDisplayName(id);
+                let name = if name_ptr.is_null() {
+                    String::new()
+                } else {
+                    CStr::from_ptr(name_ptr).to_string_lossy().into_owned()
+                };
+                let mut bounds = SDL_Rect { x: 0, y: 0, w: 0, h: 0 };
+                SDL_GetDisplayBounds(id, &mut bounds);
+                let mut usable = SDL_Rect { x: 0, y: 0, w: 0, h: 0 };
+                SDL_GetDisplayUsableBounds(id, &mut usable);
+                out.push(Display { id, name, bounds, usable, primary: id == primary });
+            }
+            SDL_free(ids as *mut c_void);
+        }
+        out
+    }
+}
+
 fn main() {
     let mut game = None;
     let mut resolution = std::env::var("S3_RESOLUTION").ok();
     let mut scale = std::env::var("S4_SCALE").ok();
+    let mut filter = std::env::var("S4_FILTER").ok();
     let mut windowed = std::env::var_os("S3_WINDOWED").is_some();
+    let mut display_sel = std::env::var("S3_DISPLAY").ok();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--scale" => scale = args.next(),
+            "--filter" => filter = args.next(),
             "--resolution" => resolution = args.next(),
+            "--display" => display_sel = args.next(),
             "--windowed" => windowed = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768] [--scale pixelart|linear|nearest|integer] [--windowed]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it)");
+                println!("  --scale       final SDL scaling mode (default pixelart)");
+                println!("  --filter      optional 2x pixel-art pre-upscale (default none; env S4_FILTER)");
+                println!("  --display     which monitor to use (default primary; largest: most pixels; list: show all)");
                 println!("  --windowed    start in a window (default full screen; Alt+Enter switches)");
                 std::process::exit(0);
             }
@@ -729,6 +836,14 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(2)
     });
+    let filter = Filter::parse(filter.as_deref().unwrap_or("")).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2)
+    });
+    if scale == Scale::Integer && filter != Filter::None {
+        eprintln!("--filter scale2x/hq2x cannot be combined with --scale integer; use pixelart, linear or nearest");
+        std::process::exit(2);
+    }
     let game = std::fs::canonicalize(game.unwrap_or_else(|| "extracted/s3".into())).expect("game folder");
 
     unsafe {
@@ -737,12 +852,44 @@ fn main() {
         assert!(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS), "SDL_Init failed: {}", sdl_error());
     }
     audio::register();
-    let usable = unsafe {
-        let mut r = SDL_Rect { x: 0, y: 0, w: 1920, h: 1080 };
-        if !SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &mut r) {
-            r = SDL_Rect { x: 0, y: 0, w: 1920, h: 1080 };
+    // Monitor auswaehlen (`--display`): list | primary | largest | <index> | <name-teil>
+    let all = displays();
+    if all.is_empty() {
+        eprintln!("no displays found");
+        std::process::exit(1);
+    }
+    if display_sel.as_deref() == Some("list") {
+        for (i, d) in all.iter().enumerate() {
+            println!("display {i}: {:24} {}x{} at {}+{} {}", d.name, d.bounds.w, d.bounds.h, d.bounds.x, d.bounds.y, if d.primary { "(primary)" } else { "" });
         }
-        (r.w, r.h)
+        std::process::exit(0);
+    }
+    let target: &Display = match display_sel.as_deref() {
+        None | Some("") | Some("primary") => all.iter().find(|d| d.primary).unwrap_or(&all[0]),
+        Some("largest") => all.iter().max_by_key(|d| d.bounds.w as i64 * d.bounds.h as i64).unwrap(),
+        Some(s) => match s.parse::<usize>() {
+            Ok(idx) => all.get(idx).unwrap_or_else(|| {
+                eprintln!("no display with index {idx} (see --display list)");
+                std::process::exit(2)
+            }),
+            Err(_) => {
+                let needle = s.to_lowercase();
+                all.iter().find(|d| d.name.to_lowercase().contains(&needle)).unwrap_or_else(|| {
+                    eprintln!("no display matching {s:?} (see --display list)");
+                    std::process::exit(2)
+                })
+            }
+        },
+    };
+    let target_id = target.id;
+    eprintln!("display: {} {}x{} at {}+{} {}", target.name, target.bounds.w, target.bounds.h, target.bounds.x, target.bounds.y, if target.primary { "(primary)" } else { "" });
+    let usable = {
+        let (w, h) = if target.usable.w > 0 && target.usable.h > 0 {
+            (target.usable.w, target.usable.h)
+        } else {
+            (target.bounds.w, target.bounds.h)
+        };
+        (w.max(640), h.max(480))
     };
     // The game's own screen modes (its `Resolution` setting: 0, 1, 2); the window fits the desktop.
     let modes = [(640, 480), (800, 600), (1024, 768)];
@@ -759,7 +906,10 @@ fn main() {
     };
     let (ww, wh) = mode.map_or((800, 600), |m| modes[m]);
     let k = (usable.0 as f64 * 0.9 / ww as f64).min(usable.1 as f64 * 0.9 / wh as f64).min(1.0);
-    let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, !windowed);
+    if filter != Filter::None {
+        eprintln!("filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
+    }
+    let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, !windowed, target_id);
     std::thread::Builder::new()
         .name("guest-main".into())
         .stack_size(256 << 20)

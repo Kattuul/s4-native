@@ -1,0 +1,27 @@
+# Projektregeln
+
+Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. Sie sind ausdrücklich **LLM- und Harness-agnostisch** und setzen kein bestimmtes Sprachmodell, Produkt oder Ausführungssystem voraus.
+
+## Schutz und Veröffentlichung
+- Ausschließlich eigene, legal erworbene Spieledateien verwenden.
+- Niemals Installer, Spiel-Binaries, DLLs, Spieldaten, Savegames, Screenshots, Logs oder lokal erzeugten Lift-Code committen.
+- Gebaute `s3play`- und `s4play`-Binaries nicht veröffentlichen; siehe `docs/LEGAL.md`.
+- Vor jedem Commit Diff und Dateiliste prüfen; externe Veröffentlichung nur mit ausdrücklichem Auftrag.
+
+## Architektur erhalten
+- Originalspielcode wird lokal gehoben; handschriftlicher und generierter Code bleiben getrennt.
+- Präsentationsfilter verändern weder Spiellogik noch Gastkoordinaten oder Savegames.
+- Echtes Widescreen ist nicht mit Stretching oder Cropping gleichzusetzen; Kartenausschnitt und HUD sind ausdrücklich zu prüfen.
+- Modernisierte Steuerung bleibt optional; das Originalverhalten bleibt Standard und regressionsgetestet.
+- Vulkan wird als austauschbarer Backend-Pfad geführt; der Softwarepfad bleibt Referenz und Fallback.
+
+## Nachweis und Zusammenarbeit
+- Vor Änderungen Git-Status, vorhandene Diffs und relevante Dokumentation lesen; fremde Arbeit nicht überschreiben.
+- Änderungen klein halten und mit vorhandenen Tests sowie gezielten Regressionstests prüfen.
+- Jede Aussage in `EVIDENZREGISTER.md` mit Quelle, Befehl oder Beobachtung und ihren Grenzen versehen.
+- Automatisiert geprüft, manuell geprüft und nicht geprüft klar unterscheiden; aus Einzeltests keine Allgemeingültigkeit ableiten.
+- `ROADMAP.md` bei Ziel- oder Umfangsänderungen aktualisieren.
+- Die root-`STATUS.md` ist ausschließlich lokal und darf weder committed noch veröffentlicht werden.
+- Die vorhandene `docs/STATUS.md` ist davon getrennt und bleibt gepflegt.
+- Backup-, Cache- und temporäre Dateien nicht committen.
+- Abschließend gespeicherte Dateien, `git diff --check`, Testergebnisse und Veröffentlichungsgrenzen kontrollieren.

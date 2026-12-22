@@ -16,6 +16,8 @@ lifted-s3main = { path = "../lifted/s3main" }
 lifted-ir50 = { path = "../lifted/ir50" }
 libc = "0.2"
 sdl3-sys = "=0.7.2"
+# Optionaler HQ2x-Pixelart-Filter; die Crate hat keine weiteren Abhängigkeiten.
+hqx = "0.1.1"
 
 [features]
 sdl3-from-source = ["sdl3-sys/build-from-source"]

@@ -67,6 +67,9 @@ Screenshots of the game's art are not committed.
 - Rust crates used by the program (among them `sdl3-sys` (with the SDL3 library, zlib licence), `iced-x86`, `ab_glyph`,
   `symphonia`, `libc`) keep their own licences. Before releasing a binary, check them with
   `cargo license` or similar. Liberation Sans, used for text, is under the SIL Open Font License.
+- The optional HQ2x presentation filter uses the `hqx` 0.1.1 crate (LGPL-2.1-or-later,
+  https://github.com/hey-jj/hqx). It is a separate Rust dependency, not copied game or ReShade code;
+  the Scale2x path is implemented in this repository.
 - *The Settlers* and related names are trademarks of their owners. This project is not affiliated
   with or endorsed by Ubisoft or Blue Byte.
 

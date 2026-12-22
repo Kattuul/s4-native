@@ -24,3 +24,9 @@ s4/x86test/src/cases.rs*
 
 # Impeccable review captures are working evidence, not source.
 /.impeccable/review/
+
+# Local working log only; the tracked project status remains docs/STATUS.md.
+/STATUS.md
+
+# Local backup files are not source.
+*.bak*
