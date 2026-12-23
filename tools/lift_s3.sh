@@ -18,8 +18,10 @@ wide=(
   --min-from 0x51b528:0x7ff10014                                 # map view width the camera's lower limit is worked out from
   --min-from 0x54cdcb:0x7ff10018                                 # map view width as the limit for redrawing only a strip after a jump up
 )
+# Naming the save slots: s3play looks in at these instructions (s3/play/src/slotmenu.rs; nothing happens without --slot-names).
+hooks=(--hook 0x52e413 --hook 0x52e679 --hook 0x53dcc6 --hook 0x47be0a)
 rm -rf s3/lifted/s3main/src s3/lifted/s3main-p*/src
-"target/$host/release/lift" "$game/S3.EXE" tools/lift/functions/S3.EXE.tsv s3/lifted/s3main/src --parts s3/lifted/s3main-p 64 --prefix s3_ "${wide[@]}" "${@:2}"
+"target/$host/release/lift" "$game/S3.EXE" tools/lift/functions/S3.EXE.tsv s3/lifted/s3main/src --parts s3/lifted/s3main-p 64 --prefix s3_ "${wide[@]}" "${hooks[@]}" "${@:2}"
 # The Indeo 5 video codec the game's movies use (a Video for Windows driver: DriverProc).
 rm -rf s3/lifted/ir50/src
 "target/$host/release/lift" "$game/ir50_32.dll" /nonexistent.tsv s3/lifted/ir50/src

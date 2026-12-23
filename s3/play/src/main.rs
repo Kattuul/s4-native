@@ -9,7 +9,10 @@
 mod audio;
 #[path = "../../../s4/play/src/keys.rs"]
 mod keys;
+mod autotype;
 mod filter;
+mod slotmenu;
+mod slotnames;
 mod wide;
 
 use filter::Filter;
@@ -296,7 +299,10 @@ impl App {
                 SDL_EVENT_QUIT | SDL_EVENT_WINDOW_CLOSE_REQUESTED => {
                     user32::post_message(user32::main_window(), WM_CLOSE, 0, 0);
                 }
-                SDL_EVENT_WINDOW_FOCUS_LOST => self.release_all(),
+                SDL_EVENT_WINDOW_FOCUS_LOST => {
+                    slotmenu::focus_lost();
+                    self.release_all()
+                }
                 SDL_EVENT_WINDOW_EXPOSED | SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_SHOWN => self.redraw = true,
                 SDL_EVENT_MOUSE_MOTION => {
                     let (w, h) = (self.shown.0 as f32, self.shown.1 as f32);
@@ -374,7 +380,26 @@ impl App {
                     if std::env::var_os("S4_INPUT_TRACE").is_some() {
                         eprintln!("key: down={down} scancode={scancode} keycode={:#x} mod={:#x} repeat={}", ev.key.key.0, ev.key.r#mod.0, ev.key.repeat);
                     }
-                    if let Some(k) = keys::vk(scancode).filter(|&k| !self.swallows(k)) {
+                    let vk = keys::vk(scancode);
+                    // While a save slot is being named the keys are the name's (never without --slot-names).
+                    let modified = self.ctrl || self.alt || matches!(vk, Some(0x10..=0x12));
+                    if slotmenu::key(slotnames::Key { scancode, vk: vk.unwrap_or(0), down, repeat: ev.key.repeat, modified }) {
+                        match vk {
+                            Some(0x10) => self.shift = down,
+                            Some(0x11) => self.ctrl = down,
+                            Some(0x12) => self.alt = down,
+                            Some(0x0d) if down && !ev.key.repeat && self.alt => {
+                                self.fullscreen = !self.fullscreen;
+                                SDL_SetWindowFullscreen(self.window, self.fullscreen);
+                            }
+                            _ => {}
+                        }
+                        if down && !self.ctrl && !self.alt {
+                            self.pending_char = printable(ev.key.key.0, self.shift || (ev.key.r#mod.0 & SDL_KMOD_CAPS.0) != 0, self.shift);
+                        }
+                        return;
+                    }
+                    if let Some(k) = vk.filter(|&k| !self.swallows(k)) {
                         user32::set_key(k, down);
                         match k {
                             0x10 => self.shift = down,
@@ -403,7 +428,7 @@ impl App {
                     self.text_events = true;
                     self.pending_char = None;
                     let text = ev.text.text;
-                    if !text.is_null() {
+                    if !text.is_null() && !slotmenu::typed(&CStr::from_ptr(text).to_string_lossy()) {
                         for ch in CStr::from_ptr(text).to_string_lossy().chars() {
                             if (ch as u32) < 256 {
                                 user32::post_message(user32::main_window(), WM_CHAR, ch as u32, self.char_lparam);
@@ -465,7 +490,7 @@ impl App {
     /// character is worked out from the key itself (US punctuation).
     fn tick_text(&mut self) {
         if let Some(c) = self.pending_char.take() {
-            if !self.text_events {
+            if !self.text_events && !slotmenu::typed(c.encode_utf8(&mut [0; 4])) {
                 if std::env::var_os("S4_INPUT_TRACE").is_some() {
                     eprintln!("text fallback: {c:?}");
                 }
@@ -824,6 +849,7 @@ fn main() {
     let mut filter = std::env::var("S4_FILTER").ok();
     let mut windowed = std::env::var_os("S3_WINDOWED").is_some();
     let mut display_sel = std::env::var("S3_DISPLAY").ok();
+    let mut slot_names = std::env::var("S3_SLOT_NAMES").is_ok_and(|v| v == "1");
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -832,14 +858,16 @@ fn main() {
             "--resolution" => resolution = args.next(),
             "--display" => display_sel = args.next(),
             "--windowed" => windowed = true,
+            "--slot-names" => slot_names = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed] [--slot-names]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
                 println!("                1072x600 or wide: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
                 println!("  --filter      optional 2x pixel-art pre-upscale (default none; env S4_FILTER)");
                 println!("  --display     which monitor to use (default primary; largest: most pixels; list: show all)");
                 println!("  --windowed    start in a window (default full screen; Alt+Enter switches)");
+                println!("  --slot-names  type a name for a save slot in the save menu; asks before overwriting (env S3_SLOT_NAMES=1)");
                 std::process::exit(0);
             }
             _ if a.starts_with("--") => {
@@ -965,6 +993,9 @@ fn main() {
                     eprintln!("missing import: {m}");
                 }
             }
+            if slot_names {
+                slotmenu::enable(&bytes);
+            }
             w.attach_all();
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.run_program()));
             match r {
@@ -982,6 +1013,7 @@ fn main() {
             std::process::exit(0);
         })
         .expect("guest thread");
+    let mut typing = autotype::Script::from_env();
     let mut ev = std::mem::MaybeUninit::<SDL_Event>::zeroed();
     loop {
         unsafe {
@@ -995,6 +1027,8 @@ fn main() {
         }
         app.tick_text();
         app.tick_scripts();
+        typing.tick(app.started.elapsed().as_secs_f32());
+        slotmenu::watch();
         app.update_cursor();
         app.tick_video();
     }

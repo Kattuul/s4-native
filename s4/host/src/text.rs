@@ -43,6 +43,20 @@ pub fn use_regular_face() {
     REGULAR_FACE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+static CP1252: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Read the bytes 0x80..=0x9f of the program's text as code page 1252 has them (off by default: they show nothing).
+pub fn use_code_page_1252() {
+    CP1252.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The characters of the program's text.
+pub fn decode(bytes: &[u8]) -> String {
+    const HIGH: &str = "€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ";
+    let full = CP1252.load(std::sync::atomic::Ordering::Relaxed);
+    bytes.iter().map(|&b| if full && (0x80..=0x9f).contains(&b) { HIGH.chars().nth(b as usize - 0x80).unwrap_or(b as char) } else { b as char }).collect()
+}
+
 fn font() -> Option<&'static FontVec> {
     FONT.get_or_init(|| {
         let list: &[&str] = if REGULAR_FACE.load(std::sync::atomic::Ordering::Relaxed) { &REGULAR } else { &CANDIDATES };

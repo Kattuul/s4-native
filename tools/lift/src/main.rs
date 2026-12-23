@@ -6,6 +6,8 @@
 //! at the given address at run time instead of being baked in (for values the host chooses, like the screen size).
 //! `--min-from <instruction address>:<guest address>`: a `mov reg32, [mem]` loads the smaller (unsigned) of its operand
 //! and the value at the given address (a limit the host chooses; 0xffffffff there means no limit).
+//! `--hook <instruction address>` (repeatable): the lifted code calls `s4_x86::hook` with the processor state right
+//! before that instruction; nothing happens unless the host registered a function (`s4_x86::set_hook`).
 //!
 //! Writes `<out_dir>/lifted_NNN.rs` (the functions), `<out_dir>/dispatch.rs`
 //! (address -> function) and `<out_dir>/unsupported.txt`.
@@ -30,6 +32,7 @@ fn main() {
     let mut patch: Option<String> = None;
     let mut imm_from: BTreeMap<u32, u32> = BTreeMap::new();
     let mut min_from: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut hooks: BTreeSet<u32> = BTreeSet::new();
     // `--parts <dir prefix> <n>`: the functions go to n crates (`<prefix>00` ..) that rustc compiles in parallel.
     let mut parts: Option<(String, usize)> = None;
     let mut i = 3;
@@ -48,6 +51,10 @@ fn main() {
                 let parse = |s: &str| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).unwrap_or_else(|_| panic!("{option}: bad address {s:?}"));
                 let map = if option == "--imm-from" { &mut imm_from } else { &mut min_from };
                 map.insert(parse(at), parse(slot));
+                i += 2;
+            }
+            "--hook" => {
+                hooks.insert(u32::from_str_radix(args[i + 1].trim_start_matches("0x"), 16).unwrap_or_else(|_| panic!("--hook: bad address {:?}", args[i + 1])));
                 i += 2;
             }
             "--parts" => {
@@ -345,7 +352,7 @@ fn main() {
         if let Some(l) = labels_of.get(&a) {
             f.labels = l.clone();
         }
-        match lift_function(&img, &f, &all, &prefix, &imm_from, &min_from) {
+        match lift_function(&img, &f, &all, &prefix, &imm_from, &min_from, &hooks) {
             Ok((_, g)) => {
                 for line in g {
                     gaps.push(format!("{a:08x}\t{line}"));
@@ -358,6 +365,14 @@ fn main() {
         }
     }
     let ok: BTreeSet<u32> = funs.keys().copied().collect();
+    for h in &hooks {
+        let owners = funs.values().filter(|f| f.insns.contains_key(h)).count();
+        if owners == 0 {
+            eprintln!("--hook {h:#x}: not the start of a lifted instruction");
+            std::process::exit(1);
+        }
+        eprintln!("hook {h:#x}: in {owners} lifted function(s)");
+    }
     // Pass 2: with direct calls only to what exists.
     std::fs::create_dir_all(out_dir).unwrap();
     let mut items: Vec<Item> = Vec::new();
@@ -366,7 +381,7 @@ fn main() {
     // the function that contains them.
     let mut block_entries: BTreeSet<u32> = BTreeSet::new();
     for (&a, f) in &funs {
-        let text = lift_function(&img, f, &ok, &prefix, &imm_from, &min_from).unwrap().0;
+        let text = lift_function(&img, f, &ok, &prefix, &imm_from, &min_from, &hooks).unwrap().0;
         let mut dispatch = String::new();
         writeln!(dispatch, "        {a:#x} => {{ {}(c); true }}", fn_name(&prefix, a)).unwrap();
         // Only blocks that start right after a return or an unconditional jump (or padding) look like

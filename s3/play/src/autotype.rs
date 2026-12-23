@@ -1,0 +1,76 @@
+//! S3_AUTOTYPE="secs:action;...": key events that take the same way as the keyboard's, through SDL's event queue (for tests; S4_AUTOKEY
+//! goes past `App::handle`). Actions: `text=...` types it, `tap=Name`, `down=Name`, `up=Name`, `repeat=Name`, `blur` (Name as SDL has it).
+
+use sdl3_sys::everything::*;
+use std::ffi::CString;
+
+enum Act {
+    Key { name: String, down: bool, repeat: bool },
+    Text(char),
+    Blur,
+}
+
+pub struct Script(Vec<(f32, Act)>);
+
+impl Script {
+    pub fn from_env() -> Script {
+        let mut v = Vec::new();
+        for item in std::env::var("S3_AUTOTYPE").unwrap_or_default().split(';') {
+            let Some((t, act)) = item.split_once(':') else { continue };
+            let Ok(t) = t.trim().parse::<f32>() else { continue };
+            let (what, arg) = act.split_once('=').unwrap_or((act, ""));
+            let key = |down, repeat| Act::Key { name: arg.to_string(), down, repeat };
+            match what {
+                "text" => {
+                    for (i, ch) in arg.chars().enumerate() {
+                        let (t, name) = (t + 0.08 * i as f32, ch.to_uppercase().to_string());
+                        v.push((t, Act::Key { name: name.clone(), down: true, repeat: false }));
+                        v.push((t, Act::Text(ch)));
+                        v.push((t + 0.04, Act::Key { name, down: false, repeat: false }));
+                    }
+                }
+                "tap" => {
+                    v.push((t, key(true, false)));
+                    v.push((t + 0.06, key(false, false)));
+                }
+                "down" => v.push((t, key(true, false))),
+                "up" => v.push((t, key(false, false))),
+                "repeat" => v.push((t, key(true, true))),
+                "blur" => v.push((t, Act::Blur)),
+                _ => eprintln!("S3_AUTOTYPE: unknown action {item:?}"),
+            }
+        }
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.reverse(); // the next one is the last; those of the same moment keep their order
+        Script(v)
+    }
+
+    pub fn tick(&mut self, now: f32) {
+        while self.0.last().is_some_and(|a| a.0 <= now) {
+            let act = self.0.pop().unwrap().1;
+            unsafe {
+                let mut ev: SDL_Event = std::mem::zeroed();
+                match act {
+                    Act::Key { name, down, repeat } => {
+                        let name = CString::new(name).unwrap_or_default();
+                        ev.key.scancode = SDL_GetScancodeFromName(name.as_ptr());
+                        if ev.key.scancode == SDL_SCANCODE_UNKNOWN {
+                            ev.key.scancode = SDL_SCANCODE_LEFTBRACKET; // an umlaut: some key the game knows
+                        }
+                        ev.key.key = SDL_GetKeyFromScancode(ev.key.scancode, SDL_KMOD_NONE, true);
+                        ev.key.down = down;
+                        ev.key.repeat = repeat;
+                        ev.r#type = if down { SDL_EVENT_KEY_DOWN.0 } else { SDL_EVENT_KEY_UP.0 } as u32;
+                    }
+                    Act::Text(ch) => {
+                        // SDL keeps the pointer only: the few bytes stay allocated.
+                        ev.text.text = CString::new(ch.to_string()).unwrap_or_default().into_raw();
+                        ev.r#type = SDL_EVENT_TEXT_INPUT.0 as u32;
+                    }
+                    Act::Blur => ev.r#type = SDL_EVENT_WINDOW_FOCUS_LOST.0 as u32,
+                }
+                SDL_PushEvent(&mut ev);
+            }
+        }
+    }
+}
