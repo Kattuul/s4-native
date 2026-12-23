@@ -862,10 +862,16 @@ pub fn all() -> Vec<Shim> {
             put_cstr(c, a[2], a[3], &s) + 1
         }),
         shim!("GetLocaleInfoW", 4, |c, a| {
+            let s = match a[1] & 0xffff {
+                // The C runtime makes strftime's "%c" of these two (Settlers III: the time of a saved game).
+                0x1f => "dd.MM.yy",   // LOCALE_SSHORTDATE
+                0x1003 => "HH:mm:ss", // LOCALE_STIMEFORMAT
+                _ => "1",
+            };
             if a[3] == 0 {
-                return 2;
+                return s.len() as u32 + 1;
             }
-            put_wstr(c, a[2], a[3], "1") + 1
+            put_wstr(c, a[2], a[3], s) + 1
         }),
         shim!("EnumSystemLocalesA", 2, |_, _| 1),
         shim!("MultiByteToWideChar", 6, |c, a| {
