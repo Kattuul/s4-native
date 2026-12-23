@@ -23,6 +23,8 @@ pub struct Ctx<'a> {
     pub prefix: &'a str,
     /// Instruction address -> guest address whose value replaces the instruction's immediate (see `--imm-from`).
     pub imm_from: &'a std::collections::BTreeMap<u32, u32>,
+    /// Instruction address -> guest address whose value caps what the instruction loads (see `--min-from`).
+    pub min_from: &'a std::collections::BTreeMap<u32, u32>,
 }
 
 fn gpr(r: Register) -> &'static str {
@@ -249,6 +251,13 @@ impl<'a> Em<'a> {
                 let s = write_reg(ins.op0_register(), &value)?;
                 self.line(s);
             }
+            // `mov dword [mem], imm32`: only the full width, a slot always holds 32 bits.
+            Mnemonic::Mov if ins.op0_kind() == OpKind::Memory && ins.op1_kind() == OpKind::Immediate32 => {
+                self.ea(ins)?;
+                let s = self.write(ins, 0, &value)?;
+                self.line(s);
+            }
+            Mnemonic::Push if ins.op0_kind() == OpKind::Immediate32 => self.push(&value),
             Mnemonic::Cmp if ins.op1_kind() == OpKind::Immediate32 => {
                 self.ea(ins)?;
                 let bits = self.bits(ins, 0)?;
@@ -257,6 +266,19 @@ impl<'a> Em<'a> {
             }
             _ => return Ok(false),
         }
+        Ok(true)
+    }
+
+    /// Emits a `mov reg32, [mem]` that loads the smaller (unsigned) of its operand and a guest memory value (`--min-from`).
+    /// Returns false when the instruction has no such form.
+    pub fn min_from(&mut self, ins: &Instruction, slot: u32) -> Result<bool, Unsupported> {
+        if ins.mnemonic() != Mnemonic::Mov || ins.op0_kind() != OpKind::Register || !ins.op0_register().is_gpr32() || ins.op1_kind() != OpKind::Memory {
+            return Ok(false);
+        }
+        self.ea(ins)?;
+        let v = self.read(ins, 1)?;
+        let s = write_reg(ins.op0_register(), &format!("{v}.min(m.r32({slot:#x}u32))"))?;
+        self.line(s);
         Ok(true)
     }
 
@@ -935,17 +957,23 @@ mod tests {
     use super::*;
     use iced_x86::{Decoder, DecoderOptions};
 
-    fn emitted(bytes: &[u8], slot: u32) -> String {
+    fn emitted_by(bytes: &[u8], emit: impl Fn(&mut Em, &Instruction) -> Result<bool, Unsupported>) -> (bool, String) {
         let mut decoder = Decoder::new(32, bytes, DecoderOptions::NONE);
         let ins = decoder.decode();
         let img = Image::empty();
         let fun = Function { entry: 0, insns: Default::default(), leaders: Default::default(), tables: Default::default(), problems: Vec::new(), labels: Default::default() };
         let lifted = Default::default();
-        let imm_from = Default::default();
-        let cx = Ctx { img: &img, fun: &fun, lifted: &lifted, prefix: "f_", imm_from: &imm_from };
+        let (imm_from, min_from) = Default::default();
+        let cx = Ctx { img: &img, fun: &fun, lifted: &lifted, prefix: "f_", imm_from: &imm_from, min_from: &min_from };
         let mut em = Em { cx: &cx, out: String::new(), disp: None };
-        assert!(em.imm_from(&ins, slot).unwrap(), "imm_from did not handle {}", crate::text(&ins));
-        em.out
+        let handled = emit(&mut em, &ins).unwrap();
+        (handled, em.out)
+    }
+
+    fn emitted(bytes: &[u8], slot: u32) -> String {
+        let (handled, out) = emitted_by(bytes, |em, ins| em.imm_from(ins, slot));
+        assert!(handled, "imm_from did not handle {bytes:x?}");
+        out
     }
 
     #[test]
@@ -957,5 +985,42 @@ mod tests {
     fn a_cmp_immediate_reads_guest_memory() {
         let out = emitted(&[0x81, 0x78, 0x08, 0xb0, 0x04, 0x00, 0x00], 0x7ff1_0004);
         assert!(out.contains("let a = m.r32(ea); let b = m.r32(0x7ff10004u32); let r = alu::sub(32, a, b, 0, &mut fl);"), "{out}");
+    }
+
+    #[test]
+    fn a_mov_to_memory_reads_guest_memory() {
+        // mov dword ptr [0x730f0c], 0x320
+        let out = emitted(&[0xc7, 0x05, 0x0c, 0x0f, 0x73, 0x00, 0x20, 0x03, 0x00, 0x00], 0x7ff1_0000);
+        assert!(out.starts_with("let ea: u32 = ") && out.contains("0x730f0c"), "{out}");
+        assert!(out.ends_with("m.w32(ea, m.r32(0x7ff10000u32));\n"), "{out}");
+    }
+
+    #[test]
+    fn a_push_immediate_reads_guest_memory() {
+        assert_eq!(emitted(&[0x68, 0x20, 0x03, 0x00, 0x00], 0x7ff1_0000), "esp = esp.wrapping_sub(4); m.w32(esp, m.r32(0x7ff10000u32));\n");
+    }
+
+    #[test]
+    fn imm_from_refuses_other_forms() {
+        // mov word ptr [eax], 0x320; push 0x20 (8 bit); push eax
+        for bytes in [&[0x66, 0xc7, 0x00, 0x20, 0x03][..], &[0x6a, 0x20], &[0x50]] {
+            assert_eq!(emitted_by(bytes, |em, ins| em.imm_from(ins, 0x7ff1_0000)), (false, String::new()), "{bytes:x?}");
+        }
+    }
+
+    #[test]
+    fn a_load_is_capped_by_guest_memory() {
+        // mov edi, [0x730f18]
+        let (handled, out) = emitted_by(&[0x8b, 0x3d, 0x18, 0x0f, 0x73, 0x00], |em, ins| em.min_from(ins, 0x7ff1_0014));
+        assert!(handled);
+        assert!(out.ends_with("edi = m.r32(ea).min(m.r32(0x7ff10014u32));\n"), "{out}");
+    }
+
+    #[test]
+    fn min_from_refuses_other_forms() {
+        // mov edi, eax; mov [eax], edi; mov di, [eax]; add edi, [eax]
+        for bytes in [&[0x8b, 0xf8][..], &[0x89, 0x38], &[0x66, 0x8b, 0x38], &[0x03, 0x38]] {
+            assert!(!emitted_by(bytes, |em, ins| em.min_from(ins, 0x7ff1_0014)).0, "{bytes:x?}");
+        }
     }
 }

@@ -16,7 +16,7 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 - `docs/ARCHITECTURE.md` beschreibt den lokal erzeugten Lift-Code, die Laufzeit, die Windows-/DirectDraw-Schicht und das SDL-Frontend.
 - `s3/play/src/main.rs` besitzt die S3-Fenster-, Eingabe- und Präsentationslogik.
-- Die bisherigen S3-Bildmodi sind 640×480, 800×600 und 1024×768; das Spiel rendert auf der CPU.
+- Die originalen S3-Bildmodi sind 640×480, 800×600 und 1024×768; das Spiel rendert auf der CPU.
 - Eine größere Ausgabetextur ist noch kein echtes Widescreen: Sie verändert zunächst nur die Präsentation, nicht den sichtbaren Spielausschnitt oder das HUD-Layout.
 
 ## 3. Lokale S3-Änderungen
@@ -44,6 +44,14 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 **Evidenz:** Ein temporärer SDL-Einzeltest zeigte bei `XRGB8888` vertauschte Rot-/Blauwerte und bei `XBGR8888` die erwartete Reihenfolge. Ein lokaler 800×600-PPM-Dump hatte einen Body von exakt 1.440.000 Bytes. **Stufe: lokal beobachtet.**
 
 **Grenzen:** Der temporäre SDL-Gegencheck ist noch kein dauerhafter Repository-Test. Die visuelle Farbwirkung im Spiel bleibt gesondert zu beurteilen.
+
+### S3-WIDE
+
+**Technischer Zusammenhang:** `--resolution 1072x600` (oder `wide`) zeigt in der Partie einen 896 statt 624 Pixel breiten Kartenausschnitt mit dem HUD des 800×600-Modus. Menüs bleiben bei 800×600. Der gehobene Code liest die Größen aus Gastspeicher (`tools/lift_s3.sh`, `s3/play/src/wide.rs`); ohne Breitbild stehen dort die Originalkonstanten. Zwei Vergleiche des Originals rechnen senkrecht mit der Breite des Kartenausschnitts (`0x51b528` Kameragrenze, `0x54cdcb` Neuzeichnen nach Sprüngen nach oben) und werden im Breitbild begrenzt. Ohne die zweite Begrenzung schrieb das Spiel hinter seinen Zeichenpuffer und brach ab.
+
+**Evidenz (23.12.2026, Linux-Port auf Bazzite):** 4:3 vor und nach der Änderung: 640×480 und 1024×768 mit je 20 gleichen Speicherabzügen; bei 800×600 wich im ersten Lauf ein Kamera-Byte in 2 von 20 Abzügen ab (auch mit dem Build vor der letzten Korrektur beobachtet), drei weitere Läufe waren gleich. Breitbild: 10 Wiederholungen der zuvor abbrechenden Klickfolge und zwei Läufe von je 640 Sekunden ohne Abbruch; nach 12 großen Kamerasprüngen war der Kartenausschnitt pixelgleich mit einem vollständig neu gezeichneten Bild. **Stufe: bestätigt für diese Läufe.** Von Hand geprüft: Auswahlrahmen, Platzieren von Gebäuden, Speichern und Laden, Ton. **Stufe: lokal beobachtet.**
+
+**Grenzen:** Nur diese eine Größe. Das Spiel legt sichtbare Kacheln in einem ungeprüften Raster von 130×130 Einträgen ab; 1920×1080 würde es überschreiten. Nicht geprüft: Kampagne, Mehrspieler, Filme, Bildrate, das Original unter Windows oder Wine. F3 (1024×768) ist im Breitbild ohne Funktion.
 
 ### S3-LAUNCHER
 
