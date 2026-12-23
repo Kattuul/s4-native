@@ -52,17 +52,17 @@ Noch nicht eingeplant; Umfang und Reihenfolge sind offen.
 
 ### Speicherslots selbst benennen
 
-**Wunsch:** Spielstände sollen beim Speichern einen eigenen Namen erhalten können, der auch beim Laden sichtbar ist.
+**Wunsch:** Spielstände sollen beim Speichern einen eigenen Namen erhalten können, der auch beim Laden sichtbar ist. Die Eingabe findet direkt im Speichermenü des Spiels statt, nicht im Launcher.
 
 **Ist-Zustand:** Ein Klick auf einen Slot speichert sofort, ohne Namenseingabe (Spieltest vom 2026-12-23). Die Dateien heißen fest `slot 1.sav`, `slot 2.sav` und so weiter.
 
 **Vor der Umsetzung zu klären:**
 - Wo der Name gespeichert wird, ohne Format und Dateinamen der Original-Spielstände zu ändern, etwa in einer getrennten Datei.
-- Wo Eingabe und Anzeige stattfinden: im Spielmenü oder im Launcher.
+- Wie sich Eingabefeld und Namen in das Speicher- und Lademenü des Spiels einfügen lassen.
 - Wie Tastenkürzel während der Eingabe gesperrt werden; R schließt das Speichermenü derzeit.
 - Ob vor dem Überschreiben eines belegten Slots eine Rückfrage erscheint; im Spielcode wurde bisher keine gefunden.
 
-**Abnahme:** Namen bleiben nach einem Neustart erhalten; vorhandene Spielstände ohne Namen lassen sich weiter laden; das Originalverhalten bleibt Standard.
+**Abnahme:** Namen lassen sich im Spiel ohne Launcher eingeben; sie bleiben nach einem Neustart erhalten; vorhandene Spielstände ohne Namen lassen sich weiter laden; das Originalverhalten bleibt Standard.
 
 ## Querschnitt und Abschlusskriterium
 
