@@ -36,13 +36,13 @@ pub fn fn_name(prefix: &str, addr: u32) -> String {
 }
 
 /// Rust source of one function.
-pub fn lift_function(img: &pe::Image, fun: &cfg::Function, lifted: &BTreeSet<u32>, prefix: &str, imm_from: &std::collections::BTreeMap<u32, u32>) -> Result<(String, Vec<String>), Unsupported> {
+pub fn lift_function(img: &pe::Image, fun: &cfg::Function, lifted: &BTreeSet<u32>, prefix: &str, imm_from: &std::collections::BTreeMap<u32, u32>, min_from: &std::collections::BTreeMap<u32, u32>) -> Result<(String, Vec<String>), Unsupported> {
     if !fun.problems.is_empty() {
         return Err(Unsupported(fun.problems.join("; ")));
     }
     // Functions with labels are re-entered at them by computed jumps from deeper in the stack (GuestJump), like catch continuations.
     let wrapped = fun.has_seh() || !cfg::setjmp_returns(img, fun).is_empty() || !fun.labels.is_empty();
-    let cx = Ctx { img, fun, lifted, prefix, imm_from };
+    let cx = Ctx { img, fun, lifted, prefix, imm_from, min_from };
     let mut em = Em { cx: &cx, out: String::new(), disp: None };
     let name = fn_name(prefix, fun.entry);
     let mut body = String::new();
@@ -69,6 +69,12 @@ pub fn lift_function(img: &pe::Image, fun: &cfg::Function, lifted: &BTreeSet<u32
                 Ok(true) => false,
                 Ok(false) => panic!("--imm-from at {a:#x}: {} has no immediate operand to replace", text(ins)),
                 Err(e) => panic!("--imm-from at {a:#x}: {}: {}", text(ins), e.0),
+            }
+        } else if let Some(&slot) = min_from.get(&a) {
+            match em.min_from(ins, slot) {
+                Ok(true) => false,
+                Ok(false) => panic!("--min-from at {a:#x}: {} is not a 32-bit load from memory", text(ins)),
+                Err(e) => panic!("--min-from at {a:#x}: {}: {}", text(ins), e.0),
             }
         } else {
             match terminator(&mut em, ins, fun) {
@@ -205,8 +211,8 @@ pub fn lift_single(name: &str, ins: &Instruction) -> Result<String, Unsupported>
     let img = pe::Image::empty();
     let fun = cfg::Function { entry: 0, insns: Default::default(), leaders: Default::default(), tables: Default::default(), problems: Vec::new(), labels: Default::default() };
     let lifted = BTreeSet::new();
-    let imm_from = std::collections::BTreeMap::new();
-    let cx = Ctx { img: &img, fun: &fun, lifted: &lifted, prefix: "f_", imm_from: &imm_from };
+    let (imm_from, min_from) = Default::default();
+    let cx = Ctx { img: &img, fun: &fun, lifted: &lifted, prefix: "f_", imm_from: &imm_from, min_from: &min_from };
     let mut em = Em { cx: &cx, out: String::new(), disp: Some("DISP.load(std::sync::atomic::Ordering::Relaxed)".into()) };
     em.insn(ins)?;
     Ok(format!(
