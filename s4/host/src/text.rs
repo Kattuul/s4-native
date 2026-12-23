@@ -161,6 +161,17 @@ const DT_WORDBREAK: u32 = 0x10;
 const DT_SINGLELINE: u32 = 0x20;
 const DT_CALCRECT: u32 = 0x400;
 
+/// How far below the top of its rectangle a text starts. Windows heeds `DT_VCENTER` and `DT_BOTTOM` only together with
+/// `DT_SINGLELINE`; without it the text starts at the top (The Settlers III asks for `DT_VCENTER | DT_WORDBREAK`).
+fn down(height: i32, total: i32, flags: u32) -> i32 {
+    match flags {
+        f if f & DT_SINGLELINE == 0 => 0,
+        f if f & DT_VCENTER != 0 => (height - total) / 2,
+        f if f & DT_BOTTOM != 0 => height - total,
+        _ => 0,
+    }
+}
+
 /// `DrawTextA`: returns the height of the text drawn.
 pub fn draw_text(c: &Cpu, dc: u32, s: &str, rect: &mut [i32; 4], flags: u32) -> i32 {
     let (_, lh) = extent(dc, "Ag");
@@ -196,7 +207,7 @@ pub fn draw_text(c: &Cpu, dc: u32, s: &str, rect: &mut [i32; 4], flags: u32) -> 
         return total;
     }
     let height = rect[3] - rect[1];
-    let top = if flags & DT_VCENTER != 0 { rect[1] + (height - total) / 2 } else if flags & DT_BOTTOM != 0 { rect[3] - total } else { rect[1] };
+    let top = rect[1] + down(height, total, flags);
     for (i, line) in lines.iter().enumerate() {
         let w = extent(dc, line).0;
         let x = if flags & DT_CENTER != 0 { rect[0] + (width - w) / 2 } else if flags & DT_RIGHT != 0 { rect[2] - w } else { rect[0] };
@@ -369,5 +380,20 @@ fn bitmap_run(c: &Cpu, dc: u32, s: &Strike, bold: bool, x: i32, y: i32, text: &s
         }
         let _ = bytes;
         pen += w as i32 + bold as i32;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_single_line_is_placed_vertically() {
+        // The construction panel of The Settlers III at 800x600: three rows of 20 pixels for one line of text.
+        assert_eq!(down(60, 20, DT_CENTER | DT_VCENTER | DT_WORDBREAK), 0);
+        assert_eq!(down(60, 20, DT_BOTTOM | DT_WORDBREAK), 0);
+        assert_eq!(down(60, 20, DT_CENTER | DT_VCENTER | DT_SINGLELINE), 20);
+        assert_eq!(down(60, 20, DT_BOTTOM | DT_SINGLELINE), 40);
+        assert_eq!(down(60, 20, DT_SINGLELINE), 0);
     }
 }
