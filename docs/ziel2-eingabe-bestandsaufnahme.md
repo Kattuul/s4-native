@@ -140,7 +140,7 @@ Das abweichende Verhalten steht im Code. Ob es im Spiel stört, ist jeweils offe
 | Nr. | Auffälligkeit | Mögliche Folge [V] |
 |---|---|---|
 | A1 | **QWERTZ:** Buchstaben-Codes folgen der US-Position. Die Taste Z liefert den Code für Y und umgekehrt (`keys.rs:29-30`). `WM_CHAR` liefert dagegen das richtige Zeichen. | [T] Vertauschung im Protokoll bestätigt. Beide Tasten öffnen die Statistik, dort also keine Folge. Bei Satzzeichen wie `+` und `-` noch offen. |
-| A2 | **Tastenwiederholung:** Beim Halten kommen wiederholte `WM_KEYDOWN`, deren Wiederholungs-Bit fehlt (`main.rs:378-379`, `dinput.rs:308-313`). Windows setzt dieses Bit. | [T] Fehlendes Bit im Protokoll bestätigt. Schalter wie die Pause könnten beim Halten hin und her schalten; das ist noch offen. |
+| A2 | **Tastenwiederholung:** Beim Halten kommen wiederholte `WM_KEYDOWN`, deren Wiederholungs-Bit fehlt (`main.rs:378-379`, `dinput.rs:308-313`). Windows setzt dieses Bit. | [T] Fehlendes Bit im Protokoll bestätigt. Beim Halten von P flackert die Pause-Anzeige leicht. Dass das fehlende Bit die Ursache ist, ist wahrscheinlich, aber nicht bewiesen. |
 | A3 | **Alt-Kombinationen** kommen als `WM_KEYDOWN`, nicht als `WM_SYSKEYDOWN` (`main.rs:379`). | Alt+1–9 könnte anders wirken als unter Windows. |
 | A4 | **Ziffernblock und Pause** haben keinen DirectInput- und Scan-Code (`dinput.rs:44-87`). | Ohne Funktion, falls das Spiel die Tastatur über DirectInput liest. [T] Dafür gab es im Test kein Anzeichen. |
 | A5 | **Kameraziehen** wird in Spielpixel umgerechnet (`main.rs:294-306`). | Bei starker Vergrößerung, etwa auf 4K, ist für denselben Kameraweg mehr Mausweg nötig. |
@@ -155,12 +155,13 @@ Aufbau: Bazzite, deutsche Tastatur, `s3play` im Fenster mit `--resolution keep`,
 | Eingabe | Beobachtung im Spiel | Protokoll |
 |---|---|---|
 | Y und Z | Beide öffnen die Siedlerstatistik. | Beschriftung Z: VK `0x59` (Y), Zeichen `z`. Beschriftung Y: VK `0x5A` (Z), Zeichen `y`. |
-| P | Schaltet den Pausemodus. | Ein Druck mit drei Wiederholungen ergab viermal `WM_KEYDOWN`, alle ohne Wiederholungs-Bit. |
+| P | Schaltet den Pausemodus. Zwei Sekunden gehalten, flackert „Spiel im Pause-Modus“ leicht. | Ein Druck mit drei Wiederholungen ergab viermal `WM_KEYDOWN`, alle ohne Wiederholungs-Bit (früherer Versuch im selben Lauf). |
+| Rechts halten und ziehen | Karte bewegt sich sauber, auch mit ausgewählter Einheit. | nicht ausgewertet |
 | Mausrad | Nichts. | 71-mal `WM_MOUSEWHEEL` an die Fensterprozedur zugestellt. |
 | Mittlere Taste | Nichts. | Je 9-mal `WM_MBUTTONDOWN` und `WM_MBUTTONUP` zugestellt, auch über DirectInput. |
 | DirectInput | entfällt | Mausdaten wurden laufend gelesen, gepufferte Tastaturdaten nicht. |
 
-Nicht getestet: Rechtsziehen, übrige Tasten, Gruppen, Chat, Wayland gegen X11. Ob das Spiel Tasten-Codes oder Zeichen auswertet, folgt aus Y und Z nicht: Beide Tasten liefern je eines der beiden Zeichen und einen der beiden Codes, und laut [SW] gelten Z und Y ohnehin beide.
+Nicht getestet: übrige Tasten, Gruppen, Chat, Wayland gegen X11. Ob das Spiel Tasten-Codes oder Zeichen auswertet, folgt aus Y und Z nicht: Beide Tasten liefern je eines der beiden Zeichen und einen der beiden Codes, und laut [SW] gelten Z und Y ohnehin beide.
 
 ### 6.2 Offene Fragen
 
@@ -172,8 +173,8 @@ Protokollschalter: `S4_INPUT_TRACE=1` (SDL-Ereignisse), `S4_MSG_TRACE=1` (Nachri
 | L2 | Fragt das Spiel die Tastatur ungepuffert über DirectInput ab? Gepuffertes Lesen trat im Test nicht auf. | `S4_HOST_TRACE=1`, nach `GetDeviceState` suchen. |
 | L3 | Welche Funktionen aus 3.4 stimmen in der GOG-Fassung? | Liste einzeln abhaken, dabei F9 und F12 vergleichen. |
 | L4 | Reagieren Listen und Menüs auf das Mausrad? | In Listen testen, etwa bei Spielständen. |
-| L5 | Verhalten beim Halten von P und bei Alt+1–9 (A2, A3) | P einmal kurz und einmal zwei Sekunden halten, möglichst mit dem Original unter Windows vergleichen. |
-| L6 | Wie unterscheidet das Spiel Rechtsklick und Rechtsziehen? | Einheit wählen, kurz klicken, dann mit wenig und viel Weg ziehen. |
+| L5 | Bleibt die Pause mit gesetztem Wiederholungs-Bit ruhig (A2)? Wie wirkt Alt+1–9 (A3)? | P zwei Sekunden halten, möglichst mit dem Original unter Windows vergleichen. |
+| L6 | Ab welchem Weg wird aus einem Rechtsklick ein Ziehen? | Einheit wählen, kurz klicken, dann mit wenig und viel Weg ziehen. |
 | L7 | Setzt S3 beim Ziehen selbst den Cursor? | `S4_INPUT_TRACE=1`, nach `SetCursorPos` suchen. |
 | L8 | Wirkung von `ScrollMode` und `ScrollSpeed` | Spiel beenden, Registry-Datei sichern, je einen Wert ändern. |
 | L9 | Wayland und X11, Fenster und Vollbild | Kameraziehen und Loslassen je Kombination prüfen, mit `SDL_VIDEODRIVER=wayland` bzw. `x11`. |
