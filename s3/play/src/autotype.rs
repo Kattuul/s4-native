@@ -1,5 +1,7 @@
 //! S3_AUTOTYPE="secs:action;...": key events that take the same way as the keyboard's, through SDL's event queue (for tests; S4_AUTOKEY
-//! goes past `App::handle`). Actions: `text=...` types it, `tap=Name`, `down=Name`, `up=Name`, `repeat=Name`, `blur` (Name as SDL has it).
+//! goes past `App::handle`). Actions: `text=...` types it, `tap=Name`, `down=Name`, `up=Name`, `repeat=Name`, `blur` (Name as SDL has it);
+//! for the mouse `to=x,y` (game coordinates), `by=x,y` (as while the pointer is grabbed), `press=n`, `release=n` (1 left, 2 middle, 3 right)
+//! and `wheel=x,y`.
 
 use sdl3_sys::everything::*;
 use std::ffi::CString;
@@ -8,6 +10,15 @@ enum Act {
     Key { name: String, down: bool, repeat: bool },
     Text(char),
     Blur,
+    To(f32, f32),
+    By(f32, f32),
+    Button(u8, bool),
+    Wheel(f32, f32),
+}
+
+fn pair(s: &str) -> (f32, f32) {
+    let (x, y) = s.split_once(',').unwrap_or((s, "0"));
+    (x.trim().parse().unwrap_or(0.0), y.trim().parse().unwrap_or(0.0))
 }
 
 pub struct Script(Vec<(f32, Act)>);
@@ -36,6 +47,11 @@ impl Script {
                 "down" => v.push((t, key(true, false))),
                 "up" => v.push((t, key(false, false))),
                 "repeat" => v.push((t, key(true, true))),
+                "to" => v.push((t, Act::To(pair(arg).0, pair(arg).1))),
+                "by" => v.push((t, Act::By(pair(arg).0, pair(arg).1))),
+                "wheel" => v.push((t, Act::Wheel(pair(arg).0, pair(arg).1))),
+                "press" => v.push((t, Act::Button(arg.parse().unwrap_or(1), true))),
+                "release" => v.push((t, Act::Button(arg.parse().unwrap_or(1), false))),
                 "blur" => v.push((t, Act::Blur)),
                 _ => eprintln!("S3_AUTOTYPE: unknown action {item:?}"),
             }
@@ -45,7 +61,7 @@ impl Script {
         Script(v)
     }
 
-    pub fn tick(&mut self, now: f32) {
+    pub fn tick(&mut self, now: f32, window: *mut SDL_Window, renderer: *mut SDL_Renderer) {
         while self.0.last().is_some_and(|a| a.0 <= now) {
             let act = self.0.pop().unwrap().1;
             unsafe {
@@ -66,6 +82,24 @@ impl Script {
                         // SDL keeps the pointer only: the few bytes stay allocated.
                         ev.text.text = CString::new(ch.to_string()).unwrap_or_default().into_raw();
                         ev.r#type = SDL_EVENT_TEXT_INPUT.0 as u32;
+                    }
+                    Act::To(x, y) => {
+                        SDL_RenderCoordinatesToWindow(renderer, x + 0.5, y + 0.5, &mut ev.motion.x, &mut ev.motion.y);
+                        ev.motion.windowID = SDL_GetWindowID(window);
+                        ev.r#type = SDL_EVENT_MOUSE_MOTION.0 as u32;
+                    }
+                    Act::By(x, y) => {
+                        (ev.motion.xrel, ev.motion.yrel) = (x, y);
+                        ev.r#type = SDL_EVENT_MOUSE_MOTION.0 as u32;
+                    }
+                    Act::Button(button, down) => {
+                        ev.button.button = button;
+                        ev.button.down = down;
+                        ev.r#type = if down { SDL_EVENT_MOUSE_BUTTON_DOWN.0 } else { SDL_EVENT_MOUSE_BUTTON_UP.0 } as u32;
+                    }
+                    Act::Wheel(x, y) => {
+                        (ev.wheel.x, ev.wheel.y) = (x, y);
+                        ev.r#type = SDL_EVENT_MOUSE_WHEEL.0 as u32;
                     }
                     Act::Blur => ev.r#type = SDL_EVENT_WINDOW_FOCUS_LOST.0 as u32,
                 }

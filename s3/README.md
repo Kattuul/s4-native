@@ -41,9 +41,18 @@ updating from a version without widescreen.
 
 `s3play --slot-names` (or `S3_SLOT_NAMES=1`; off by default) lets you name the save slots in the game's own save menu:
 click a slot, type a name, press Enter; Escape cancels. A slot that is in use asks before it is overwritten. The names
-also show in the load list. They are kept in `Save/slotnames.txt` in the game folder; the saved games themselves are not
-changed. Single player only, and only with the S3.EXE of the GOG edition. After updating from a version without this
-option, run `tools/lift_s3.sh` once more and rebuild.
+also show in the load list. The slots stand a little further apart than in the original. The names are kept in
+`Save/slotnames.txt` in the game folder; the saved games themselves are not changed. Single player only, and only with
+the S3.EXE of the GOG edition. After updating from a version without this option or with the original's spacing, run
+`tools/lift_s3.sh` once more and rebuild.
+
+`s3play --mouse-scroll` (or `S3_MOUSE_SCROLL=1`; off by default) moves the map with the mouse: hold the middle button and
+drag, or turn the wheel (up and down; with Shift, or a wheel that tilts, sideways). The game itself knows neither. A middle
+drag reaches it as its own right-button drag, but never as a right click: after a very short drag the game's button stays
+down until its clock is past the limit for a click (about 0.3 s), and clicks made in that moment follow afterwards. A
+middle click without a movement does nothing. The wheel sends arrow keys (`KEYS_PER_NOTCH` in
+`s3/play/src/mousescroll.rs`), so the game's scroll speed applies to it. With the registry value `ScrollMode` 1 the right button does
+not drag the map, and the middle button is left as it is. Needs the S3.EXE of the GOG edition.
 
 Settings (the game keeps them in the Windows registry) live in `~/.local/share/s3-native/registry.txt`; the first
 run seeds them from the game's own `regs.cmd`.

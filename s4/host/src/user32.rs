@@ -148,7 +148,8 @@ pub(crate) fn key_down(vk: u8) -> bool {
     with(|u| u.keys[vk as usize])
 }
 
-pub(crate) fn cursor() -> (i32, i32) {
+/// Where the game has the cursor.
+pub fn cursor() -> (i32, i32) {
     with(|u| u.cursor)
 }
 

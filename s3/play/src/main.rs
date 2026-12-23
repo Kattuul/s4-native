@@ -11,6 +11,8 @@ mod audio;
 mod keys;
 mod autotype;
 mod filter;
+mod gamestate;
+mod mousescroll;
 mod slotmenu;
 mod slotnames;
 mod wide;
@@ -73,6 +75,10 @@ struct App {
     relative: bool,
     rel_resid: (f32, f32),
     buttons: u32,
+    /// `--mouse-scroll`: the middle button's drag and the wheel.
+    scroll: Option<(mousescroll::Drag, mousescroll::Wheel)>,
+    /// The arrow keys (left, up, right, down) that are really held.
+    arrows: [bool; 4],
     shift: bool,
     ctrl: bool,
     alt: bool,
@@ -189,6 +195,8 @@ impl App {
             relative: false,
             rel_resid: (0.0, 0.0),
             buttons: 0,
+            scroll: None,
+            arrows: [false; 4],
             shift: false,
             ctrl: false,
             alt: false,
@@ -236,8 +244,14 @@ impl App {
     /// Lets go of every held button and modifier (a release that happens while another window has
     /// focus never arrives).
     fn release_all(&mut self) {
+        let now = self.started.elapsed();
+        let acts = self.scroll.as_mut().map(|s| s.0.focus_lost(now)).unwrap_or_default();
+        self.carry_out(acts);
+        // The right button of a middle drag goes up a moment later (`tick_scroll`): the game would take it for a click.
+        let dragged = self.scroll.as_ref().is_some_and(|s| s.0.holds_right());
+        self.arrows = [false; 4];
         for (bit, vkey, up) in [(1, 0x01u8, WM_LBUTTONUP), (2, 0x02, WM_RBUTTONUP), (0x10, 0x04, WM_MBUTTONUP)] {
-            if self.buttons & bit != 0 {
+            if self.buttons & bit != 0 && !(bit == 2 && dragged) {
                 self.buttons &= !bit;
                 user32::set_key(vkey, false);
                 self.post_mouse(up);
@@ -272,6 +286,11 @@ impl App {
         }
     }
 
+    /// Where the real pointer is, in game coordinates (the game's cursor stays behind while a middle drag ends).
+    fn pointer(&self) -> (i32, i32) {
+        self.scroll.as_ref().and_then(|s| s.0.pointer()).unwrap_or(self.mouse)
+    }
+
     /// Puts the real pointer where the game's cursor is (after a drag during which the game moved it).
     fn end_anchor(&mut self) {
         if self.anchor.take().is_none() {
@@ -287,6 +306,82 @@ impl App {
         if std::env::var_os("S4_INPUT_TRACE").is_some() {
             eprintln!("pointer put back at game ({}, {}) = window ({wx:.0}, {wy:.0})", self.mouse.0, self.mouse.1);
         }
+    }
+
+    /// A mouse button goes down or up for the game.
+    fn button(&mut self, bit: u32, down: bool) {
+        let (vkey, dn, up) = match bit {
+            1 => (0x01, WM_LBUTTONDOWN, WM_LBUTTONUP),
+            2 => (0x02, WM_RBUTTONDOWN, WM_RBUTTONUP),
+            _ => (0x04, WM_MBUTTONDOWN, WM_MBUTTONUP),
+        };
+        if down {
+            self.buttons |= bit;
+        } else {
+            self.buttons &= !bit;
+        }
+        user32::set_key(vkey, down);
+        self.post_mouse(if down { dn } else { up });
+        if bit == 2 {
+            self.set_relative(down);
+        }
+        if !down && self.buttons == 0 {
+            self.end_anchor();
+        }
+    }
+
+    fn carry_out(&mut self, acts: Vec<mousescroll::Act>) {
+        use mousescroll::Act;
+        for act in acts {
+            gamestate::trace(|| format!("{act:?} {:?}", gamestate::current()));
+            match act {
+                Act::Press => self.button(2, true),
+                Act::Grab => self.set_relative(true),
+                Act::Ungrab => self.set_relative(false),
+                Act::Release => self.button(2, false),
+                Act::Button(bit, down) => self.button(bit, down),
+                Act::Place(x, y) => {
+                    // The DirectInput mouse is made from the cursor: what it jumps by is taken off again, or the map would move.
+                    let (ox, oy) = user32::cursor();
+                    user32::add_mouse_delta(ox - x, oy - y);
+                    self.mouse = (x, y);
+                    user32::set_cursor(x, y);
+                    self.post_mouse(WM_MOUSEMOVE);
+                }
+            }
+        }
+    }
+
+    /// `--mouse-scroll`: ends a middle drag when the game does not take it for a click any more.
+    fn tick_scroll(&mut self) {
+        let now = self.started.elapsed();
+        if let Some(s) = self.scroll.as_mut() {
+            let acts = s.0.tick(now, &gamestate::current());
+            self.carry_out(acts);
+        }
+    }
+
+    /// `--mouse-scroll`: a turn of the wheel as arrow keys. False: not on a map, the game gets the wheel.
+    fn wheel(&mut self, x: f32, y: f32) -> bool {
+        let Some((_, wheel)) = self.scroll.as_mut() else { return false };
+        let game = gamestate::current();
+        if !game.live {
+            return false;
+        }
+        if game.chat || slotmenu::typing() {
+            wheel.forget();
+            return true;
+        }
+        for vk in wheel.turn(x, y, self.shift) {
+            // A key that is really held only repeats; its release comes from the keyboard.
+            let held = self.arrows[(vk - mousescroll::VK_LEFT) as usize];
+            gamestate::trace(|| format!("wheel: key {vk:#x} held={held}"));
+            user32::post_message(user32::main_window(), WM_KEYDOWN, vk as u32, s4_host::dinput::key_lparam(vk, true, held));
+            if !held {
+                user32::post_message(user32::main_window(), WM_KEYUP, vk as u32, s4_host::dinput::key_lparam(vk, false, false));
+            }
+        }
+        true
     }
 
     fn handle(&mut self, ev: &mut SDL_Event) {
@@ -329,6 +424,15 @@ impl App {
                         return;
                     }
                     let (px, py) = (ev.motion.x, ev.motion.y);
+                    if self.scroll.is_some() {
+                        let at = (px.clamp(0.0, w - 1.0) as i32, py.clamp(0.0, h - 1.0) as i32);
+                        let now = self.started.elapsed();
+                        let (kept, acts) = self.scroll.as_mut().unwrap().0.motion(at, now, &gamestate::current());
+                        self.carry_out(acts);
+                        if kept {
+                            return;
+                        }
+                    }
                     if let Some(t) = user32::take_warp() {
                         if self.buttons != 0 {
                             self.anchor = Some((self.last_real, t));
@@ -348,26 +452,27 @@ impl App {
                 }
                 SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_BUTTON_UP => {
                     let down = ev.button.down;
-                    let (bit, vkey, dn, up) = match ev.button.button as u32 {
-                        1 => (1, 0x01, WM_LBUTTONDOWN, WM_LBUTTONUP),
-                        3 => (2, 0x02, WM_RBUTTONDOWN, WM_RBUTTONUP),
-                        2 => (0x10, 0x04, WM_MBUTTONDOWN, WM_MBUTTONUP),
+                    let bit = match ev.button.button as u32 {
+                        1 => mousescroll::LEFT,
+                        3 => mousescroll::RIGHT,
+                        2 => mousescroll::MIDDLE,
                         _ => return,
                     };
-                    if down {
-                        self.buttons |= bit;
-                    } else {
-                        self.buttons &= !bit;
+                    if self.scroll.is_some() {
+                        let (now, held) = (self.started.elapsed(), self.buttons);
+                        let at = self.pointer();
+                        let drag = &mut self.scroll.as_mut().unwrap().0;
+                        if drag.button(bit, down, at, held, &gamestate::current()) {
+                            if bit == mousescroll::MIDDLE && !down {
+                                let acts = drag.let_go(now);
+                                self.carry_out(acts);
+                            }
+                            return;
+                        }
                     }
-                    user32::set_key(vkey, down);
-                    self.post_mouse(if down { dn } else { up });
-                    if bit == 2 {
-                        self.set_relative(down);
-                    }
-                    if !down && self.buttons == 0 {
-                        self.end_anchor();
-                    }
+                    self.button(bit, down);
                 }
+                SDL_EVENT_MOUSE_WHEEL if self.wheel(ev.wheel.x, ev.wheel.y) => {}
                 SDL_EVENT_MOUSE_WHEEL => {
                     let lines = ev.wheel.y;
                     let wparam = ((((lines * 120.0) as i16) as u16 as u32) << 16) | self.flags();
@@ -402,6 +507,7 @@ impl App {
                     if let Some(k) = vk.filter(|&k| !self.swallows(k)) {
                         user32::set_key(k, down);
                         match k {
+                            0x25..=0x28 => self.arrows[(k - 0x25) as usize] = down,
                             0x10 => self.shift = down,
                             0x11 => self.ctrl = down,
                             0x12 => self.alt = down,
@@ -850,6 +956,7 @@ fn main() {
     let mut windowed = std::env::var_os("S3_WINDOWED").is_some();
     let mut display_sel = std::env::var("S3_DISPLAY").ok();
     let mut slot_names = std::env::var("S3_SLOT_NAMES").is_ok_and(|v| v == "1");
+    let mut mouse_scroll = std::env::var("S3_MOUSE_SCROLL").is_ok_and(|v| v == "1");
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -859,8 +966,9 @@ fn main() {
             "--display" => display_sel = args.next(),
             "--windowed" => windowed = true,
             "--slot-names" => slot_names = true,
+            "--mouse-scroll" => mouse_scroll = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed] [--slot-names]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed] [--slot-names] [--mouse-scroll]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
                 println!("                1072x600 or wide: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
@@ -868,6 +976,7 @@ fn main() {
                 println!("  --display     which monitor to use (default primary; largest: most pixels; list: show all)");
                 println!("  --windowed    start in a window (default full screen; Alt+Enter switches)");
                 println!("  --slot-names  type a name for a save slot in the save menu; asks before overwriting (env S3_SLOT_NAMES=1)");
+                println!("  --mouse-scroll  drag the map with the middle button, scroll it with the wheel (Shift: sideways; env S3_MOUSE_SCROLL=1)");
                 std::process::exit(0);
             }
             _ if a.starts_with("--") => {
@@ -957,6 +1066,9 @@ fn main() {
         eprintln!("filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
     }
     let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, !windowed, wide, target_id);
+    if mouse_scroll {
+        app.scroll = Some((mousescroll::Drag::new(), mousescroll::Wheel::default()));
+    }
     std::thread::Builder::new()
         .name("guest-main".into())
         .stack_size(256 << 20)
@@ -993,8 +1105,14 @@ fn main() {
                     eprintln!("missing import: {m}");
                 }
             }
-            if slot_names {
-                slotmenu::enable(&bytes);
+            // The rows of the save menu's list of slots: needed without the option too.
+            let named = slot_names && slotmenu::enable(&bytes);
+            for (i, v) in slotmenu::layout(named).into_iter().enumerate() {
+                w.mem().w32(slotmenu::LAYOUT + 4 * i as u32, v);
+            }
+            let watched = mouse_scroll && gamestate::enable(&bytes);
+            if named || watched {
+                s4_x86::set_hook(gamestate::on_hook);
             }
             w.attach_all();
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.run_program()));
@@ -1027,7 +1145,8 @@ fn main() {
         }
         app.tick_text();
         app.tick_scripts();
-        typing.tick(app.started.elapsed().as_secs_f32());
+        typing.tick(app.started.elapsed().as_secs_f32(), app.window, app.renderer);
+        app.tick_scroll();
         slotmenu::watch();
         app.update_cursor();
         app.tick_video();

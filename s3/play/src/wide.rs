@@ -8,9 +8,12 @@
 //! The menus stay at 800x600 (selector 1). The wide screen uses selector 2, which is 1024x768 otherwise, so that mode
 //! cannot be chosen in widescreen and its key (F3) does not reach the game.
 
-/// Guest address of the first of the [`SLOTS`] 32-bit values (above the main thread's stack, like the Settlers IV
+/// Guest address of the first of the [`COUNT`] 32-bit values (above the main thread's stack, like the Settlers IV
 /// widescreen slots; see `tools/lift_s3.sh`).
 pub const SLOTS: u32 = 0x7ff1_0000;
+
+/// How many values there are.
+pub const COUNT: usize = 7;
 
 /// The screen size in widescreen.
 pub const SIZE: (u32, u32) = (1072, 600);
@@ -24,7 +27,7 @@ pub const VK_F3: u8 = 0x72;
 /// The values from [`SLOTS`] on: screen width and map view width of the 800x600 mode, the width that means selector 2,
 /// selector 2's width and height, the largest map view width the camera's lower limit is worked out from, and the
 /// largest map view width that decides whether a jump up redraws only the new strip.
-pub fn slots(wide: bool) -> [u32; 7] {
+pub fn slots(wide: bool) -> [u32; COUNT] {
     if wide {
         // The map view is the screen without the 176 pixels of the side panel. The limit is the 800x600 mode's:
         // the map view is no taller than there.
