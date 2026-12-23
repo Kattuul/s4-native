@@ -14,14 +14,14 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// The addresses below are those of this S3.EXE only.
-const EXE_SHA256: &str = "00a925cfdcfc3349b5d0f3b8a4c312f01b813e363b4464f6f3d6de17804d950b";
+pub const EXE_SHA256: &str = "00a925cfdcfc3349b5d0f3b8a4c312f01b813e363b4464f6f3d6de17804d950b";
 
 /// The save menu's loop over its eight slots is done (`esi`: the menu object).
 const MENU_FILLED: u32 = 0x52_e413;
 /// The save menu looks at a click (`esi`: the menu object, `[esp+0x10]`, `ebp`: position in the menu's units).
 const MENU_CLICK: u32 = 0x52_e679;
 /// Once per pass of the game's main loop (`ebp`: the menu object).
-const FRAME: u32 = 0x53_dcc6;
+pub const FRAME: u32 = 0x53_dcc6;
 /// The load list has filled in a row (`ebp`: the row, `ebx`: the list's data, `[esp+0x14]`: the table).
 const LIST_ROW: u32 = 0x47_be0a;
 
@@ -111,9 +111,6 @@ pub fn enable(exe: &[u8]) -> bool {
         return false;
     }
     *menu() = Some(Menu { editor: Editor::default(), names: Default::default(), lines: Default::default(), shown: None, beat: None, list_names: None });
-    if !s4_x86::set_hook(on_hook) {
-        return false;
-    }
     s4_host::text::use_code_page_1252();
     ON.store(true, Ordering::Release);
     eprintln!("slot names: on");
@@ -140,6 +137,11 @@ pub fn key(k: Key) -> bool {
 /// True: the text is for the name (or belongs to a key the game did not get).
 pub fn typed(s: &str) -> bool {
     ON.load(Ordering::Acquire) && menu().as_mut().is_some_and(|m| m.editor.typed(s, fits))
+}
+
+/// A name is being typed.
+pub fn typing() -> bool {
+    ON.load(Ordering::Acquire) && menu().as_ref().is_some_and(|m| m.editor.active())
 }
 
 pub fn focus_lost() {
@@ -203,7 +205,11 @@ fn set_string(c: &mut Cpu, object: u32, text: &[u8]) {
     c.esp = esp;
 }
 
-fn on_hook(c: &mut Cpu, addr: u32) {
+/// The lifted code is at one of the hooked instructions (see `gamestate::on_hook`).
+pub fn on_hook(c: &mut Cpu, addr: u32) {
+    if !ON.load(Ordering::Acquire) {
+        return;
+    }
     match addr {
         MENU_FILLED => filled(c),
         MENU_CLICK => click(c),
