@@ -13,6 +13,7 @@ mod autotype;
 mod filter;
 mod slotmenu;
 mod slotnames;
+mod wide;
 
 use filter::Filter;
 use s4_host::{present, user32};
@@ -76,6 +77,8 @@ struct App {
     ctrl: bool,
     alt: bool,
     fullscreen: bool,
+    /// Widescreen: F3 (the game's 1024x768) does not reach the game (see `wide`).
+    wide: bool,
     /// A printable key was pressed and no text event has followed yet (see `tick_text`).
     pending_char: Option<char>,
     /// The `lParam` of the last key press: Windows gives the WM_CHAR made from it the same one (repeat bit included).
@@ -114,7 +117,7 @@ fn sdl_error() -> String {
 }
 
 impl App {
-    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, fullscreen: bool, display: SDL_DisplayID) -> App {
+    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, fullscreen: bool, wide: bool, display: SDL_DisplayID) -> App {
         let title = CString::new(std::env::var("S4_TITLE").unwrap_or_else(|_| "The Settlers IV (native)".into())).unwrap();
         // Vollbild wird erst nach der Positionierung auf dem Ziel-Monitor aktiviert.
         let flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -190,6 +193,7 @@ impl App {
             ctrl: false,
             alt: false,
             fullscreen,
+            wide,
             pending_char: None,
             char_lparam: 1,
             text_events: false,
@@ -213,6 +217,11 @@ impl App {
     fn render_point(&self, x: f32, y: f32) -> (f32, f32) {
         let factor = self.filter.factor() as f32;
         (x * factor, y * factor)
+    }
+
+    /// Whether a key is kept from the game.
+    fn swallows(&self, vk: u8) -> bool {
+        self.wide && vk == wide::VK_F3
     }
 
     fn flags(&self) -> u32 {
@@ -390,7 +399,7 @@ impl App {
                         }
                         return;
                     }
-                    if let Some(k) = vk {
+                    if let Some(k) = vk.filter(|&k| !self.swallows(k)) {
                         user32::set_key(k, down);
                         match k {
                             0x10 => self.shift = down,
@@ -526,6 +535,9 @@ impl App {
         }
         for i in 0..self.keys.len() {
             let (k, t, state) = self.keys[i];
+            if self.swallows(k) {
+                continue;
+            }
             let main = user32::main_window();
             if state == 0 && now >= t {
                 self.keys[i].2 = 1;
@@ -848,8 +860,9 @@ fn main() {
             "--windowed" => windowed = true,
             "--slot-names" => slot_names = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed] [--slot-names]");
-                println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it)");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed] [--slot-names]");
+                println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
+                println!("                1072x600 or wide: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
                 println!("  --filter      optional 2x pixel-art pre-upscale (default none; env S4_FILTER)");
                 println!("  --display     which monitor to use (default primary; largest: most pixels; list: show all)");
@@ -925,23 +938,25 @@ fn main() {
     };
     // The game's own screen modes (its `Resolution` setting: 0, 1, 2); the window fits the desktop.
     let modes = [(640, 480), (800, 600), (1024, 768)];
+    let wide = wide::is_wide(resolution.as_deref().unwrap_or(""));
     let mode: Option<usize> = match resolution.as_deref().unwrap_or("auto") {
+        _ if wide => Some(wide::MODE),
         "keep" => None,
         "auto" => Some(modes.iter().rposition(|&(w, h)| w <= usable.0 && h * 100 <= usable.1 * 95).unwrap_or(0)),
         r => match modes.iter().position(|&(w, h)| format!("{w}x{h}") == r) {
             Some(m) => Some(m),
             None => {
-                eprintln!("unknown resolution {r}: use 640x480, 800x600, 1024x768, auto or keep");
+                eprintln!("unknown resolution {r}: use 640x480, 800x600, 1024x768, 1072x600 (wide), auto or keep");
                 std::process::exit(2)
             }
         },
     };
-    let (ww, wh) = mode.map_or((800, 600), |m| modes[m]);
+    let (ww, wh) = if wide { (wide::SIZE.0 as i32, wide::SIZE.1 as i32) } else { mode.map_or((800, 600), |m| modes[m]) };
     let k = (usable.0 as f64 * 0.9 / ww as f64).min(usable.1 as f64 * 0.9 / wh as f64).min(1.0);
     if filter != Filter::None {
         eprintln!("filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
     }
-    let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, !windowed, target_id);
+    let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, !windowed, wide, target_id);
     std::thread::Builder::new()
         .name("guest-main".into())
         .stack_size(256 << 20)
@@ -966,6 +981,10 @@ fn main() {
                     w.load("ir50_32.dll", &b);
                 }
                 Err(e) => eprintln!("ir50_32.dll: {e} (movies are skipped)"),
+            }
+            // The sizes the lifted code reads instead of its constants; needed without widescreen too.
+            for (i, v) in wide::slots(wide).into_iter().enumerate() {
+                w.mem().w32(wide::SLOTS + 4 * i as u32, v);
             }
             w.link();
             w.build_dispatch_ranges();
