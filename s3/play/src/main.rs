@@ -84,7 +84,7 @@ struct App {
     alt: bool,
     fullscreen: bool,
     /// Widescreen: F3 (the game's 1024x768) does not reach the game (see `wide`).
-    wide: bool,
+    wide: Option<(u32, u32)>,
     /// A printable key was pressed and no text event has followed yet (see `tick_text`).
     pending_char: Option<char>,
     /// The `lParam` of the last key press: Windows gives the WM_CHAR made from it the same one (repeat bit included).
@@ -123,7 +123,7 @@ fn sdl_error() -> String {
 }
 
 impl App {
-    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, fullscreen: bool, wide: bool, display: SDL_DisplayID) -> App {
+    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, fullscreen: bool, wide: Option<(u32, u32)>, display: SDL_DisplayID) -> App {
         let title = CString::new(std::env::var("S4_TITLE").unwrap_or_else(|_| "The Settlers IV (native)".into())).unwrap();
         // Vollbild wird erst nach der Positionierung auf dem Ziel-Monitor aktiviert.
         let flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -229,7 +229,7 @@ impl App {
 
     /// Whether a key is kept from the game.
     fn swallows(&self, vk: u8) -> bool {
-        self.wide && vk == wide::VK_F3
+        self.wide.is_some() && vk == wide::VK_F3
     }
 
     fn flags(&self) -> u32 {
@@ -781,7 +781,7 @@ impl App {
             if self.frame.is_none() {
                 eprintln!("first frame after {:.1} s", self.started.elapsed().as_secs_f32());
             }
-            self.frame = Some(f);
+            self.frame = Some(self.wide.and_then(|size| wide::below_panel(&f, size)).map_or(f, std::sync::Arc::new));
             self.filtered = None;
             self.redraw = true;
         }
@@ -968,9 +968,9 @@ fn main() {
             "--slot-names" => slot_names = true,
             "--mouse-scroll" => mouse_scroll = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed] [--slot-names] [--mouse-scroll]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed] [--slot-names] [--mouse-scroll]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
-                println!("                1072x600 or wide: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
+                println!("                1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
                 println!("  --filter      optional 2x pixel-art pre-upscale (default none; env S4_FILTER)");
                 println!("  --display     which monitor to use (default primary; largest: most pixels; list: show all)");
@@ -1047,20 +1047,20 @@ fn main() {
     };
     // The game's own screen modes (its `Resolution` setting: 0, 1, 2); the window fits the desktop.
     let modes = [(640, 480), (800, 600), (1024, 768)];
-    let wide = wide::is_wide(resolution.as_deref().unwrap_or(""));
+    let wide = wide::size(resolution.as_deref().unwrap_or(""));
     let mode: Option<usize> = match resolution.as_deref().unwrap_or("auto") {
-        _ if wide => Some(wide::MODE),
+        _ if wide.is_some() => Some(wide::MODE),
         "keep" => None,
         "auto" => Some(modes.iter().rposition(|&(w, h)| w <= usable.0 && h * 100 <= usable.1 * 95).unwrap_or(0)),
         r => match modes.iter().position(|&(w, h)| format!("{w}x{h}") == r) {
             Some(m) => Some(m),
             None => {
-                eprintln!("unknown resolution {r}: use 640x480, 800x600, 1024x768, 1072x600 (wide), auto or keep");
+                eprintln!("unknown resolution {r}: use 640x480, 800x600, 1024x768, 1072x600 (wide), 1280x720, auto or keep");
                 std::process::exit(2)
             }
         },
     };
-    let (ww, wh) = if wide { (wide::SIZE.0 as i32, wide::SIZE.1 as i32) } else { mode.map_or((800, 600), |m| modes[m]) };
+    let (ww, wh) = wide.map_or_else(|| mode.map_or((800, 600), |m| modes[m]), |(w, h)| (w as i32, h as i32));
     let k = (usable.0 as f64 * 0.9 / ww as f64).min(usable.1 as f64 * 0.9 / wh as f64).min(1.0);
     if filter != Filter::None {
         eprintln!("filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
@@ -1098,6 +1098,7 @@ fn main() {
             for (i, v) in wide::slots(wide).into_iter().enumerate() {
                 w.mem().w32(wide::SLOTS + 4 * i as u32, v);
             }
+            w.mem().w32(wide::HEIGHT_SLOT, wide::height(wide));
             w.link();
             w.build_dispatch_ranges();
             if std::env::var_os("S4_MISSING").is_some() {

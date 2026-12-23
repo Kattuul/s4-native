@@ -31,13 +31,14 @@ macOS (Apple Silicon, experimental): `brew install sdl3`, then the same commands
 start the program with `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib` set. An 8 GB M1 builds at `-j3` (S4 11 min,
 then S3 27 min) and plays the intro; window input and sound there have been tried less than on Linux.
 
-`s3play --resolution auto|keep|640x480|800x600|1024x768|1072x600` picks one of the game's own three screen modes (default `auto`: the
+`s3play --resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720` picks one of the game's own three screen modes (default `auto`: the
 biggest that fits the desktop). The game's `Resolution` setting is written to the registry for you.
 
-`--resolution 1072x600` (or `wide`) is 16:9 widescreen: the 800x600 mode's interface with a wider map view. The menus stay
-at 800x600. It takes the place of the 1024x768 mode, so F3 does nothing; F1 (640x480) and F2 (back to widescreen) work.
+`--resolution 1072x600` (or `wide`) and `--resolution 1280x720` are 16:9 widescreen: the 800x600 mode's interface with a
+bigger map view. 1280x720 is exactly half of 2560x1440; the place below the side panel stays black. The menus stay
+at 800x600. Widescreen takes the place of the 1024x768 mode, so F3 does nothing; F1 (640x480) and F2 (back to widescreen) work.
 The lifted code reads the sizes from guest memory (`tools/lift_s3.sh`, `s3/play/src/wide.rs`); lift the game again after
-updating from a version without widescreen.
+updating from a version without them.
 
 `s3play --slot-names` (or `S3_SLOT_NAMES=1`; off by default) lets you name the save slots in the game's own save menu:
 click a slot, type a name, press Enter; Escape cancels. A slot that is in use asks before it is overwritten. The names
