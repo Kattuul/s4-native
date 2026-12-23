@@ -304,10 +304,24 @@ pub fn direct_input_create(c: &mut Cpu, a: &[u32]) -> u32 {
 }
 
 /// The `lParam` of a WM_KEYDOWN / WM_KEYUP: repeat count, scan code, "extended key" flag, and the previous state and
-/// transition bits of a release.
-pub fn key_lparam(vk: u8, down: bool) -> u32 {
+/// transition bits of a release. `repeat`: the key was already down (auto-repeat), which Windows marks with the
+/// previous-state bit (30), so a program can tell a held key from a new press.
+pub fn key_lparam(vk: u8, down: bool, repeat: bool) -> u32 {
     let sc = scan_code(vk) as u32;
     // extended keys: the cursor block, right Ctrl/Alt, numpad Enter and Divide (DirectInput numbers them above 0x7f)
     let ext = (matches!(vk, 0x21..=0x28 | 0x2d | 0x2e | 0xa3 | 0xa5) || sc >= 0x80) as u32;
-    1 | sc << 16 | ext << 24 | if down { 0 } else { 0xc000_0000 }
+    1 | sc << 16 | ext << 24 | if !down { 0xc000_0000 } else if repeat { 0x4000_0000 } else { 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::key_lparam;
+
+    #[test]
+    fn key_lparam_marks_repeats_and_releases() {
+        // P: scan code 0x19
+        assert_eq!(key_lparam(b'P', true, false), 0x0019_0001);
+        assert_eq!(key_lparam(b'P', true, true), 0x4019_0001);
+        assert_eq!(key_lparam(b'P', false, false), 0xc019_0001);
+    }
 }

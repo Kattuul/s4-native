@@ -75,6 +75,8 @@ struct App {
     fullscreen: bool,
     /// A printable key was pressed and no text event has followed yet (see `tick_text`).
     pending_char: Option<char>,
+    /// The `lParam` of the last key press: Windows gives the WM_CHAR made from it the same one (repeat bit included).
+    char_lparam: u32,
     /// Some text event has arrived: the system provides text input, so no fallback is needed.
     text_events: bool,
     redraw: bool,
@@ -186,6 +188,7 @@ impl App {
             alt: false,
             fullscreen,
             pending_char: None,
+            char_lparam: 1,
             text_events: false,
             redraw: true,
             started: std::time::Instant::now(),
@@ -375,7 +378,8 @@ impl App {
                             self.fullscreen = !self.fullscreen;
                             SDL_SetWindowFullscreen(self.window, self.fullscreen);
                         }
-                        let lparam = s4_host::dinput::key_lparam(k, down);
+                        let lparam = s4_host::dinput::key_lparam(k, down, ev.key.repeat);
+                        self.char_lparam = if down { lparam } else { 1 };
                         user32::post_message(user32::main_window(), if down { WM_KEYDOWN } else { WM_KEYUP }, k as u32, lparam);
                         // Windows' TranslateMessage makes a WM_CHAR of Escape, Enter, Backspace and Tab too; the game reads them there.
                         if down && !self.ctrl && !self.alt && matches!(k, 0x1b | 0x0d | 0x08 | 0x09) {
@@ -393,7 +397,7 @@ impl App {
                     if !text.is_null() {
                         for ch in CStr::from_ptr(text).to_string_lossy().chars() {
                             if (ch as u32) < 256 {
-                                user32::post_message(user32::main_window(), WM_CHAR, ch as u32, 1);
+                                user32::post_message(user32::main_window(), WM_CHAR, ch as u32, self.char_lparam);
                             }
                         }
                     }
@@ -456,7 +460,7 @@ impl App {
                 if std::env::var_os("S4_INPUT_TRACE").is_some() {
                     eprintln!("text fallback: {c:?}");
                 }
-                user32::post_message(user32::main_window(), WM_CHAR, c as u32, 1);
+                user32::post_message(user32::main_window(), WM_CHAR, c as u32, self.char_lparam);
             }
         }
     }
@@ -504,7 +508,7 @@ impl App {
                 if std::env::var_os("S4_HOST_TRACE").is_some() {
                     eprintln!("=== scripted key {k:#x} down");
                 }
-                user32::post_message(main, WM_KEYDOWN, k as u32, s4_host::dinput::key_lparam(k, true));
+                user32::post_message(main, WM_KEYDOWN, k as u32, s4_host::dinput::key_lparam(k, true, false));
                 if matches!(k, 0x30..=0x39 | 0x20 | 0x1b | 0x0d | 0x08 | 0x09) {
                     user32::post_message(main, WM_CHAR, k as u32, 1);
                 } else if matches!(k, 0x41..=0x5a) {
@@ -513,7 +517,7 @@ impl App {
             } else if state == 1 && now >= t + 1.5 {
                 self.keys[i].2 = 2;
                 user32::set_key(k, false);
-                user32::post_message(main, WM_KEYUP, k as u32, s4_host::dinput::key_lparam(k, false));
+                user32::post_message(main, WM_KEYUP, k as u32, s4_host::dinput::key_lparam(k, false, false));
             }
         }
         if let (Ok(path), Ok(seq), Some(f)) = (std::env::var("S4_FRAME_DUMP"), std::env::var("S4_FRAME_SEQ"), &self.frame) {
