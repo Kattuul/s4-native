@@ -34,6 +34,12 @@ then S3 27 min) and plays the intro; window input and sound there have been trie
 `s3play --resolution auto|keep|640x480|800x600|1024x768` picks one of the game's own three screen modes (default `auto`: the
 biggest that fits the desktop). The game's `Resolution` setting is written to the registry for you.
 
+`s3play --slot-names` (or `S3_SLOT_NAMES=1`; off by default) lets you name the save slots in the game's own save menu:
+click a slot, type a name, press Enter; Escape cancels. A slot that is in use asks before it is overwritten. The names
+also show in the load list. They are kept in `Save/slotnames.txt` in the game folder; the saved games themselves are not
+changed. Single player only, and only with the S3.EXE of the GOG edition. After updating from a version without this
+option, run `tools/lift_s3.sh` once more and rebuild.
+
 Settings (the game keeps them in the Windows registry) live in `~/.local/share/s3-native/registry.txt`; the first
 run seeds them from the game's own `regs.cmd`.
 
