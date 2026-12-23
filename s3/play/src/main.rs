@@ -47,6 +47,8 @@ struct App {
     scale: Scale,
     /// Optional pixel-art pre-upscale (`--filter`, `S4_FILTER`).
     filter: Filter,
+    /// `--refresh`: the rate the game draws at; `None` follows the display the window is on.
+    refresh: Option<f32>,
     /// The unmodified guest frame (also used by the frame-dump test hooks).
     frame: Option<std::sync::Arc<present::Frame>>,
     /// Cached filtered texture frame; invalidated whenever a new guest frame arrives.
@@ -179,6 +181,7 @@ impl App {
             shown: (800, 600),
             scale,
             filter,
+            refresh: None,
             frame: None,
             filtered: None,
             seen: 0,
@@ -384,6 +387,16 @@ impl App {
         true
     }
 
+    /// Lets the game draw at the refresh rate of the display the window is on (`--refresh` sets a fixed one).
+    fn follow_refresh(&self) {
+        let hz = self.refresh.unwrap_or_else(|| unsafe {
+            let m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(self.window));
+            if m.is_null() { 0.0 } else { (*m).refresh_rate }
+        });
+        eprintln!("game refresh rate: {}", if hz > 0.0 { format!("{hz:.2} Hz") } else { "60 Hz (the display's is unknown)".into() });
+        s4_host::ddraw::set_refresh_rate(hz);
+    }
+
     fn handle(&mut self, ev: &mut SDL_Event) {
         unsafe {
             let ty = SDL_EventType(ev.r#type);
@@ -398,6 +411,7 @@ impl App {
                     slotmenu::focus_lost();
                     self.release_all()
                 }
+                SDL_EVENT_WINDOW_DISPLAY_CHANGED | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED => self.follow_refresh(),
                 SDL_EVENT_WINDOW_EXPOSED | SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_SHOWN => self.redraw = true,
                 SDL_EVENT_MOUSE_MOTION => {
                     let (w, h) = (self.shown.0 as f32, self.shown.1 as f32);
@@ -895,6 +909,17 @@ impl Scale {
     }
 }
 
+/// `--refresh`: `None` for `auto` (the display's rate), else a fixed rate in Hz.
+fn parse_refresh(s: &str) -> Result<Option<f32>, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "" | "auto" => Ok(None),
+        o => match o.parse::<f32>() {
+            Ok(hz) if (20.0..=1000.0).contains(&hz) => Ok(Some(hz)),
+            _ => Err(format!("unknown refresh rate {o:?}: use auto or a number of Hz from 20 to 1000")),
+        },
+    }
+}
+
 /// `S4_AUTOCLICK="x,y@seconds[:l|r|m];..."`: (positions and times, kinds).
 fn parse_clicks() -> (Vec<(i32, i32, f32, bool)>, Vec<char>) {
     let mut clicks = Vec::new();
@@ -957,6 +982,7 @@ fn main() {
     let mut display_sel = std::env::var("S3_DISPLAY").ok();
     let mut slot_names = std::env::var("S3_SLOT_NAMES").is_ok_and(|v| v == "1");
     let mut mouse_scroll = std::env::var("S3_MOUSE_SCROLL").is_ok_and(|v| v == "1");
+    let mut refresh = std::env::var("S3_REFRESH").ok();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -964,16 +990,18 @@ fn main() {
             "--filter" => filter = args.next(),
             "--resolution" => resolution = args.next(),
             "--display" => display_sel = args.next(),
+            "--refresh" => refresh = args.next(),
             "--windowed" => windowed = true,
             "--slot-names" => slot_names = true,
             "--mouse-scroll" => mouse_scroll = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--windowed] [--slot-names] [--mouse-scroll]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
                 println!("                1072x600 or wide: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
                 println!("  --filter      optional 2x pixel-art pre-upscale (default none; env S4_FILTER)");
                 println!("  --display     which monitor to use (default primary; largest: most pixels; list: show all)");
+                println!("  --refresh     how often the game draws (default auto: as often as the monitor refreshes; 60: as before; env S3_REFRESH)");
                 println!("  --windowed    start in a window (default full screen; Alt+Enter switches)");
                 println!("  --slot-names  type a name for a save slot in the save menu; asks before overwriting (env S3_SLOT_NAMES=1)");
                 println!("  --mouse-scroll  drag the map with the middle button, scroll it with the wheel (Shift: sideways; env S3_MOUSE_SCROLL=1)");
@@ -991,6 +1019,10 @@ fn main() {
         std::process::exit(2)
     });
     let filter = Filter::parse(filter.as_deref().unwrap_or("")).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2)
+    });
+    let refresh = parse_refresh(refresh.as_deref().unwrap_or("")).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(2)
     });
@@ -1066,6 +1098,8 @@ fn main() {
         eprintln!("filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
     }
     let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, !windowed, wide, target_id);
+    app.refresh = refresh;
+    app.follow_refresh();
     if mouse_scroll {
         app.scroll = Some((mousescroll::Drag::new(), mousescroll::Wheel::default()));
     }
@@ -1150,5 +1184,21 @@ fn main() {
         slotmenu::watch();
         app.update_cursor();
         app.tick_video();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refresh_option() {
+        assert_eq!(parse_refresh(""), Ok(None));
+        assert_eq!(parse_refresh("Auto"), Ok(None));
+        assert_eq!(parse_refresh("60"), Ok(Some(60.0)));
+        assert_eq!(parse_refresh("74.99"), Ok(Some(74.99)));
+        for bad in ["0", "19", "1001", "NaN", "fast"] {
+            assert!(parse_refresh(bad).is_err(), "{bad}");
+        }
     }
 }
