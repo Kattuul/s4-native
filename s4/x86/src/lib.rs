@@ -28,6 +28,25 @@ pub struct GuestJump {
 /// of the loaded modules answer first, then the fallback.
 pub type Dispatch = fn(&mut Cpu, u32) -> bool;
 
+/// What a hooked instruction calls (`--hook` in `tools/lift`): the processor state and the instruction's address.
+pub type Hook = fn(&mut Cpu, u32);
+
+static HOOK: std::sync::OnceLock<Hook> = std::sync::OnceLock::new();
+
+/// Registers the function that every hooked instruction calls; only the first registration counts.
+pub fn set_hook(h: Hook) -> bool {
+    HOOK.set(h).is_ok()
+}
+
+/// Called by lifted code before the instruction at `addr` runs. The general registers and the flags are the same
+/// afterwards, whatever the hook did with them; memory is the hook's to change.
+pub fn hook(c: &mut Cpu, addr: u32) {
+    let Some(h) = HOOK.get() else { return };
+    let regs = (c.eax, c.ecx, c.edx, c.ebx, c.esp, c.ebp, c.esi, c.edi, c.fl);
+    h(c, addr);
+    (c.eax, c.ecx, c.edx, c.ebx, c.esp, c.ebp, c.esi, c.edi, c.fl) = regs;
+}
+
 /// Processor state shared by all lifted functions; the arguments and the
 /// return address live in the emulated stack in memory, as in the original.
 #[derive(Clone)]
@@ -169,5 +188,30 @@ impl Cpu {
     pub fn fs_w32(&mut self, off: u32, v: u32) {
         let o = off as usize;
         self.fs[o..o + 4].copy_from_slice(&v.to_le_bytes());
+    }
+}
+
+#[cfg(test)]
+mod hook_tests {
+    use super::*;
+
+    #[test]
+    fn a_hook_sees_the_state_and_leaves_registers_and_flags_alone() {
+        fn clobber(c: &mut Cpu, addr: u32) {
+            assert_eq!((addr, c.esi), (0x1234, 7));
+            c.tsc += 1;
+            (c.eax, c.ecx, c.edx, c.ebx, c.esp, c.ebp, c.esi, c.edi) = (9, 9, 9, 9, 9, 9, 9, 9);
+            alu::sub(32, 1, 1, 0, &mut c.fl);
+        }
+        let state = |c: &Cpu| format!("{:?} {:?}", (c.eax, c.ecx, c.edx, c.ebx, c.esp, c.ebp, c.esi, c.edi), c.fl);
+        let mut c = Cpu::new(Mem::IDENTITY, 0x100);
+        (c.eax, c.ecx, c.edx, c.ebx, c.ebp, c.esi, c.edi) = (1, 2, 3, 4, 5, 7, 8);
+        alu::sub(32, 1, 2, 0, &mut c.fl);
+        let before = state(&c);
+        hook(&mut c, 0x1234);
+        assert_eq!((state(&c), c.tsc), (before.clone(), 0), "nothing registered");
+        assert!(set_hook(clobber));
+        hook(&mut c, 0x1234);
+        assert_eq!((state(&c), c.tsc), (before, 1), "registered");
     }
 }

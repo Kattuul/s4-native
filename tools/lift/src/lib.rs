@@ -36,7 +36,7 @@ pub fn fn_name(prefix: &str, addr: u32) -> String {
 }
 
 /// Rust source of one function.
-pub fn lift_function(img: &pe::Image, fun: &cfg::Function, lifted: &BTreeSet<u32>, prefix: &str, imm_from: &std::collections::BTreeMap<u32, u32>) -> Result<(String, Vec<String>), Unsupported> {
+pub fn lift_function(img: &pe::Image, fun: &cfg::Function, lifted: &BTreeSet<u32>, prefix: &str, imm_from: &std::collections::BTreeMap<u32, u32>, hooks: &BTreeSet<u32>) -> Result<(String, Vec<String>), Unsupported> {
     if !fun.problems.is_empty() {
         return Err(Unsupported(fun.problems.join("; ")));
     }
@@ -61,6 +61,10 @@ pub fn lift_function(img: &pe::Image, fun: &cfg::Function, lifted: &BTreeSet<u32
             // Code that nothing jumps to (an overlapping decoding): its own arm.
             writeln!(em.out, "{a:#x} => {{").unwrap();
             open = true;
+        }
+        if hooks.contains(&a) {
+            // Inside the instruction's block, so it runs once whether control falls into the address or jumps to it.
+            writeln!(em.out, "st!(); s4_x86::hook(c, {a:#x}); ld!();").unwrap();
         }
         let next = ins.next_ip() as u32;
         let mark = em.out.len();
@@ -400,5 +404,42 @@ mod tests {
     fn an_unmapped_target_keeps_address_dispatch() {
         let src = body().replace("if fl.zf { pc = 0x1000; continue; }", "if fl.zf { pc = 0x2000; continue; }");
         assert!(renumber_blocks(&src, 0x1000).is_err());
+    }
+}
+
+#[cfg(test)]
+mod hook_tests {
+    use super::*;
+
+    /// xor eax, eax; L: inc eax; cmp eax, 3; jl L; ret (at 0x1000; L is 0x1002).
+    const LOOP: [u8; 9] = [0x31, 0xc0, 0x40, 0x83, 0xf8, 0x03, 0x7c, 0xfa, 0xc3];
+
+    fn lifted(hooks: &[u32]) -> String {
+        let mut img = pe::Image::empty();
+        img.sections.push(pe::Section { rva: 0x1000, vsize: LOOP.len() as u32, data: LOOP.to_vec(), flags: 0x2000_0000, name: ".text".into() });
+        let entries = BTreeSet::from([0x1000]);
+        let f = cfg::discover(&img, 0x1000, &entries);
+        lift_function(&img, &f, &entries, "f_", &Default::default(), &hooks.iter().copied().collect()).unwrap_or_else(|e| panic!("{}", e.0)).0
+    }
+
+    #[test]
+    fn a_hook_is_one_line_in_front_of_its_instruction() {
+        let plain = lifted(&[]);
+        assert!(!plain.contains("hook"));
+        // The entry, a jump target, an instruction in the middle of a block, and a jump.
+        for a in [0x1000, 0x1002, 0x1003, 0x1006] {
+            let line = format!("st!(); s4_x86::hook(c, {a:#x}); ld!();\n");
+            let hooked = lifted(&[a]);
+            assert_eq!(hooked.matches(&line).count(), 1, "{hooked}");
+            assert_eq!(hooked.replace(&line, ""), plain);
+        }
+    }
+
+    #[test]
+    fn a_hook_on_a_jump_target_is_inside_the_target_block() {
+        let hooked = lifted(&[0x1002]);
+        let at = hooked.find("s4_x86::hook").unwrap();
+        let before = hooked[..at].trim_end_matches("st!(); ").trim_end();
+        assert!(before.ends_with("=> {"), "{hooked}");
     }
 }
