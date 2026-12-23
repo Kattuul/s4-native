@@ -993,8 +993,10 @@ fn main() {
                     eprintln!("missing import: {m}");
                 }
             }
-            if slot_names {
-                slotmenu::enable(&bytes);
+            // The rows of the save menu's list of slots: needed without the option too.
+            let named = slot_names && slotmenu::enable(&bytes);
+            for (i, v) in slotmenu::layout(named).into_iter().enumerate() {
+                w.mem().w32(slotmenu::LAYOUT + 4 * i as u32, v);
             }
             w.attach_all();
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.run_program()));

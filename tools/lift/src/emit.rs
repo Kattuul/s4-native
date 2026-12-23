@@ -258,11 +258,18 @@ impl<'a> Em<'a> {
                 self.line(s);
             }
             Mnemonic::Push if ins.op0_kind() == OpKind::Immediate32 => self.push(&value),
-            Mnemonic::Cmp if ins.op1_kind() == OpKind::Immediate32 => {
+            // Also the short form: an 8-bit immediate that the processor extends to 32 bits.
+            Mnemonic::Cmp if matches!(ins.op1_kind(), OpKind::Immediate32 | OpKind::Immediate8to32) => {
                 self.ea(ins)?;
                 let bits = self.bits(ins, 0)?;
                 let a = self.read(ins, 0)?;
                 self.line(format!("let a = {a}; let b = {value}; let r = alu::sub({bits}, a, b, 0, &mut fl);"));
+            }
+            Mnemonic::Add if ins.op0_kind() == OpKind::Register && matches!(ins.op1_kind(), OpKind::Immediate32 | OpKind::Immediate8to32) => {
+                let a = self.read(ins, 0)?;
+                self.line(format!("let a = {a}; let b = {value}; let r = alu::add(32, a, b, 0, &mut fl);"));
+                let s = write_reg(ins.op0_register(), "r")?;
+                self.line(s);
             }
             _ => return Ok(false),
         }
@@ -1001,9 +1008,16 @@ mod tests {
     }
 
     #[test]
+    fn short_add_and_cmp_immediates_read_guest_memory() {
+        // add eax, 7; cmp eax, 0x5a
+        assert_eq!(emitted(&[0x83, 0xc0, 0x07], 0x7ff1_001c), "let a = eax; let b = m.r32(0x7ff1001cu32); let r = alu::add(32, a, b, 0, &mut fl);\neax = r;\n");
+        assert_eq!(emitted(&[0x83, 0xf8, 0x5a], 0x7ff1_0020), "let a = eax; let b = m.r32(0x7ff10020u32); let r = alu::sub(32, a, b, 0, &mut fl);\n");
+    }
+
+    #[test]
     fn imm_from_refuses_other_forms() {
-        // mov word ptr [eax], 0x320; push 0x20 (8 bit); push eax
-        for bytes in [&[0x66, 0xc7, 0x00, 0x20, 0x03][..], &[0x6a, 0x20], &[0x50]] {
+        // mov word ptr [eax], 0x320; push 0x20 (8 bit); push eax; add ax, 7; cmp al, 0x5a; add dword ptr [eax], 7
+        for bytes in [&[0x66, 0xc7, 0x00, 0x20, 0x03][..], &[0x6a, 0x20], &[0x50], &[0x66, 0x83, 0xc0, 0x07], &[0x3c, 0x5a], &[0x83, 0x00, 0x07]] {
             assert_eq!(emitted_by(bytes, |em, ins| em.imm_from(ins, 0x7ff1_0000)), (false, String::new()), "{bytes:x?}");
         }
     }
