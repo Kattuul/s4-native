@@ -4,13 +4,14 @@
 
 **Stand:** Commit `56f3be4`, 2026-12-23
 
-**Aussagegrenze:** Nur Quelltextlektüre. Das Spiel wurde nicht gestartet, `S3.EXE` und der gehobene Code lagen nicht vor. Kein Code wurde geändert.
+**Aussagegrenze:** Quelltextlektüre, ergänzt um einen kurzen manuellen Spieltest am selben Tag (Abschnitt 6.1). Alles ohne Kennzeichen **[T]** ist nicht am Spiel geprüft. Kein Code wurde geändert.
 
 | Kennzeichen | Bedeutung |
 |---|---|
 | **[B]** belegt | Steht so im Quelltext, Fundstelle angegeben. Beschreibt, was der Host *liefert*, nicht, was das Spiel daraus macht. |
 | **[D]** dokumentiert | Behauptung in README, Doku oder Codekommentar, hier nicht nachgeprüft. |
 | **[E]** extern | Angabe einer Website, am Spiel nicht geprüft. |
+| **[T]** getestet | Im Spieltest beobachtet oder im Protokoll dieses Tests gezählt (Abschnitt 6.1). Gilt nur für diesen Lauf. |
 | **[V]** vermutet | Eigene Schlussfolgerung. |
 
 Kurzformen: `main.rs` = `s3/play/src/main.rs`, `keys.rs` = `s4/play/src/keys.rs`, `user32.rs`/`dinput.rs` = `s4/host/src/…`. SDL-Aussagen beziehen sich auf den Quelltext von SDL 3.4.18, der Version der Crate in `Cargo.lock`. Wird gegen eine System-SDL gelinkt, kann deren Version abweichen.
@@ -20,7 +21,8 @@ Kurzformen: `main.rs` = `s3/play/src/main.rs`, `keys.rs` = `s4/play/src/keys.rs`
 1. Das Frontend kennt fast keine Spielfunktionen. Es übersetzt Tasten und Maus in Windows-Eingaben. Welche Taste welche Funktion auslöst, entscheidet `S3.EXE`. Eine vollständige Funktionsbelegung lässt sich aus dem Repository deshalb **nicht** belegen.
 2. Selbst belegt das Frontend nur Alt+Enter für Vollbild. Dazu behandelt es die rechte Maustaste besonders, weil daran die Kamera hängt.
 3. Alle Tasten und Mausereignisse laufen durch `App::handle` (`main.rs:277-404`). Dort kann eine optionale Umbelegung ansetzen, ohne das Spiel zu verändern.
-4. Es gibt vier Abweichungen vom Verhalten unter Windows, die vor einer Umbelegung am Spiel geprüft werden sollten (Abschnitt 5). Für deutsche Tastaturen ist die wichtigste: Y und Z kommen als Tastendruck vertauscht an.
+4. Es gibt vier Abweichungen vom Verhalten unter Windows, die vor einer Umbelegung am Spiel geprüft werden sollten (Abschnitt 5). Y und Z kommen auf deutschen Tastaturen als Tastendruck vertauscht an. Beim Statistik-Menü stört das nicht, weil im Test beide Tasten es öffneten.
+5. Mausrad und mittlere Taste kommen beim Spiel an, lösten im Test aber nichts aus. Sie sind damit die besten Kandidaten für neue Funktionen.
 
 ## 2. Eingabeweg
 
@@ -56,8 +58,8 @@ S3.EXE (eigener Thread) kann lesen über
 | Links | `WM_LBUTTONDOWN/UP`, VK `0x01` | `main.rs:334` | offen; [E] auswählen |
 | Rechts | `WM_RBUTTONDOWN/UP`, VK `0x02` | `main.rs:335` | offen; [E] Einheiten schicken |
 | Rechts halten und ziehen | Zeiger wird gefangen, Cursor steht, Bewegung geht als DirectInput-Differenz plus `WM_MOUSEMOVE` ans Spiel | `main.rs:242-258`, `300-312`, `346-348` | [D] Kamera (`main.rs:241`) |
-| Mitte | `WM_MBUTTONDOWN/UP`, VK `0x04` | `main.rs:336` | offen |
-| Rad senkrecht | `WM_MOUSEWHEEL`, 120 je Raste, Bruchteile möglich | `main.rs:353-358` | offen, siehe 6 |
+| Mitte | `WM_MBUTTONDOWN/UP`, VK `0x04` | `main.rs:336` | [T] keine beobachtet |
+| Rad senkrecht | `WM_MOUSEWHEEL`, 120 je Raste, Bruchteile möglich | `main.rs:353-358` | [T] keine beobachtet |
 | Rad waagerecht | nichts, `wheel.x` wird nicht gelesen | `main.rs:354` | keine |
 | Seitentasten 4, 5 | nichts, verworfen | `main.rs:337` | keine |
 | Doppelklick | zwei normale Klicks, kein `WM_LBUTTONDBLCLK` | `main.rs:331-352` | offen |
@@ -137,24 +139,40 @@ Das abweichende Verhalten steht im Code. Ob es im Spiel stört, ist jeweils offe
 
 | Nr. | Auffälligkeit | Mögliche Folge [V] |
 |---|---|---|
-| A1 | **QWERTZ:** Buchstaben-Codes folgen der US-Position. Die Taste Z liefert den Code für Y und umgekehrt (`keys.rs:29-30`). `WM_CHAR` liefert dagegen das richtige Zeichen. | Liest das Spiel Tasten-Codes, liegt das Statistik-Menü auf der falschen Taste. Liest es Zeichen, stimmt alles. |
-| A2 | **Tastenwiederholung:** Beim Halten kommen wiederholte `WM_KEYDOWN`, deren Wiederholungs-Bit fehlt (`main.rs:378-379`, `dinput.rs:308-313`). Windows setzt dieses Bit. | Schalter wie die Pause könnten beim Halten flackern, falls das Spiel das Bit prüft. |
+| A1 | **QWERTZ:** Buchstaben-Codes folgen der US-Position. Die Taste Z liefert den Code für Y und umgekehrt (`keys.rs:29-30`). `WM_CHAR` liefert dagegen das richtige Zeichen. | [T] Vertauschung im Protokoll bestätigt. Beide Tasten öffnen die Statistik, dort also keine Folge. Bei Satzzeichen wie `+` und `-` noch offen. |
+| A2 | **Tastenwiederholung:** Beim Halten kommen wiederholte `WM_KEYDOWN`, deren Wiederholungs-Bit fehlt (`main.rs:378-379`, `dinput.rs:308-313`). Windows setzt dieses Bit. | [T] Fehlendes Bit im Protokoll bestätigt. Schalter wie die Pause könnten beim Halten hin und her schalten; das ist noch offen. |
 | A3 | **Alt-Kombinationen** kommen als `WM_KEYDOWN`, nicht als `WM_SYSKEYDOWN` (`main.rs:379`). | Alt+1–9 könnte anders wirken als unter Windows. |
-| A4 | **Ziffernblock und Pause** haben keinen DirectInput- und Scan-Code (`dinput.rs:44-87`). | Ohne Funktion, falls das Spiel die Tastatur über DirectInput liest. |
+| A4 | **Ziffernblock und Pause** haben keinen DirectInput- und Scan-Code (`dinput.rs:44-87`). | Ohne Funktion, falls das Spiel die Tastatur über DirectInput liest. [T] Dafür gab es im Test kein Anzeichen. |
 | A5 | **Kameraziehen** wird in Spielpixel umgerechnet (`main.rs:294-306`). | Bei starker Vergrößerung, etwa auf 4K, ist für denselben Kameraweg mehr Mausweg nötig. |
 | A6 | Alt+Enter erreicht auch das Spiel (`main.rs:374-379`). | Könnte nebenbei den Chat öffnen. |
 
-## 6. Nur mit laufendem Spiel zu klären
+## 6. Klärung am laufenden Spiel
+
+### 6.1 Spieltest vom 2026-12-23 [T]
+
+Aufbau: Bazzite, deutsche Tastatur, `s3play` im Fenster mit `--resolution keep`, `--filter scale2x`, ohne Ton. Der Build stammt nach Zeitstempeln sehr wahrscheinlich vom Code aus `6045cce`; bis `56f3be4` folgten nur Dokumentations-Commits. Das Protokoll bleibt lokal.
+
+| Eingabe | Beobachtung im Spiel | Protokoll |
+|---|---|---|
+| Y und Z | Beide öffnen die Siedlerstatistik. | Beschriftung Z: VK `0x59` (Y), Zeichen `z`. Beschriftung Y: VK `0x5A` (Z), Zeichen `y`. |
+| P | Schaltet den Pausemodus. | Ein Druck mit drei Wiederholungen ergab viermal `WM_KEYDOWN`, alle ohne Wiederholungs-Bit. |
+| Mausrad | Nichts. | 71-mal `WM_MOUSEWHEEL` an die Fensterprozedur zugestellt. |
+| Mittlere Taste | Nichts. | Je 9-mal `WM_MBUTTONDOWN` und `WM_MBUTTONUP` zugestellt, auch über DirectInput. |
+| DirectInput | entfällt | Mausdaten wurden laufend gelesen, gepufferte Tastaturdaten nicht. |
+
+Nicht getestet: Rechtsziehen, übrige Tasten, Gruppen, Chat, Wayland gegen X11. Ob das Spiel Tasten-Codes oder Zeichen auswertet, folgt aus Y und Z nicht: Beide Tasten liefern je eines der beiden Zeichen und einen der beiden Codes, und laut [SW] gelten Z und Y ohnehin beide.
+
+### 6.2 Offene Fragen
 
 Protokollschalter: `S4_INPUT_TRACE=1` (SDL-Ereignisse), `S4_MSG_TRACE=1` (Nachrichten an die Fensterprozedur), `S4_DI_TRACE=1` (gepufferte DirectInput-Daten), `S4_HOST_TRACE=1` (Host-Aufrufe, sehr umfangreich).
 
 | Nr. | Frage | Vorgehen |
 |---|---|---|
-| L1 | Liest das Spiel Buchstaben als Tasten-Code oder als Zeichen? Entscheidet A1. | Auf QWERTZ im Spiel Y und Z drücken: Welche Taste öffnet das Siedlermenü? |
-| L2 | Öffnet das Spiel auch eine DirectInput-Tastatur? | `S4_DI_TRACE=1`, Taste drücken, nach `dinput Keyboard` suchen. Fehlt die Zeile, ist nur gepuffertes Lesen ausgeschlossen. |
+| L1 | Liest das Spiel Tasten-Codes oder Zeichen? Y und Z entscheiden das nicht (6.1). | Auf QWERTZ `+` und `-` im Hauptblock drücken: Ändert sich die Effektlautstärke [E]? Dort weichen Code und Zeichen voneinander ab. Test mit Ton. |
+| L2 | Fragt das Spiel die Tastatur ungepuffert über DirectInput ab? Gepuffertes Lesen trat im Test nicht auf. | `S4_HOST_TRACE=1`, nach `GetDeviceState` suchen. |
 | L3 | Welche Funktionen aus 3.4 stimmen in der GOG-Fassung? | Liste einzeln abhaken, dabei F9 und F12 vergleichen. |
-| L4 | Reagiert das Spiel auf Mausrad und mittlere Taste? | Auf Karte und in Listen testen. |
-| L5 | Verhalten beim Halten von P und bei Alt+1–9 (A2, A3) | Direkt testen, möglichst gegen das Original unter Windows. |
+| L4 | Reagieren Listen und Menüs auf das Mausrad? | In Listen testen, etwa bei Spielständen. |
+| L5 | Verhalten beim Halten von P und bei Alt+1–9 (A2, A3) | P einmal kurz und einmal zwei Sekunden halten, möglichst mit dem Original unter Windows vergleichen. |
 | L6 | Wie unterscheidet das Spiel Rechtsklick und Rechtsziehen? | Einheit wählen, kurz klicken, dann mit wenig und viel Weg ziehen. |
 | L7 | Setzt S3 beim Ziehen selbst den Cursor? | `S4_INPUT_TRACE=1`, nach `SetCursorPos` suchen. |
 | L8 | Wirkung von `ScrollMode` und `ScrollSpeed` | Spiel beenden, Registry-Datei sichern, je einen Wert ändern. |
@@ -169,13 +187,13 @@ Alles hier ist ein Vorschlag, nichts davon ist umgesetzt. Laut `ROADMAP.md` und 
 | Vorhaben | Ansatzstelle | Zu beachten |
 |---|---|---|
 | **Tasten umbelegen** | Zwischen `keys::vk` und `set_key` (`main.rs:365-366`) | Zustand, Nachricht und Zeichen gemeinsam umsetzen. Gedrückte Zuordnung bis zum Loslassen merken. Beim Tippen (Chat, Spielstandname) abschalten; wie sich das erkennen lässt, ist offen. |
-| **QWERTZ-Korrektur** | `keys::vk`, ergänzt um den layoutabhängigen SDL-Keycode `ev.key.key` | Erst nach L1. Für Buchstaben sinnvoll, für positionsbezogene Tasten nicht. `keys.rs` nutzt auch S4. |
+| **QWERTZ-Korrektur** | `keys::vk`, ergänzt um den layoutabhängigen SDL-Keycode `ev.key.key` | Beim Statistik-Menü nicht nötig (6.1), daher nachrangig. Erst nach L1. `keys.rs` nutzt auch S4. |
 | **WASD-Kamera** | Umsetzung auf Pfeiltasten an derselben Stelle | Laut [E] sind W, A, S und D schon mit Menüs belegt. |
-| **Maustasten 4, 5 und Rad** | `main.rs:337` und `353-358` | Auf Tastendrücke abbildbar. Radwirkung vorher prüfen (L4). |
-| **Mausgesten** | `SDL_EVENT_MOUSE_*` (`main.rs:289-352`) | Die rechte Taste ist doppelt belegt (Befehl und Kamera). Mittlere Taste ist der risikoärmere Kandidat, sofern L4 keine Funktion zeigt. |
+| **Maustasten 4, 5 und Rad** | `main.rs:337` und `353-358` | Auf Tastendrücke abbildbar. Das Rad löste im Test nichts aus, Listen noch prüfen (L4). |
+| **Mausgesten** | `SDL_EVENT_MOUSE_*` (`main.rs:289-352`) | Die rechte Taste ist doppelt belegt (Befehl und Kamera). Die mittlere Taste ist der risikoärmere Kandidat, im Test war sie ohne Funktion. |
 | **Trackpad: zwei Finger** | `SDL_EVENT_MOUSE_WHEEL`, `wheel.x` und `wheel.y` (`main.rs:353`) | Kommt als Rad an. Könnte wie ein künstliches Rechtsziehen über `add_mouse_delta` die Karte schieben. Vom echten Mausrad zu unterscheiden, ist nicht trivial. |
 | **Trackpad: Aufziehen** | `SDL_EVENT_PINCH_*`, derzeit ignoriert (`main.rs:401`) | SDL 3.4.18 enthält Code dafür unter Wayland und X11. Ein Zoom des Spiels ist nicht belegt. |
 | **Touch** | `SDL_EVENT_FINGER_*`, derzeit ignoriert (`main.rs:401`) | Ein Finger wirkt schon heute als linke Maustaste, weil SDL das [standardmäßig](https://wiki.libsdl.org/SDL3/SDL_HINT_TOUCH_MOUSE_EVENTS) umsetzt. Bei eigenen Gesten diese Umsetzung abschalten, sonst doppelte Eingaben. Rechtsklick und Kamera fehlen. |
 | **Auswahl der Variante** | Neben den vorhandenen Optionen (`main.rs:804-834`) | Etwa `--controls original\|modern`, Standard `original`. Speicherung im Launcher. |
 
-**Empfohlene Reihenfolge:** L1 bis L4 am Spiel klären, dann A1 und A2 bewerten, danach eine abschaltbare Umbelegung mit Tests der reinen Zuordnung, zuletzt Gesten und Touch.
+**Empfohlene Reihenfolge:** Zuerst L5 und L6 am Spiel klären, dann A2 bewerten, danach eine abschaltbare Umbelegung mit Tests der reinen Zuordnung, zuletzt Gesten und Touch.
