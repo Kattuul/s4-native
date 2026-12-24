@@ -65,7 +65,9 @@ Diese Roadmap ist ausdrücklich **LLM- und Harness-agnostisch**. Ziele und Abnah
 | 5. Weitere Grafikarten | Boden, Gebäude, Figuren und Oberfläche nacheinander umstellen, jeweils einzeln prüfbar. | Je Grafikart ein Bildvergleich und eine Messung von Bildrate, Speicher- und Platzbedarf. |
 | 6. Lokale Erzeugung | Ein Werkzeug, das die neuen Grafiken auf dem eigenen Rechner aus der eigenen Kopie erstellt. | Wiederholbarer Ablauf ohne Spielinhalte im Repository. |
 
-**Abhängigkeiten:** Die Iterationen 1 und 2 sind unabhängig von Ziel 3. Ab Iteration 3 wird der Grafikkarten-Pfad aus Ziel 3 gebraucht; dort ist zuerst festzulegen, welche Teile des Spiel-Renderers er übernimmt.
+**Stand:** Die Iterationen 1 bis 3 sind erreicht. `s3play --hd` (standardmäßig aus) zeichnet Gebäude, Figuren, Landschaftsobjekte, Schatten und Spielerfarben in doppelter Auflösung; damit ist Iteration 5 für diese Grafikarten vorweggenommen. Der Boden wird nur weich vergrößert, nicht neu gezeichnet, die Oberfläche nur verdoppelt. Die Grafiken erzeugt `tools/hd/make_packs.py` lokal aus der eigenen Kopie (Iteration 6). Offen sind die Schrift (Iteration 4), Boden und Oberfläche. Belege und Grenzen: `S3-HD` in `EVIDENZREGISTER.md`; Bedienung: `s3/README.md`.
+
+**Abhängigkeiten:** Der Durchstich kam ohne den Grafikkarten-Pfad aus Ziel 3 aus: Das größere Bild entsteht auf der CPU aus der Objektliste des Spiels. Für höhere Vergrößerungen als 2× ist neu zu prüfen, ob dieser Pfad gebraucht wird.
 
 **Zwischenlösung:** Bessere Filter für das fertige Bild, auf der Grafikkarte berechnet, können unabhängig davon erprobt werden. Sie glätten Kanten, fügen aber keine Details hinzu und ersetzen dieses Ziel nicht. Lizenzen von Filtern, KI-Modellen und Werkzeugen sind vor der Aufnahme zu prüfen.
 

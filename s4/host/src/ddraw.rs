@@ -448,6 +448,7 @@ const SURFACE_METHODS: &[(&str, u8, fn(&mut Cpu, &[u32]) -> u32)] = &[
         touch(a[0]);
         // Drawing on the primary surface through Lock is showing it (programs without a back buffer).
         if surface(a[0]).caps & DDSCAPS_PRIMARYSURFACE != 0 && surface(a[0]).back.is_none() {
+            crate::present::mark();
             show(c, a[0]);
         }
         0
@@ -539,6 +540,7 @@ const SURFACE_METHODS: &[(&str, u8, fn(&mut Cpu, &[u32]) -> u32)] = &[
         copy_rect(c, &dst, a[1], a[2], &src, l, t, r - l, b - t, a[5] & 1 != 0);
         touch(a[0]);
         if dst.caps & DDSCAPS_PRIMARYSURFACE != 0 {
+            crate::present::mark();
             show(c, a[0]);
         }
         0
@@ -561,6 +563,7 @@ const SURFACE_METHODS: &[(&str, u8, fn(&mut Cpu, &[u32]) -> u32)] = &[
         }
         let on_gpu = this.back.is_some_and(|b| d3d::flip(primary, b));
         if !on_gpu {
+            crate::present::mark();
             show(c, primary);
         }
         // S4_SHOT=<path> S4_SHOT_FLIP=<n>: save the screen after the n-th flip.
@@ -708,6 +711,7 @@ fn blt(c: &mut Cpu, a: &[u32]) -> u32 {
     touch(a[0]);
     copy_rect(c, &dst, dl, dt, &src, sl, st, sr - sl, sb - st, flags & 0x8000 != 0);
     if dst.caps & DDSCAPS_PRIMARYSURFACE != 0 {
+        crate::present::mark();
         show(c, a[0]);
     }
     0

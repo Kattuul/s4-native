@@ -38,6 +38,8 @@ grid=(--add-const "1e780:$(IFS=,; echo "${grid_fields[*]}")")
 slots=(--imm-from 0x4c24bb:0x7ff1001c --imm-from 0x4c24be:0x7ff10020)
 # Naming the save slots: s3play looks in at these instructions (s3/play/src/slotmenu.rs; nothing happens without --slot-names).
 hooks=(--hook 0x52e413 --hook 0x52e679 --hook 0x53dcc6 --hook 0x47be0a)
+# Before and after the loops that draw the objects on the map (s3/play/src/hd.rs; nothing happens without --hd).
+hooks+=(--hook 0x4b34d1 --hook 0x4b366a)
 # Changes to the program itself: where the panel of a building site shows "0 % planiert".
 hooks+=(--patch tools/lift/S3.EXE.patch.tsv)
 rm -rf s3/lifted/s3main/src s3/lifted/s3main-p*/src

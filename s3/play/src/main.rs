@@ -9,6 +9,8 @@
 mod audio;
 #[path = "../../../s4/play/src/keys.rs"]
 mod keys;
+mod hd;
+mod hdpack;
 mod autotype;
 mod filter;
 mod gamestate;
@@ -53,6 +55,12 @@ struct App {
     frame: Option<std::sync::Arc<present::Frame>>,
     /// Cached filtered texture frame; invalidated whenever a new guest frame arrives.
     filtered: Option<present::Frame>,
+    /// `--hd`: puts the picture together in twice the size (then no filter).
+    hd: Option<hd::Composer>,
+    /// The scene the current frame shows.
+    scene: u64,
+    /// The last composed frame, for its buffer.
+    spare: Option<present::Frame>,
     seen: u64,
     seen_at_report: u64,
     /// S4_AUTODRAG="x0,y0,x1,y1@secs[:l|r|R]": press at (x0,y0), move to (x1,y1) over 2 s in steps, release. 'R': a right
@@ -184,6 +192,9 @@ impl App {
             refresh: None,
             frame: None,
             filtered: None,
+            hd: None,
+            scene: 0,
+            spare: None,
             seen: 0,
             seen_at_report: 0,
             drags: std::env::var("S4_AUTODRAG").unwrap_or_default().split(';').filter_map(|d| { let (c, rest) = d.split_once('@')?; let v: Vec<i32> = c.split(',').filter_map(|n| n.trim().parse().ok()).collect(); let (t, k) = rest.split_once(':').unwrap_or((rest, "r")); (v.len() == 4).then(|| (v[0], v[1], v[2], v[3], t.trim().parse().unwrap_or(0.0), k.chars().next().unwrap_or('r'))) }).collect(),
@@ -224,9 +235,14 @@ impl App {
         (w as f32 / self.shown.0 as f32).min(h as f32 / self.shown.1 as f32).max(0.01)
     }
 
+    /// Output pixels per guest pixel.
+    fn factor(&self) -> u32 {
+        if self.hd.is_some() { 2 } else { self.filter.factor() }
+    }
+
     /// Converts guest coordinates to the renderer's (possibly filtered) logical coordinates.
     fn render_point(&self, x: f32, y: f32) -> (f32, f32) {
-        let factor = self.filter.factor() as f32;
+        let factor = self.factor() as f32;
         (x * factor, y * factor)
     }
 
@@ -419,7 +435,7 @@ impl App {
                     // doubles the renderer's logical size; convert back to guest pixels so input,
                     // relative camera motion and the game's cursor keep their original scale.
                     SDL_ConvertEventToRenderCoordinates(self.renderer, ev);
-                    let filter_factor = self.filter.factor() as f32;
+                    let filter_factor = self.factor() as f32;
                     ev.motion.x /= filter_factor;
                     ev.motion.y /= filter_factor;
                     ev.motion.xrel /= filter_factor;
@@ -498,6 +514,16 @@ impl App {
                     let scancode = ev.key.scancode.0 as u32;
                     if std::env::var_os("S4_INPUT_TRACE").is_some() {
                         eprintln!("key: down={down} scancode={scancode} keycode={:#x} mod={:#x} repeat={}", ev.key.key.0, ev.key.r#mod.0, ev.key.repeat);
+                    }
+                    // --hd: Scroll Lock or the menu key switches between the game's graphics and the large ones, with Shift
+                    // between the two kinds of ground. The game knows neither key: they have no virtual-key code here.
+                    if let (true, Some(hd)) = (matches!(ev.key.scancode, SDL_SCANCODE_SCROLLLOCK | SDL_SCANCODE_APPLICATION), &mut self.hd) {
+                        if down && !ev.key.repeat {
+                            if self.shift { hd.toggle_ground() } else { hd.toggle() }
+                            self.spare = self.filtered.take().or(self.spare.take());
+                            self.redraw = true;
+                        }
+                        return;
                     }
                     let vk = keys::vk(scancode);
                     // While a save slot is being named the keys are the name's (never without --slot-names).
@@ -789,13 +815,17 @@ impl App {
 
     /// Takes the game's newest frame, if any, and draws when something changed.
     fn tick_video(&mut self) {
-        if let Some((seq, f)) = present::newer_than(self.seen) {
+        if let Some((seq, f, scene)) = present::newer_with_scene(self.seen) {
+            self.scene = scene;
             self.seen = seq;
             self.stats.2 += 1;
             if self.frame.is_none() {
                 eprintln!("first frame after {:.1} s", self.started.elapsed().as_secs_f32());
             }
             self.frame = Some(self.wide.and_then(|size| wide::below_panel(&f, size)).map_or(f, std::sync::Arc::new));
+            if self.hd.is_some() {
+                self.spare = self.filtered.take();
+            }
             self.filtered = None;
             self.redraw = true;
         }
@@ -822,7 +852,7 @@ impl App {
                 SDL_SetRenderDrawColor(self.renderer, 0x10, 0x14, 0x18, 255);
                 SDL_RenderClear(self.renderer);
                 let t = self.started.elapsed().as_secs_f64();
-                let factor = self.filter.factor() as f32;
+                let factor = self.factor() as f32;
                 let (bw, x) = (200.0 * factor, (((t * 0.6).sin() * 0.5 + 0.5) * 600.0 * factor as f64) as f32);
                 SDL_SetRenderDrawColor(self.renderer, 0xc8, 0xa8, 0x50, 255);
                 SDL_RenderFillRect(self.renderer, &SDL_FRect { x, y: 296.0 * factor, w: bw, h: 8.0 * factor });
@@ -831,7 +861,10 @@ impl App {
             };
             // Filter only when a new guest frame arrived; exposes and redraws reuse the cache.
             if self.filtered.is_none() {
-                self.filtered = self.filter.apply(source.as_ref());
+                self.filtered = match &mut self.hd {
+                    Some(hd) => Some(hd.apply(source.as_ref(), self.scene, self.spare.take())),
+                    None => self.filter.apply(source.as_ref()),
+                };
             }
             let frame = self.filtered.as_ref().unwrap_or(source.as_ref());
             if self.texture.is_null() || self.shown != (source.w, source.h) {
@@ -973,6 +1006,11 @@ fn displays() -> Vec<Display> {
     }
 }
 
+/// The registry, the player's settings and the large graphics are kept here.
+fn data_dir() -> std::path::PathBuf {
+    std::env::var("XDG_DATA_HOME").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".local/share")).join("s3-native")
+}
+
 fn main() {
     let mut game = None;
     let mut resolution = std::env::var("S3_RESOLUTION").ok();
@@ -983,6 +1021,8 @@ fn main() {
     let mut slot_names = std::env::var("S3_SLOT_NAMES").is_ok_and(|v| v == "1");
     let mut mouse_scroll = std::env::var("S3_MOUSE_SCROLL").is_ok_and(|v| v == "1");
     let mut refresh = std::env::var("S3_REFRESH").ok();
+    let mut hd = std::env::var("S3_HD").is_ok_and(|v| v == "1");
+    let mut hd_ground = std::env::var("S3_HD_GROUND").ok();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -991,11 +1031,13 @@ fn main() {
             "--resolution" => resolution = args.next(),
             "--display" => display_sel = args.next(),
             "--refresh" => refresh = args.next(),
+            "--hd" => hd = true,
+            "--hd-ground" => hd_ground = args.next(),
             "--windowed" => windowed = true,
             "--slot-names" => slot_names = true,
             "--mouse-scroll" => mouse_scroll = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--hd] [--hd-ground soft|hard]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
                 println!("                1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
@@ -1005,6 +1047,10 @@ fn main() {
                 println!("  --windowed    start in a window (default full screen; Alt+Enter switches)");
                 println!("  --slot-names  type a name for a save slot in the save menu; asks before overwriting (env S3_SLOT_NAMES=1)");
                 println!("  --mouse-scroll  drag the map with the middle button, scroll it with the wheel (Shift: sideways; env S3_MOUSE_SCROLL=1)");
+                println!("  --hd          objects on the map in twice the resolution, from packs made with tools/hd/make_packs.py (S3_HD_DIR, default");
+                println!("                ~/.local/share/s3-native/hd); without packs the game's own, doubled (default off; env S3_HD=1).");
+                println!("                Scroll Lock or the menu key switches it off and on, with Shift the ground");
+                println!("  --hd-ground   soft|hard: the map's ground with --hd, smoothed (default with packs) or doubled (env S3_HD_GROUND)");
                 std::process::exit(0);
             }
             _ if a.starts_with("--") => {
@@ -1026,6 +1072,20 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(2)
     });
+    let hd_ground = hd_ground.map(|g| {
+        hd::Ground::parse(&g).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(2)
+        })
+    });
+    if hd && scale == Scale::Integer {
+        eprintln!("--hd cannot be combined with --scale integer; use pixelart, linear or nearest");
+        std::process::exit(2);
+    }
+    if hd && filter != Filter::None {
+        eprintln!("--hd cannot be combined with --filter scale2x/hq2x");
+        std::process::exit(2);
+    }
     if scale == Scale::Integer && filter != Filter::None {
         eprintln!("--filter scale2x/hq2x cannot be combined with --scale integer; use pixelart, linear or nearest");
         std::process::exit(2);
@@ -1100,6 +1160,9 @@ fn main() {
     let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, !windowed, wide, target_id);
     app.refresh = refresh;
     app.follow_refresh();
+    if hd {
+        app.hd = Some(hd::Composer::new(hd_ground, std::env::var_os("S3_HD_DIR").map_or_else(|| data_dir().join("hd"), Into::into)));
+    }
     if mouse_scroll {
         app.scroll = Some((mousescroll::Drag::new(), mousescroll::Wheel::default()));
     }
@@ -1109,7 +1172,7 @@ fn main() {
         .stack_size(256 << 20)
         .spawn(move || {
             let mut w = s4_host::World::new(&[("S3.EXE", lifted_s3main::dispatch), ("ir50_32.dll", lifted_ir50::dispatch)]);
-            let data = std::env::var("XDG_DATA_HOME").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".local/share")).join("s3-native");
+            let data = data_dir();
             s4_host::user32::activation_messages(true);
             // The game asks for a bold "MS Sans Serif" (a thin bitmap font): the regular weight of a TrueType face is closer.
             s4_host::text::use_regular_face();
@@ -1147,7 +1210,8 @@ fn main() {
                 w.mem().w32(slotmenu::LAYOUT + 4 * i as u32, v);
             }
             let watched = mouse_scroll && gamestate::enable(&bytes);
-            if named || watched {
+            let large = hd && hd::enable(&bytes);
+            if named || watched || large {
                 s4_x86::set_hook(gamestate::on_hook);
             }
             w.attach_all();
