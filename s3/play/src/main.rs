@@ -1103,6 +1103,7 @@ fn main() {
     if mouse_scroll {
         app.scroll = Some((mousescroll::Drag::new(), mousescroll::Wheel::default()));
     }
+    s4_host::kernel32::exit_in_front_end();
     std::thread::Builder::new()
         .name("guest-main".into())
         .stack_size(256 << 20)
@@ -1163,7 +1164,7 @@ fn main() {
                     }
                 }
             }
-            std::process::exit(0);
+            s4_host::kernel32::exit_process(0);
         })
         .expect("guest thread");
     let mut typing = autotype::Script::from_env();
@@ -1185,6 +1186,9 @@ fn main() {
         slotmenu::watch();
         app.update_cursor();
         app.tick_video();
+        if let Some(code) = s4_host::kernel32::exit_code() {
+            std::process::exit(code);
+        }
     }
 }
 
