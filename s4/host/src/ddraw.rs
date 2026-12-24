@@ -429,6 +429,9 @@ const SURFACE_METHODS: &[(&str, u8, fn(&mut Cpu, &[u32]) -> u32)] = &[
         if dd_trace() {
             eprintln!("dd Lock {}", describe(a[0]));
         }
+        if s.bpp == 16 && s.caps & DDSCAPS_PRIMARYSURFACE == 0 {
+            LOCKED.store(s.ptr, std::sync::atomic::Ordering::Relaxed);
+        }
         fill_desc(c, a[2], &s, true);
         if a[1] != 0 {
             // A sub-rectangle: the pointer moves to its first pixel.
@@ -448,6 +451,13 @@ const SURFACE_METHODS: &[(&str, u8, fn(&mut Cpu, &[u32]) -> u32)] = &[
         touch(a[0]);
         // Drawing on the primary surface through Lock is showing it (programs without a back buffer).
         if surface(a[0]).caps & DDSCAPS_PRIMARYSURFACE != 0 && surface(a[0]).back.is_none() {
+            let s = surface(a[0]);
+            if s.bpp == 16 && crate::sharptext::on() {
+                // It may have been a copy of the picture locked last.
+                let from = LOCKED.load(std::sync::atomic::Ordering::Relaxed);
+                let same = surface_at(from).is_some_and(|f| f == (from, s.w, s.h, s.pitch));
+                crate::sharptext::written(c, s.ptr, if same { from } else { s.ptr }, (s.w, s.h, s.pitch));
+            }
             crate::present::mark();
             show(c, a[0]);
         }
@@ -587,6 +597,9 @@ fn describe(obj: u32) -> String {
     format!("#{obj:x}({}x{} caps {:#x}{})", s.w, s.h, s.caps, if s.color_key.is_some() { " key" } else { "" })
 }
 
+/// The pixels of the surface locked last that is not the screen.
+static LOCKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 static FLIPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// When the screen was last published (microseconds of the host clock), and the surface a later `show` skipped.
@@ -658,7 +671,7 @@ fn show(c: &Cpu, obj: u32) {
             pixels.extend_from_slice(&[((r << 3 | r >> 2) as u8), ((g << 2 | g >> 4) as u8), ((b << 3 | b >> 2) as u8), 255]);
         }
     }
-    crate::present::publish(crate::present::Frame { w: s.w, h: s.h, pixels });
+    crate::present::publish_with(crate::present::Frame { w: s.w, h: s.h, pixels }, crate::sharptext::on_surface(s.ptr));
 }
 
 /// Writes a 16-bit surface as a PNG.
@@ -698,6 +711,7 @@ fn blt(c: &mut Cpu, a: &[u32]) -> u32 {
         for y in dt..db {
             m.write_bytes(dst.ptr + y * dst.pitch + dl * bytes, &row);
         }
+        crate::sharptext::filled(dst.ptr, [dl, dt, dr, db].map(|v| v as i32));
         return 0;
     }
     let src = surface(a[2]);
@@ -730,6 +744,7 @@ fn copy_rect(c: &mut Cpu, dst: &Surface, dx: u32, dy: u32, src: &Surface, sx: u3
         for y in rows {
             m.copy(dst.ptr + (dy + y) * dst.pitch + dx * bytes, src.ptr + (sy + y) * src.pitch + sx * bytes, row);
         }
+        crate::sharptext::copied(dst.ptr, (dx as i32, dy as i32), src.ptr, [sx, sy, sx + w, sy + h].map(|v| v as i32));
         return;
     }
     // Read the whole source rectangle first: with a colour key the destination is only written where the source is not the key.
@@ -751,6 +766,11 @@ fn copy_rect(c: &mut Cpu, dst: &Surface, dx: u32, dy: u32, src: &Surface, sx: u3
             if bytes == 2 { m.w16(dp, v as u16) } else { m.w32(dp, v) }
         }
     }
+}
+
+/// The surface whose pixels the guest address is in: (address of its first pixel, width, height, pitch).
+pub fn surface_at(addr: u32) -> Option<(u32, u32, u32, u32)> {
+    DD.with(|d| d.borrow().surfaces.values().find(|s| s.bpp == 16 && s.ptr != 0 && (s.ptr..s.ptr + s.pitch * s.h).contains(&addr)).map(|s| (s.ptr, s.w, s.h, s.pitch)))
 }
 
 /// The pixels of a surface object as (width, height, pitch, guest address).

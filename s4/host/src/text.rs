@@ -4,6 +4,7 @@
 //! native build deliberately differs from the original's pixels.
 
 use crate::gdi::{self, Object};
+use crate::sharptext;
 use ab_glyph::{point, Font, FontVec, PxScale, ScaleFont};
 use s4_x86::Cpu;
 use std::sync::OnceLock;
@@ -103,21 +104,134 @@ pub fn extent(dc: u32, s: &str) -> (i32, i32) {
 
 /// Draws `s` with its top-left at (x, y) in the DC's bitmap.
 fn draw_run(c: &Cpu, dc: u32, x: f32, y: i32, s: &str, clip: Option<[i32; 4]>) {
-    draw_narrowed(c, dc, x, y, s, clip, 1.0)
+    draw_sized(c, dc, x, y, s, clip, (1.0, 1.0))
 }
 
-/// `draw_run` with the letters `narrow` times as wide (a bitmap font stays as it is).
-fn draw_narrowed(c: &Cpu, dc: u32, x: f32, y: i32, s: &str, clip: Option<[i32; 4]>, narrow: f32) {
+/// `draw_run` with the letters `size` times as wide and high on the same base line (a bitmap font stays as it is).
+fn draw_sized(c: &Cpu, dc: u32, x: f32, y: i32, s: &str, clip: Option<[i32; 4]>, size: (f32, f32)) {
+    let (w, h) = extent(dc, s);
+    // Letters may stick out a little.
+    let around = [x.floor() as i32 - h, y - h, x.ceil() as i32 + w + h, y + 2 * h];
+    let large = sharptext::begin(c, dc, clip.map_or(around, |r| sharptext::meet(r, around)));
+    paint(c, dc, x, y, s, clip, size);
+    if let Some(run) = large {
+        run.end(c, gdi::dc_state(dc).text_color, |k, put| large_letters(dc, x, y, s, size, k as i32, put));
+    }
+}
+
+/// The coverage of the letters `paint` draws, `k` times as large: the same outlines, or for a bitmap font those of a similar
+/// face, each letter fitted into the place of its bitmap.
+fn large_letters(dc: u32, x: f32, y: i32, s: &str, size: (f32, f32), k: i32, put: &mut dyn FnMut(i32, i32, u8)) {
+    if let Some((strike, bold)) = bitmap_for(dc) {
+        let mut pen = x.round() as i32;
+        for ch in s.chars() {
+            let Some(&(w, _)) = glyph_of(strike, ch) else { continue };
+            let g = fitted(strike, bold, ch, k);
+            for (i, &v) in g.cover.iter().enumerate().filter(|(_, v)| **v > 0) {
+                put(k * pen + g.x + (i % g.w) as i32, k * y + g.y + (i / g.w) as i32, v);
+            }
+            pen += w as i32 + bold as i32;
+        }
+        return;
+    }
+    let Some(font) = font() else { return };
+    let small = scale_of(font, dc_font(dc).0);
+    let k = k as f32;
+    let scale = PxScale { x: k * small.x * size.0, y: k * small.y * size.1 };
+    let sc = font.as_scaled(scale);
+    let baseline = k * (y as f32 + font.as_scaled(small).ascent());
+    let mut pen = k * x;
+    for ch in s.chars() {
+        let g = font.glyph_id(ch).with_scale_and_position(scale, point(pen, baseline));
+        pen += sc.h_advance(g.id);
+        if let Some(o) = font.outline_glyph(g) {
+            let b = o.px_bounds();
+            o.draw(|gx, gy, v| put(b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32, (v.clamp(0.0, 1.0) * 255.0).round() as u8));
+        }
+    }
+}
+
+/// An enlarged letter, placed from the upper left corner of its cell.
+struct Fitted {
+    x: i32,
+    y: i32,
+    w: usize,
+    cover: Vec<u8>,
+}
+
+fn face(bold: bool) -> Option<&'static FontVec> {
+    static FACES: [OnceLock<Option<FontVec>>; 2] = [const { OnceLock::new() }; 2];
+    FACES[bold as usize]
+        .get_or_init(|| {
+            let list: &[&str] = if bold { &CANDIDATES } else { &REGULAR };
+            let fedora = format!("/usr/share/fonts/liberation-sans-fonts/LiberationSans-{}.ttf", if bold { "Bold" } else { "Regular" });
+            std::iter::once(fedora).chain(list.iter().map(|s| s.to_string())).find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
+        })
+        .as_ref()
+}
+
+/// Whether the pixel of a bitmap letter is set (bold: drawn twice, one pixel apart).
+fn dot(s: &Strike, (w, off): (u32, usize), bold: bool, x: i32, y: i32) -> bool {
+    let one = |x: i32| x >= 0 && x < w as i32 && s.data.get(off + (x as usize / 8) * s.height as usize + y as usize).is_some_and(|b| b >> (7 - x % 8) & 1 != 0);
+    one(x) || bold && one(x - 1)
+}
+
+fn fitted(s: &'static Strike, bold: bool, ch: char, k: i32) -> std::sync::Arc<Fitted> {
+    type Cache = std::sync::Mutex<std::collections::HashMap<(usize, bool, char, i32), std::sync::Arc<Fitted>>>;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
+    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    cache.entry((s as *const Strike as usize, bold, ch, k)).or_insert_with(|| std::sync::Arc::new(fit(s, bold, ch, k, face(bold)))).clone()
+}
+
+fn fit(s: &Strike, bold: bool, ch: char, k: i32, face: Option<&FontVec>) -> Fitted {
+    let nothing = Fitted { x: 0, y: 0, w: 1, cover: Vec::new() };
+    let Some(&g) = glyph_of(s, ch) else { return nothing };
+    let dots: Vec<(i32, i32)> = (0..s.height).flat_map(|y| (0..=g.0 as i32).map(move |x| (x, y))).filter(|&(x, y)| dot(s, g, bold, x, y)).collect();
+    let Some(l) = dots.iter().map(|d| d.0).min() else { return nothing };
+    let r = dots.iter().map(|d| d.0).max().unwrap() + 1;
+    let (t, b) = (dots[0].1, dots[dots.len() - 1].1 + 1);
+    let (w, h) = ((k * (r - l)) as usize, (k * (b - t)) as usize);
+    let mut cover = vec![0; w * h];
+    let outline = face.and_then(|f| Some((f, f.glyph_id(ch))).filter(|(_, id)| id.0 != 0)).and_then(|(f, id)| Some((f, id, f.outline(id)?)));
+    match outline {
+        Some((f, id, o)) if o.bounds.width() != 0.0 && o.bounds.height() != 0.0 => {
+            let (left, right) = (o.bounds.min.x.min(o.bounds.max.x), o.bounds.min.x.max(o.bounds.max.x));
+            let (low, high) = (o.bounds.min.y.min(o.bounds.max.y), o.bounds.min.y.max(o.bounds.max.y));
+            let (sx, sy) = (w as f32 / (right - left), h as f32 / (high - low));
+            let unit = f.height_unscaled();
+            let place = point(-left * sx, high * sy);
+            if let Some(o) = f.outline_glyph(id.with_scale_and_position(PxScale { x: sx * unit, y: sy * unit }, place)) {
+                let min = o.px_bounds().min;
+                o.draw(|x, y, v| {
+                    let (x, y) = (min.x as i32 + x as i32, min.y as i32 + y as i32);
+                    if x >= 0 && y >= 0 && x < w as i32 && y < h as i32 {
+                        cover[y as usize * w + x as usize] = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    }
+                });
+            }
+        }
+        _ => {
+            for (x, y) in dots {
+                for q in 0..k * k {
+                    cover[(k * (y - t) + q / k) as usize * w + (k * (x - l) + q % k) as usize] = 255;
+                }
+            }
+        }
+    }
+    Fitted { x: k * l, y: k * t, w, cover }
+}
+
+fn paint(c: &Cpu, dc: u32, x: f32, y: i32, s: &str, clip: Option<[i32; 4]>, size: (f32, f32)) {
     if let Some((strike, bold)) = bitmap_for(dc) {
         return bitmap_run(c, dc, strike, bold, x.round() as i32, y, s, clip);
     }
     let (Some(font), Some(bmp)) = (font(), gdi::dc_bitmap(dc)) else { return };
     let st = gdi::dc_state(dc);
     let (h, _) = dc_font(dc);
-    let mut scale = scale_of(font, h);
-    scale.x *= narrow;
+    let full = scale_of(font, h);
+    let scale = PxScale { x: full.x * size.0, y: full.y * size.1 };
     let sc = font.as_scaled(scale);
-    let baseline = y as f32 + sc.ascent();
+    let baseline = y as f32 + font.as_scaled(full).ascent();
     let mut pen = x;
     let (tr, tg, tb) = (st.text_color & 0xff, st.text_color >> 8 & 0xff, st.text_color >> 16 & 0xff);
     for ch in s.chars() {
@@ -186,13 +300,42 @@ fn narrowed(text: i32, line: i32, field: (i32, i32), flags: u32) -> Option<f32> 
     (one && text > field.0 && text * 8 <= field.0 * 9).then(|| field.0 as f32 / text as f32)
 }
 
+/// A column of centred texts whose frame reaches into it.
+pub struct Column {
+    /// The left and right side of the rectangles the program passes.
+    pub sides: (i32, i32),
+    /// What stays free on each side.
+    pub margin: i32,
+    /// How much smaller a text gets at most.
+    pub least: f32,
+}
+
+static COLUMN: OnceLock<Column> = OnceLock::new();
+
+/// Draw the enlarged texts of a column (see [`sharptext`]) a little smaller where they would come close to its sides. The lines
+/// break as before and stay in their places.
+pub fn keep_margin(column: Column) {
+    let _ = COLUMN.set(column);
+}
+
+impl Column {
+    /// The size of a text whose longest line is `text` pixels wide.
+    fn size(&self, rect: &[i32; 4], flags: u32, text: i32) -> f32 {
+        let room = self.sides.1 - self.sides.0 - 2 * self.margin;
+        if (rect[0], rect[2]) != self.sides || flags & DT_CENTER == 0 || text <= room {
+            return 1.0;
+        }
+        (room as f32 / text as f32).max(self.least)
+    }
+}
+
 /// `DrawTextA`: returns the height of the text drawn.
 pub fn draw_text(c: &Cpu, dc: u32, s: &str, rect: &mut [i32; 4], flags: u32) -> i32 {
     let (_, lh) = extent(dc, "Ag");
     let width = rect[2] - rect[0];
     if bitmap_for(dc).is_none() && !s.contains('\n') {
         if let Some(narrow) = narrowed(extent(dc, s).0, lh, (width, rect[3] - rect[1]), flags) {
-            draw_narrowed(c, dc, rect[0] as f32, rect[1], s, if flags & 0x100 != 0 { None } else { Some(*rect) }, narrow);
+            draw_sized(c, dc, rect[0] as f32, rect[1], s, if flags & 0x100 != 0 { None } else { Some(*rect) }, (narrow, 1.0));
             return lh;
         }
     }
@@ -228,8 +371,17 @@ pub fn draw_text(c: &Cpu, dc: u32, s: &str, rect: &mut [i32; 4], flags: u32) -> 
     }
     let height = rect[3] - rect[1];
     let top = rect[1] + down(height, total, flags);
+    let size = COLUMN.get().filter(|_| sharptext::on() && bitmap_for(dc).is_none()).map_or(1.0, |c| {
+        let longest = lines.iter().map(|l| extent(dc, l).0).max().unwrap_or(0);
+        c.size(rect, flags, longest)
+    });
     for (i, line) in lines.iter().enumerate() {
         let w = extent(dc, line).0;
+        if size < 1.0 {
+            let x = rect[0] as f32 + (width as f32 - size * w as f32) / 2.0;
+            draw_sized(c, dc, x, top + lh * i as i32, line, if flags & 0x100 != 0 { None } else { Some(*rect) }, (size, size));
+            continue;
+        }
         let x = if flags & DT_CENTER != 0 { rect[0] + (width - w) / 2 } else if flags & DT_RIGHT != 0 { rect[2] - w } else { rect[0] };
         draw_run(c, dc, x as f32, top + lh * i as i32, line, if flags & 0x100 != 0 { None } else { Some(*rect) });
     }
@@ -406,6 +558,53 @@ fn bitmap_run(c: &Cpu, dc: u32, s: &Strike, bold: bool, x: i32, y: i32, text: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One row of dots per byte.
+    fn strike(rows: &[u8], w: u32) -> Strike {
+        Strike { height: rows.len() as i32, ascent: 6, first: 'I' as u32, glyphs: vec![(w, 0)], data: std::sync::Arc::new(rows.to_vec()) }
+    }
+
+    #[test]
+    fn a_letter_without_an_outline_is_doubled_in_its_place() {
+        let g = fit(&strike(&[0, 0b0100_0000, 0b0010_0000, 0], 4), false, 'I', 2, None);
+        assert_eq!((g.x, g.y, g.w), (2, 2, 4));
+        assert_eq!(g.cover, [[255, 255, 0, 0], [255, 255, 0, 0], [0, 0, 255, 255], [0, 0, 255, 255]].concat());
+        // Bold is one pixel wider, on the right.
+        let g = fit(&strike(&[0, 0b0100_0000, 0b0010_0000, 0], 4), true, 'I', 2, None);
+        assert_eq!((g.x, g.y, g.w, g.cover.len()), (2, 2, 6, 24));
+        // Three times as large.
+        let g = fit(&strike(&[0, 0b0100_0000, 0b0010_0000, 0], 4), false, 'I', 3, None);
+        let (a, b) = ([255, 255, 255, 0, 0, 0], [0, 0, 0, 255, 255, 255]);
+        assert_eq!((g.x, g.y, g.w, g.cover), (3, 3, 6, [a, a, a, b, b, b].concat()));
+        assert_eq!(fit(&strike(&[0; 4], 4), false, 'I', 2, None).cover.len(), 0);
+    }
+
+    #[test]
+    fn an_outline_fills_the_place_of_the_bitmap() {
+        let Some(font) = face(false) else { return };
+        // An "I" is a bar: one pixel wide and six high, enlarged, it covers everything.
+        for k in [2, 3] {
+            let g = fit(&strike(&[0, 0b0100_0000, 0b0100_0000, 0b0100_0000, 0b0100_0000, 0b0100_0000, 0b0100_0000, 0], 4), false, 'I', k, Some(font));
+            assert_eq!((g.x, g.y, g.w as i32, g.cover.len() as i32), (k, k, k, 6 * k * k));
+            assert!(g.cover.iter().all(|&v| v > 250), "{:?}", g.cover);
+        }
+    }
+
+    #[test]
+    fn a_text_close_to_the_sides_of_its_column_gets_smaller() {
+        let c = Column { sides: (8, 168), margin: 8, least: 0.9 };
+        let size = |rect: [i32; 4], flags, text| c.size(&rect, flags, text);
+        let (field, flags) = ([8, 447, 168, 507], DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+        assert_eq!(size(field, flags, 144), 1.0);
+        for text in 145..=160 {
+            let s = size(field, flags, text);
+            assert!(s < 1.0 && s >= 0.9 && s * text as f32 <= 144.01, "{text}: {s}");
+        }
+        assert_eq!(size(field, flags, 190), 0.9);
+        // Texts elsewhere and those that are not centred stay as they are.
+        assert_eq!(size([0, 221, 180, 241], flags, 170), 1.0);
+        assert_eq!(size(field, DT_WORDBREAK, 157), 1.0);
+    }
 
     #[test]
     fn only_a_single_line_is_placed_vertically() {

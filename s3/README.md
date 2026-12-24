@@ -63,11 +63,14 @@ not drag the map, and the middle button is left as it is. Needs the S3.EXE of th
 
 `s3play --hd` (or `S3_HD=1`; off by default) shows the map in twice the resolution: buildings, settlers, landscape
 objects and shadows are drawn from larger graphics you make beforehand from your own copy, and the ground is smoothed.
-Panel, menus and text are only doubled. The game itself draws and computes as before; the window puts the larger
-picture together (`s3/play/src/hd.rs`). Scroll Lock or the menu key switches between the original and the large
-graphics while playing, with Shift between smooth and hard ground; `--hd-ground soft|hard` (or `S3_HD_GROUND`) sets
-the ground at the start. It cannot be combined with `--filter` or `--scale integer`. Needs the S3.EXE of the GOG edition; after
-updating from a version without this option, run `tools/lift_s3.sh` once more and rebuild.
+Texts are drawn with letters of twice the size in the place of the game's (`s4/host/src/sharptext.rs`; `--hd-text doubled`
+or `S3_HD_TEXT=doubled` turns that off). In the panel on the left they keep clear of its frame and of the preview of a
+building, which gets a little smaller where there is no room (`s3/play/src/room.rs`); panel and menus are only doubled.
+The game itself draws and computes as before; the window puts the larger picture together (`s3/play/src/hd.rs`).
+Scroll Lock or the menu key switches between the original and the large graphics while playing, with Shift between smooth
+and hard ground; `--hd-ground soft|hard` (or `S3_HD_GROUND`) sets the ground at the start. It cannot be combined with
+`--filter` or `--scale integer`. Needs the S3.EXE of the GOG edition; after updating from a version without this option or
+without the large texts, run `tools/lift_s3.sh` once more and rebuild.
 
 The large graphics are made once, on your computer:
 
@@ -110,5 +113,6 @@ the host presses OK. Two instances on one machine find each other too (loopback)
 (registry), `S4_MCI_TRACE=1` (MCI commands and movies), `S4_MISSING=1` (imports nothing implements), `S4_CD_SECONDS=n` (every music track ends after n seconds), `S4_PEEK=hexaddr@secs` (print a guest dword), `S4_FONT_TRACE=1`, `S4_DP_TRACE=1`,
 `S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (save the screen), `S4_AUDIO_DUMP=<file>` (raw S16 stereo 44.1 kHz).
 With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the doubled original), `S3_HD_TRACE=1` (times
-of the composing, graphics without a large one).
+of the composing, graphics without a large one), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` also saves the picture of twice the size,
+with large and with doubled texts).
 `LIFT_TRACE_CALLS=1` when lifting makes every function print its entry (slow; for finding where a codec fails).

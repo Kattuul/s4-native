@@ -40,6 +40,10 @@ slots=(--imm-from 0x4c24bb:0x7ff1001c --imm-from 0x4c24be:0x7ff10020)
 hooks=(--hook 0x52e413 --hook 0x52e679 --hook 0x53dcc6 --hook 0x47be0a)
 # Before and after the loops that draw the objects on the map (s3/play/src/hd.rs; nothing happens without --hd).
 hooks+=(--hook 0x4b34d1 --hook 0x4b366a)
+# The texts of the running game: before a part of their mask is cleared, and before it is put on the picture (s4/host/src/sharptext.rs).
+hooks+=(--hook 0x4d65e0 --hook 0x4d6740)
+# The graphics of the panel on the left: texts stay off the preview of a building (s3/play/src/room.rs).
+hooks+=(--hook 0x5fadb0 --hook 0x5f64c0)
 # Changes to the program itself: where the panel of a building site shows "0 % planiert".
 hooks+=(--patch tools/lift/S3.EXE.patch.tsv)
 rm -rf s3/lifted/s3main/src s3/lifted/s3main-p*/src

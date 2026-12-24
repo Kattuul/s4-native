@@ -10,6 +10,7 @@ mod audio;
 #[path = "../../../s4/play/src/keys.rs"]
 mod keys;
 mod hd;
+mod room;
 mod hdpack;
 mod autotype;
 mod filter;
@@ -57,6 +58,8 @@ struct App {
     filtered: Option<present::Frame>,
     /// `--hd`: puts the picture together in twice the size (then no filter).
     hd: Option<hd::Composer>,
+    /// `--hd`: the texts on `frame`.
+    texts: present::Texts,
     /// The scene the current frame shows.
     scene: u64,
     /// The last composed frame, for its buffer.
@@ -193,6 +196,7 @@ impl App {
             frame: None,
             filtered: None,
             hd: None,
+            texts: Default::default(),
             scene: 0,
             spare: None,
             seen: 0,
@@ -714,6 +718,15 @@ impl App {
                         out.extend_from_slice(&[p[0], p[1], p[2]]);
                     }
                     let _ = std::fs::write(format!("{path}.{i}.ppm"), out);
+                    // With --hd also the picture put together from it: with texts of twice the size, and with doubled ones.
+                    if let (Some(hd), true) = (&mut self.hd, std::env::var_os("S3_HD_DUMP").is_some()) {
+                        for (name, texts) in [("large", &self.texts[..]), ("doubled", &[])] {
+                            let big = hd.apply(f, self.scene, texts, None);
+                            let mut out = format!("P6\n{} {}\n255\n", big.w, big.h).into_bytes();
+                            out.extend(big.pixels.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
+                            let _ = std::fs::write(format!("{path}.{i}.{name}.ppm"), out);
+                        }
+                    }
                 }
             }
         }
@@ -815,8 +828,9 @@ impl App {
 
     /// Takes the game's newest frame, if any, and draws when something changed.
     fn tick_video(&mut self) {
-        if let Some((seq, f, scene)) = present::newer_with_scene(self.seen) {
+        if let Some((seq, f, scene, texts)) = present::newer_with_texts(self.seen) {
             self.scene = scene;
+            self.texts = texts;
             self.seen = seq;
             self.stats.2 += 1;
             if self.frame.is_none() {
@@ -862,7 +876,7 @@ impl App {
             // Filter only when a new guest frame arrived; exposes and redraws reuse the cache.
             if self.filtered.is_none() {
                 self.filtered = match &mut self.hd {
-                    Some(hd) => Some(hd.apply(source.as_ref(), self.scene, self.spare.take())),
+                    Some(hd) => Some(hd.apply(source.as_ref(), self.scene, &self.texts, self.spare.take())),
                     None => self.filter.apply(source.as_ref()),
                 };
             }
@@ -1023,6 +1037,7 @@ fn main() {
     let mut refresh = std::env::var("S3_REFRESH").ok();
     let mut hd = std::env::var("S3_HD").is_ok_and(|v| v == "1");
     let mut hd_ground = std::env::var("S3_HD_GROUND").ok();
+    let mut hd_text = std::env::var("S3_HD_TEXT").ok();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -1033,11 +1048,12 @@ fn main() {
             "--refresh" => refresh = args.next(),
             "--hd" => hd = true,
             "--hd-ground" => hd_ground = args.next(),
+            "--hd-text" => hd_text = args.next(),
             "--windowed" => windowed = true,
             "--slot-names" => slot_names = true,
             "--mouse-scroll" => mouse_scroll = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--hd] [--hd-ground soft|hard]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--hd] [--hd-ground soft|hard] [--hd-text sharp|doubled]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
                 println!("                1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
@@ -1051,6 +1067,7 @@ fn main() {
                 println!("                ~/.local/share/s3-native/hd); without packs the game's own, doubled (default off; env S3_HD=1).");
                 println!("                Scroll Lock or the menu key switches it off and on, with Shift the ground");
                 println!("  --hd-ground   soft|hard: the map's ground with --hd, smoothed (default with packs) or doubled (env S3_HD_GROUND)");
+                println!("  --hd-text     sharp|doubled: texts with --hd in twice the resolution (default) or doubled (env S3_HD_TEXT)");
                 std::process::exit(0);
             }
             _ if a.starts_with("--") => {
@@ -1072,6 +1089,15 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(2)
     });
+    let sharp_text = match hd_text.as_deref().map(|t| t.trim().to_ascii_lowercase()).as_deref() {
+        // S3_HD_CHECK compares with the game's picture, doubled.
+        None | Some("sharp") => !std::env::var("S3_HD_CHECK").is_ok_and(|v| v == "1"),
+        Some("doubled") => false,
+        Some(o) => {
+            eprintln!("unknown --hd-text {o:?}: use sharp or doubled");
+            std::process::exit(2);
+        }
+    };
     let hd_ground = hd_ground.map(|g| {
         hd::Ground::parse(&g).unwrap_or_else(|e| {
             eprintln!("{e}");
@@ -1211,6 +1237,16 @@ fn main() {
             }
             let watched = mouse_scroll && gamestate::enable(&bytes);
             let large = hd && hd::enable(&bytes);
+            #[cfg(target_env = "gnu")]
+            if large {
+                // Whole pictures come and go all the time; from the heap, small blocks between them would keep their memory for good.
+                unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20) };
+            }
+            if large && sharp_text {
+                s4_host::sharptext::enable(2);
+                // The panel on the left: its frame and the ivy on it reach into the rectangles of the texts.
+                s4_host::text::keep_margin(s4_host::text::Column { sides: (8, 168), margin: 8, least: 0.9 });
+            }
             if named || watched || large {
                 s4_x86::set_hook(gamestate::on_hook);
             }
