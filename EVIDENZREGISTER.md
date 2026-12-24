@@ -59,7 +59,7 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 **Evidenz (24.12.2026, Bazzite, Python 3.15, GTK 4.24, libadwaita 1.10):** Aus einem frischen Klon, mit einer Attrappe statt des Spiels: 28/28 Tests in `tests/test_kern.py` und 15/15 in `tests/test_oberflaeche.py` bestanden. `tests/bedientest.sh` bediente das Fenster nur mit der Tastatur, las über AT-SPI die richtige Auswahl und fand kein Bedienelement ohne Namen. **Stufe: bestätigt für diese Tests.** Von Hand hat der Maintainer „Original“ und „HD“ mit dem echten Spiel gestartet, beides lief. Das war die lokale Fassung vor der Übernahme, mit anderem Startskript und anderen Suchorten. Die Fassung aus diesem Repository hat er danach ebenfalls von Hand getestet und auf Anhieb keine Fehler gefunden. **Stufe: lokal beobachtet.**
 
-**Grenzen:** Nicht geprüft: Screenreader, ein echter Absturz (nur nachgestellte), andere Distributionen, ältere Versionen von GTK und libadwaita. Die CI führt die Tests des Launchers nicht aus.
+**Grenzen:** Mit der Fassung in diesem Repository ist nur ein Spielstart belegt (HD, 1280×720), „Original“ und 4:3 noch nicht. Im getesteten Klon lag kein gebautes `s3play`; die Suche in `target/` ist nur mit der Attrappe geprüft. Nicht geprüft: Screenreader, ein echter Absturz (nur nachgestellte), andere Distributionen, ältere Versionen von GTK und libadwaita. Die CI führt die Tests des Launchers nicht aus.
 
 ### S3-HD
 
