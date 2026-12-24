@@ -2,62 +2,83 @@
 
 <!-- impeccable:product-schema 1 -->
 
+This file describes the product of this fork: The Settlers III on Linux. The launcher for *The Settlers IV* in
+`s4/launcher` comes from the original project and is not developed here; [DESIGN.md](DESIGN.md) and `.impeccable/`
+still describe that launcher, not a design for The Settlers III.
+
 ## Platform
 
-native — Linux desktop (X11/Wayland), iced 0.14. No web or mobile surface.
+native — Linux desktop (Wayland/X11) on x86-64. First targets: Fedora Workstation and Bazzite DX. Other distributions are
+not ruled out. macOS and Windows are not targets at present. No web or mobile surface.
 
 ## Stack
 
-Existing Rust workspace; the launcher is the `s4/launcher` crate (`s4launcher`) using iced with the tiny-skia renderer. The game itself is untouched.
+Rust workspace. `tools/lift` translates the user's own `S3.EXE` to Rust; `s3/play` (`s3play`) runs it on the shared host
+layer and runtime (`s4/host`, `s4/x86`, `s4/x87`) with SDL3 for window, input and sound. The game draws on the CPU.
 
 ## Users
 
-Returning owners of *The Settlers IV Gold* (GOG 2.50.1516) on Linux who already have the game and a built port. Their job: start playing quickly with their preferred resolution and scaling. A secondary audience is a first-time user who needs the folder validated, the code translated, and `s4play` built before they can play.
+People who own *The Settlers III Ultimate Collection* (GOG, version 1.60) and want to play it on a current Linux desktop,
+where it does not run well enough through Wine or Proton. They know the original and want it to feel the same, on a
+widescreen, high-resolution or high-refresh monitor. At present they need to be comfortable with a terminal, because the
+game is translated and built on their own machine.
 
 ## Product Purpose
 
-The launcher is the front door to the native, Wine-free port. It finds the game, checks the exact supported GOG build, runs the project's setup, and starts `s4play` with the picture settings the game actually accepts. Success is a short, confident path from desktop to main menu without a terminal, and a clear account of what is missing when the path is blocked.
+Keep The Settlers III playable on modern hardware without changing what makes it The Settlers III. Success is a stable
+game that fills a modern screen without distortion, reacts smoothly, and offers modern controls to those who want them.
 
 ## Positioning
 
-It is the only launcher that drives the real lifted Settlers IV engine: it validates the 2.50.1516 GOG executables, exposes the engine's own resolution and scaling contract, and turns the project's lift/build scripts into a visible readiness state. A generic game launcher or a Wine wrapper cannot truthfully copy that.
+It runs the original game's own logic, translated from the user's copy. It is neither a remake nor a Wine wrapper. That
+makes it possible to change things inside the game, such as the visible part of the map or the save menu, while the rest
+behaves as before.
 
 ## Operating Context
 
-The game folder can live anywhere: a GOG install, a Lutris prefix, an extracted copy, or `extracted/s4` in a checkout. Setup is a long-running local build (`tools/setup.sh`: version check, translation, cargo build) that must be watched; it is rerunnable and may need `--force` for an otherwise usable build. The launcher runs on a desktop session, uses the user's own game icon at run time, and never asks for sudo. Paths are detected on every start and are not stored; resolution and scaling are remembered.
+The user builds `s3play` once from the game folder (`tools/lift_s3.sh`, then `cargo build`) and starts it from a terminal
+with the game folder and options. The game folder can live anywhere and must be writable: the game saves into its `Save/`
+folder. Settings the game keeps in the Windows registry are stored in `~/.local/share/s3-native/registry.txt`.
 
 ## Capabilities and Constraints
 
-- Detection: `S4_GAME`/`S4_ROOT`/`S4PLAY`, repository marker, `extracted/s4`, a bounded `$HOME/Games` scan, the Lutris default, then `s4play` on `PATH`.
-- Screen contract: `auto`, `keep`, the game's small modes, or any `WxH` from 800×600 to 7680×4320; scaling `pixelart`, `linear`, `nearest`, `integer`.
-- Setup: `tools/setup.sh` with a non-mutating `--check`; streamed output; process-group cancellation; no privileged installs.
-- Launch: `s4play` with the game folder, resolution and scaling; streamed output; exit status.
-- Constraints: Linux desktop only; dynamically linked X11/Wayland through iced/winit; no game assets or third-party interface art committed; the window icon is the user's own game icon modified in memory. S3, save browsing, LAN shortcuts and packaging beyond a desktop entry are out of scope.
+- Picture: the original modes 640×480, 800×600 and 1024×768; 16:9 at 1072×600 and 1280×720 with a larger view of the map.
+  The menus stay at 800×600. The result is scaled to the window or screen.
+- Drawing rate: follows the monitor; the game's speed is unaffected.
+- Saves: optional names for the save slots, with a question before overwriting. The save files keep their format.
+- Controls: optional map scrolling with the middle mouse button and the wheel.
+- Not verified: campaigns, multiplayer and movies in widescreen; real monitors above 75 Hz.
+- Not available: picture sizes above 1280×720, GPU rendering, online play, touch control, a launcher for The Settlers III
+  in this repository.
+- Constraints: only the GOG edition 1.60 is supported. No game content, translated code or built program may be published.
 
 ## Brand Commitments
 
-**Keep Settlers IV style.** The user has explicitly pinned the in-game menu language: carved stone, dark iron, parchment, gold bevels, heraldic accents and a weighty serif display voice. All artwork must be original work inspired by that language; no game art, logos, textures or UI graphics may be copied. The fixed commitment is the world, not a game-menu layout: the surface stays a working launcher.
-
-The interaction commitment is a **setup-first readiness ritual** for a returning player: readiness is checked first, and the path becomes one dominant action once the gate is open.
+The original's look and character are preserved. Artwork made for this project must be original; no game art, logos,
+textures or interface graphics may be copied into the repository. *The Settlers* is a trademark of its owners, and the
+project must not look like an official product.
 
 ## Evidence on Hand
 
-- The game is installed at `/home/rouven/Games/Settlers 4 Gold`; the main menu and its stone/gold visual language were observed directly.
-- A verified 2.50.1516 copy produces a built `s4play`; `tools/check_game.sh` validates the executables; `tools/setup.sh --check` is the readiness check.
-- No game screenshots, textures or icons are committed. The launcher's committed icon is original; the runtime icon comes from the user's own copy.
+- [EVIDENZREGISTER.md](EVIDENZREGISTER.md) (German) records what was tested, how, and where the limits are.
+- [s3/README.md](s3/README.md) describes every option and its known limits.
+- The Settlers IV cannot be tested in this fork: the maintainer has no copy of it. Changes to shared code must therefore
+  keep its behaviour the same by default.
 
 ## Product Principles
 
-1. **Readiness before spectacle.** Show what is true and what is missing before offering the entrance.
-2. **One gate, not a form.** When the path is clear, one dominant action opens the game; everything else supports it.
-3. **State is evidence.** Checks, builds, launches and failures are shown from real process state; force never masquerades as support.
-4. **A Settlers room, not a Settlers costume.** The world lives in type, palette, density and one carved readiness seal; controls remain standard, legible desktop controls.
-5. **Original craft only.** Every ornament is made for this project; the game supplies the idiom, never the pixels.
+1. **The original is the reference.** Its behaviour stays available, and changes to its controls are optional.
+2. **More map, not a stretched picture.** Widescreen shows more of the world; distortion and cropping do not count.
+3. **Your copy, your machine.** Everything derived from the game is made locally and stays there.
+4. **Say what was tested.** Checked, observed and unchecked are kept apart.
+5. **Small steps.** Each change can be tried, compared and undone on its own.
 
 ## Accessibility & Inclusion
 
-Keyboard-reachable controls, visible focus, contrast suitable for a dim desktop, and a resizable window down to 820×640. No formal audit has been run; future work should preserve these.
+Nothing has been audited yet. The game's own menus have fixed text sizes; scaling enlarges them with the picture. A future
+launcher for The Settlers III should be fully usable by keyboard and screen reader, with visible focus and sufficient contrast.
 
 ## Open Decisions
 
-- None. The built typefaces, palette and ornamental construction are recorded in DESIGN.md and `.impeccable/design.json`.
+- Whether and in what form a launcher for The Settlers III becomes part of this repository.
+- Whether the repository keeps the name `s4-native`.

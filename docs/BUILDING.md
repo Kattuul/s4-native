@@ -1,39 +1,77 @@
 # Building
 
+This page describes The Settlers III first, the game this fork is about. The second part, on
+[The Settlers IV](#the-settlers-iv), comes from the original project and is not tested in this fork.
+
 ## Requirements
 
-- Linux on x86-64 with a Wayland or X11 session. (Other platforms and CPUs are not supported yet.)
-- Rust stable via `rustup`. The workspace default target is `i686-pc-windows-gnu` (for the older
-  Wine-side DLLs), so **always pass `--target <your host triple>`** for the native program.
-- RAM: about 1 GB per parallel job (`-j`). The lifter splits `S4_Main.exe` (110 MB of Rust) into 48 crates
-  (`s4/lifted/s4mainNN`) that compile side by side; a clean build of everything took 2 minutes at `-j14`
-  (peak 9.5 GB), instead of 10. Choose `-j` as about the free GB divided by 1.2.
-  Changing `s4/x86`, `s4/x87` or the lifter rebuilds everything.
-- Your copy of the game (GOG *Settlers 4 Gold* 2.50.1516 is the tested version) as a directory that
-  contains `S4.exe`, `Exe/`, `Gfx/`, `Snd/`, `Video/` … By convention `extracted/s4`
-  (`extracted/` is git-ignored).
-- SDL3 (window, input, audio). Ubuntu/Debian: `sudo apt install libsdl3-0` is enough (the build finds `libSDL3.so.0` itself); with `libsdl3-dev`, pkg-config is used. With neither, build it from its bundled source: `cargo build … --features sdl3-from-source` (needs `cmake` and the usual SDL build dependencies). Other distributions: any SDL 3.2 or newer (3.4 gives the nicest scaling).
-- Optional, for the test tooling: `wine`, the `i686-pc-windows-gnu` Rust target and
-  `gcc-mingw-w64-i686` (Wine-side tests), `sway` + `grim` (a private headless display), `python3` with
-  Pillow (frame comparison), `ffmpeg` (only as a test oracle for video audio).
+- Linux on x86-64 with a Wayland or X11 session. This fork targets Fedora Workstation and Bazzite DX first.
+- Rust stable via `rustup`. The workspace default target is `i686-pc-windows-gnu` (for older Wine-side DLLs), so
+  **always pass `--target <your host triple>`**.
+- RAM: about 1 GB per parallel job (`-j`). Choose `-j` as about the free GB divided by 1.2; build times and peak memory
+  are in [s3/README.md](../s3/README.md#build-and-run). Changing `s4/x86` or the lifter rebuilds everything.
+- SDL3 (window, input, audio). Fedora: `sudo dnf install SDL3-devel`. Ubuntu/Debian: `sudo apt install libsdl3-0` is enough
+  (the build finds `libSDL3.so.0` itself). With neither, build it from its bundled source:
+  `cargo build … --features sdl3-from-source` (needs `cmake` and the usual SDL build dependencies).
+- Your copy of the game, see below.
+
+If you build in a container (Toolbx, Distrobox), the finished program needs SDL3 and a new enough glibc where you *run* it.
 
 ## Getting the game files
 
-This project **does not work without the original game** and does not include or download it. Buy
-*The Settlers IV Gold* (the tested edition is GOG's, version 2.50.1516) and unpack its installer, for
-example with `innoextract` (`innoextract --gog -d extracted/gog setup_*.exe`; depending on the version the
-game files end up in `extracted/gog` or `extracted/gog/app`). Point the tools at the directory that contains
-`S4.exe`, `Exe/`, `Gfx/`, `Snd/` and `Video/`, and check it:
+This project **does not work without the original game** and does not include or download it. Buy *The Settlers III
+Ultimate Collection* (the supported edition is GOG's, version 1.60) and install it, or unpack its installer, for example
+with `innoextract --gog -d extracted/gog setup_*.exe`. `extracted/` is git-ignored.
+
+The game folder is the one with `S3.EXE`. Files that the installer put into an `app/` subfolder (such as the empty marker
+file `S3MCD1.DAT`) must be next to `S3.EXE`. The folder must be writable, because the game saves into its `Save/` folder;
+working with a copy of the game folder is the safest way.
+
+## Steps
 
 ```sh
-tools/check_game.sh path/to/that/directory
+HOST=$(rustc -vV | sed -n 's/host: //p')
+
+# 1. Translate the game's code. Writes s3/lifted/*/src (generated, never committed).
+tools/lift_s3.sh /path/to/the/s3/game
+
+# 2. Build the program.
+cargo build --release -j 8 --target "$HOST" -p s3-play
+
+# 3. Run it.
+target/$HOST/release/s3play /path/to/the/s3/game
 ```
 
-It compares the executables and DLLs against recorded hashes (`tools/game-files.sha256`) and tells you
-if the version is not the supported one. The game also works from a read-write copy of an installed game:
-it saves into that directory.
+Without a path, steps 1 and 3 use `extracted/s3`. After updating the repository, repeat steps 1 and 2: many changes only
+take effect once the game has been translated again. The options are in [s3/README.md](../s3/README.md).
 
-## The short way
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `--target takes a target architecture` | `$HOST` was empty; run the `HOST=$(…)` line in the same shell |
+| Build killed or machine freezes | Too many parallel jobs for the RAM; use fewer jobs (about 1 GB each) |
+| `not built: …` from the installer (S4) | Build first, or pass nothing so it builds |
+| No window for the first seconds | Wayland shows a window only after its first frame; a placeholder frame is drawn while the game starts |
+| `unable to find library -lSDL3` | No SDL3 on the machine: install it (Fedora: `SDL3-devel`; Ubuntu/Debian: `libsdl3-0`), or use `--features sdl3-from-source` |
+| No sound | The log prints `audio: …`: either the playback device could not be opened (SDL picks the system default; `SDL_AUDIODRIVER=pipewire` / `pulseaudio` / `alsa` forces one) or `S4_NO_AUDIO` is set |
+| Crash message `fell off the decoded code` / `lift gap` | A function was translated incompletely; re-run `tools/lift_s3.sh` (The Settlers IV: `tools/lift_all.sh`) with the current lifter and rebuild |
+
+## The Settlers IV
+
+This part comes from the original project. The maintainer of this fork has no copy of The Settlers IV, so these steps are
+not tested here. For that game, use [rengare/s4-native](https://github.com/rengare/s4-native).
+
+It needs the same tools as above and your copy of *The Settlers IV Gold* (GOG, 2.50.1516) as a directory that contains
+`S4.exe`, `Exe/`, `Gfx/`, `Snd/` and `Video/`, by convention `extracted/s4`. `tools/check_game.sh path/to/that/directory`
+compares its executables with recorded hashes (`tools/game-files.sha256`). The lifter splits `S4_Main.exe` into 48 crates;
+the original project measured 2 minutes at `-j14` with a peak of 9.5 GB for a clean build.
+
+Optional, for the test tooling: `wine`, the `i686-pc-windows-gnu` Rust target and `gcc-mingw-w64-i686` (Wine-side tests),
+`sway` + `grim` (a private headless display), `python3` with Pillow (frame comparison), `ffmpeg` (only as a test oracle for
+video audio).
+
+### The short way
 
 ```sh
 tools/setup.sh path/to/game-folder-or-GOG-installer   # add --run to start the game afterwards
@@ -41,7 +79,7 @@ tools/setup.sh path/to/game-folder-or-GOG-installer   # add --run to start the g
 
 It does the steps below for you and stops with a clear message when something is missing.
 
-## Steps
+### Step by step
 
 ```sh
 HOST=$(rustc -vV | sed -n 's/host: //p')
@@ -115,15 +153,3 @@ The script installs `bin/s4launch`, the original `s4launch.png` icon and the `.d
 `tools/install_s4.sh` builds `s4play` and points an existing Lutris entry named *Settlers IV (decomp:
 native Rust)* (`~/.local/share/lutris/games/settlers-iv-decomp-native-*.yml`) at it. Create that entry
 once by hand (runner: Linux, executable: anything, game directory arguments: your `extracted/s4`).
-
-## Troubleshooting
-
-| Symptom | Cause / fix |
-|---|---|
-| `--target takes a target architecture` | `$HOST` was empty; run the `HOST=$(…)` line in the same shell |
-| Build killed or machine freezes | Too many parallel jobs for the RAM; use fewer jobs (about 1 GB each) |
-| `not built: …` from the installer | Build first, or pass nothing so it builds |
-| No window for the first seconds | Wayland shows a window only after its first frame; a placeholder frame is drawn while the game starts |
-| `unable to find library -lSDL3` | No SDL3 on the machine: install `libsdl3-0` (or `-dev`), or use `--features sdl3-from-source` |
-| No sound | The log prints `audio: …`: either the playback device could not be opened (SDL picks the system default; `SDL_AUDIODRIVER=pipewire` / `pulseaudio` / `alsa` forces one) or `S4_NO_AUDIO` is set |
-| Crash message `fell off the decoded code` / `lift gap` | A function was translated incompletely; re-run `tools/lift_all.sh` with the current lifter and rebuild |
