@@ -103,13 +103,19 @@ pub fn extent(dc: u32, s: &str) -> (i32, i32) {
 
 /// Draws `s` with its top-left at (x, y) in the DC's bitmap.
 fn draw_run(c: &Cpu, dc: u32, x: f32, y: i32, s: &str, clip: Option<[i32; 4]>) {
+    draw_narrowed(c, dc, x, y, s, clip, 1.0)
+}
+
+/// `draw_run` with the letters `narrow` times as wide (a bitmap font stays as it is).
+fn draw_narrowed(c: &Cpu, dc: u32, x: f32, y: i32, s: &str, clip: Option<[i32; 4]>, narrow: f32) {
     if let Some((strike, bold)) = bitmap_for(dc) {
         return bitmap_run(c, dc, strike, bold, x.round() as i32, y, s, clip);
     }
     let (Some(font), Some(bmp)) = (font(), gdi::dc_bitmap(dc)) else { return };
     let st = gdi::dc_state(dc);
     let (h, _) = dc_font(dc);
-    let scale = scale_of(font, h);
+    let mut scale = scale_of(font, h);
+    scale.x *= narrow;
     let sc = font.as_scaled(scale);
     let baseline = y as f32 + sc.ascent();
     let mut pen = x;
@@ -161,10 +167,35 @@ const DT_WORDBREAK: u32 = 0x10;
 const DT_SINGLELINE: u32 = 0x20;
 const DT_CALCRECT: u32 = 0x400;
 
+/// How far below the top of its rectangle a text starts. Windows heeds `DT_VCENTER` and `DT_BOTTOM` only together with
+/// `DT_SINGLELINE`; without it the text starts at the top (The Settlers III asks for `DT_VCENTER | DT_WORDBREAK`).
+fn down(height: i32, total: i32, flags: u32) -> i32 {
+    match flags {
+        f if f & DT_SINGLELINE == 0 => 0,
+        f if f & DT_VCENTER != 0 => (height - total) / 2,
+        f if f & DT_BOTTOM != 0 => height - total,
+        _ => 0,
+    }
+}
+
+/// How much narrower a text of one paragraph has to be to stay on one line, if that is little and there is no room for a
+/// second line: the stand-in font can be wider than the one the program was made for, and what wraps would be cut off
+/// (in The Settlers III "< 25 % Planierer", 133 pixels for a field of 128 by 20).
+fn narrowed(text: i32, line: i32, field: (i32, i32), flags: u32) -> Option<f32> {
+    let one = flags & DT_WORDBREAK != 0 && flags & (DT_SINGLELINE | DT_CALCRECT) == 0 && field.1 < 2 * line;
+    (one && text > field.0 && text * 8 <= field.0 * 9).then(|| field.0 as f32 / text as f32)
+}
+
 /// `DrawTextA`: returns the height of the text drawn.
 pub fn draw_text(c: &Cpu, dc: u32, s: &str, rect: &mut [i32; 4], flags: u32) -> i32 {
     let (_, lh) = extent(dc, "Ag");
     let width = rect[2] - rect[0];
+    if bitmap_for(dc).is_none() && !s.contains('\n') {
+        if let Some(narrow) = narrowed(extent(dc, s).0, lh, (width, rect[3] - rect[1]), flags) {
+            draw_narrowed(c, dc, rect[0] as f32, rect[1], s, if flags & 0x100 != 0 { None } else { Some(*rect) }, narrow);
+            return lh;
+        }
+    }
     // Lines: explicit breaks, then word wrap if asked.
     let mut lines: Vec<String> = Vec::new();
     for para in s.split('\n') {
@@ -196,7 +227,7 @@ pub fn draw_text(c: &Cpu, dc: u32, s: &str, rect: &mut [i32; 4], flags: u32) -> 
         return total;
     }
     let height = rect[3] - rect[1];
-    let top = if flags & DT_VCENTER != 0 { rect[1] + (height - total) / 2 } else if flags & DT_BOTTOM != 0 { rect[3] - total } else { rect[1] };
+    let top = rect[1] + down(height, total, flags);
     for (i, line) in lines.iter().enumerate() {
         let w = extent(dc, line).0;
         let x = if flags & DT_CENTER != 0 { rect[0] + (width - w) / 2 } else if flags & DT_RIGHT != 0 { rect[2] - w } else { rect[0] };
@@ -369,5 +400,33 @@ fn bitmap_run(c: &Cpu, dc: u32, s: &Strike, bold: bool, x: i32, y: i32, text: &s
         }
         let _ = bytes;
         pen += w as i32 + bold as i32;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_single_line_is_placed_vertically() {
+        // The construction panel of The Settlers III at 800x600: three rows of 20 pixels for one line of text.
+        assert_eq!(down(60, 20, DT_CENTER | DT_VCENTER | DT_WORDBREAK), 0);
+        assert_eq!(down(60, 20, DT_BOTTOM | DT_WORDBREAK), 0);
+        assert_eq!(down(60, 20, DT_CENTER | DT_VCENTER | DT_SINGLELINE), 20);
+        assert_eq!(down(60, 20, DT_BOTTOM | DT_SINGLELINE), 40);
+        assert_eq!(down(60, 20, DT_SINGLELINE), 0);
+    }
+
+    #[test]
+    fn a_text_a_little_too_wide_for_its_only_line_gets_narrower() {
+        // "< 25 % Planierer" and "< 100 % Planierer" in the list of occupations at 800x600.
+        assert_eq!(narrowed(133, 20, (128, 20), DT_WORDBREAK), Some(128.0 / 133.0));
+        assert_eq!(narrowed(143, 20, (128, 20), DT_WORDBREAK), Some(128.0 / 143.0));
+        assert_eq!(narrowed(128, 20, (128, 20), DT_WORDBREAK), None, "fits");
+        assert_eq!(narrowed(189, 20, (160, 20), DT_WORDBREAK), None, "much too wide");
+        assert_eq!(narrowed(133, 20, (128, 40), DT_WORDBREAK), None, "room for two lines");
+        for other in [0, DT_SINGLELINE, DT_WORDBREAK | DT_SINGLELINE, DT_WORDBREAK | DT_CALCRECT] {
+            assert_eq!(narrowed(133, 20, (128, 20), other), None);
+        }
     }
 }

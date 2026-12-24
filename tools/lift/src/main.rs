@@ -8,6 +8,9 @@
 //! and the value at the given address (a limit the host chooses; 0xffffffff there means no limit).
 //! `--hook <instruction address>` (repeatable): the lifted code calls `s4_x86::hook` with the processor state right
 //! before that instruction; nothing happens unless the host registered a function (`s4_x86::set_hook`).
+//! `--add-const <delta>:<instruction address>=<constant>,...`: adds `delta` (hex) to the 32-bit displacement or immediate
+//! operand of each instruction before the translation (for making room inside an object). The constant given must be the
+//! one the instruction has.
 //!
 //! Writes `<out_dir>/lifted_NNN.rs` (the functions), `<out_dir>/dispatch.rs`
 //! (address -> function) and `<out_dir>/unsupported.txt`.
@@ -33,6 +36,8 @@ fn main() {
     let mut imm_from: BTreeMap<u32, u32> = BTreeMap::new();
     let mut min_from: BTreeMap<u32, u32> = BTreeMap::new();
     let mut hooks: BTreeSet<u32> = BTreeSet::new();
+    // (instruction, constant, what to add).
+    let mut add_const: Vec<(u32, u32, u32)> = Vec::new();
     // `--parts <dir prefix> <n>`: the functions go to n crates (`<prefix>00` ..) that rustc compiles in parallel.
     let mut parts: Option<(String, usize)> = None;
     let mut i = 3;
@@ -57,6 +62,15 @@ fn main() {
                 hooks.insert(u32::from_str_radix(args[i + 1].trim_start_matches("0x"), 16).unwrap_or_else(|_| panic!("--hook: bad address {:?}", args[i + 1])));
                 i += 2;
             }
+            "--add-const" => {
+                let hex = |s: &str| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).unwrap_or_else(|_| panic!("--add-const: bad number {s:?}"));
+                let (delta, list) = args[i + 1].split_once(':').expect("--add-const wants <delta>:<instruction address>=<constant>,...");
+                for item in list.split(',') {
+                    let (at, old) = item.split_once('=').unwrap_or_else(|| panic!("--add-const: {item:?} is not <instruction address>=<constant>"));
+                    add_const.push((hex(at), hex(old), hex(delta)));
+                }
+                i += 2;
+            }
             "--parts" => {
                 parts = Some((args[i + 1].clone(), args[i + 2].parse().unwrap()));
                 i += 3;
@@ -71,6 +85,9 @@ fn main() {
     let mut img = pe::Image::load(binary);
     if let Some(file) = &patch {
         apply_patches(&mut img, file);
+    }
+    for &(at, old, delta) in &add_const {
+        img.add_to_const(at, old, delta).unwrap_or_else(|e| panic!("--add-const: {e}"));
     }
     let mut entries = BTreeSet::new();
     let mut catch_funclets: BTreeSet<u32> = BTreeSet::new();
