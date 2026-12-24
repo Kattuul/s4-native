@@ -140,6 +140,30 @@ impl Image {
         Ok(())
     }
 
+    /// Adds `delta` to the 32-bit displacement or immediate operand of the instruction at `at`, which must be `old`.
+    pub fn add_to_const(&mut self, at: u32, old: u32, delta: u32) -> Result<(), String> {
+        let code = self.code_from(at).ok_or_else(|| format!("{at:#x} is not code"))?;
+        let mut decoder = iced_x86::Decoder::with_ip(32, code, at as u64, iced_x86::DecoderOptions::NONE);
+        let ins = decoder.decode();
+        if ins.is_invalid() {
+            return Err(format!("no instruction at {at:#x}"));
+        }
+        let c = decoder.get_constant_offsets(&ins);
+        let mut fields = Vec::new();
+        if c.has_displacement() && c.displacement_size() == 4 {
+            fields.push(c.displacement_offset());
+        }
+        if c.has_immediate() && c.immediate_size() == 4 {
+            fields.push(c.immediate_offset());
+        }
+        let old_bytes = old.to_le_bytes();
+        fields.retain(|&o| code[o..o + 4] == old_bytes);
+        let [field] = fields[..] else {
+            return Err(format!("{at:#x}: {ins} has {} 32-bit constants {old:#x}, not one", fields.len()));
+        };
+        self.patch(at + field as u32, &old_bytes, &old.wrapping_add(delta).to_le_bytes())
+    }
+
     pub fn read32(&self, addr: u32) -> Option<u32> {
         let (s, o) = self.find(addr)?;
         let b = s.data.get(o..o + 4)?;
@@ -174,5 +198,40 @@ impl Image {
     pub fn section_range(&self, addr: u32) -> Option<(u32, u32)> {
         let (s, _) = self.find(addr)?;
         Some((self.base + s.rva, self.base + s.rva + s.data.len() as u32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn image(code: &[u8]) -> Image {
+        let mut img = Image::empty();
+        img.base = 0x40_0000;
+        img.sections.push(Section { rva: 0x1000, vsize: code.len() as u32, data: code.to_vec(), flags: 0x6000_0020, name: ".text".into() });
+        img
+    }
+
+    #[test]
+    fn adds_to_a_displacement() {
+        // mov dword ptr [esi+0xc66c4], 0: the displacement changes, the immediate does not.
+        let mut img = image(&[0xc7, 0x86, 0xc4, 0x66, 0x0c, 0x00, 0, 0, 0, 0]);
+        img.add_to_const(0x40_1000, 0xc66c4, 0x1_0000).unwrap();
+        assert_eq!(img.sections[0].data, [0xc7, 0x86, 0xc4, 0x66, 0x0d, 0x00, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn adds_to_an_immediate() {
+        // push 0xc7720
+        let mut img = image(&[0x68, 0x20, 0x77, 0x0c, 0x00]);
+        img.add_to_const(0x40_1000, 0xc7720, 0x100).unwrap();
+        assert_eq!(img.sections[0].data, [0x68, 0x20, 0x78, 0x0c, 0x00]);
+    }
+
+    #[test]
+    fn refuses_another_constant() {
+        let mut img = image(&[0x68, 0x20, 0x77, 0x0c, 0x00]);
+        assert!(img.add_to_const(0x40_1000, 0xc7724, 0x100).is_err());
+        assert_eq!(img.sections[0].data, [0x68, 0x20, 0x77, 0x0c, 0x00]);
     }
 }

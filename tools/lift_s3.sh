@@ -16,14 +16,30 @@ wide=(
   --imm-from 0x42cea0:0x7ff10008                                 # the width that means selector 2 (0x400)
   --imm-from 0x405ca1:0x7ff1000c --imm-from 0x405c9c:0x7ff10010  # selector 2: DirectDraw width, height (0x400, 0x300)
   --min-from 0x51b528:0x7ff10014                                 # map view width the camera's lower limit is worked out from
+  --imm-from 0x4c6e21:0x7ff10040 --imm-from 0x4c75b5:0x7ff10040  # screen and map view height (0x258)
   --min-from 0x54cdcb:0x7ff10018                                 # map view width as the limit for redrawing only a strip after a jump up
 )
+# The object that holds what a frame shows starts with a grid of the visible map tiles: 130 columns of 130 tiles of 48
+# bytes, never checked, and 1280x720 needs 141 columns. 20 more go in (0x1e780 bytes), so what follows the grid moves
+# back: every instruction that uses a field there, and the object's size (0x51f16b). The number of rows stays: the code
+# works out a tile as row + 130 * column.
+grid_fields=(
+  405a74=c66d8 405a8a=c66c4 405ab2=c66c4 405abc=c66c8 405ac6=c66cc 405ad7=c65c0
+  4b3314=c771c 4b3328=c6928 4b3338=c691c 4b336e=c691c 4b3387=c6920 4b33a4=c6910
+  4b33b2=c690c 4b33c6=c6918 4b33de=c6928 4b33e5=c6910 4b33f2=c690c 4b3405=c6918
+  4b342a=c6920 4b3446=c6910 4b344e=c6928 4b345e=c690c 4b3472=c6918 4b348a=c692c 4b34a2=c692c
+  4c245e=c65d4 4d82fc=c66d4 4d8318=c66c0 4d833d=c66e8 4d8474=c66d4 4d8497=c66c8 4d84a7=c66c4 4d851f=c66d0 4d85b2=c66ec
+  51f16b=c7720 51f1f8=c636c 51f88c=c66c0 51f8a3=c66d4 51f8b6=c66d0 51f8f8=c66d0 51f92b=c66d8 51f95a=c690c 51f98a=c771c
+  5234aa=c65c0 5234c6=c66c0 5234cc=c66c4 5234d2=c66c8 5234d8=c66cc 5234ea=c66d8 523502=c690c
+  62f43c=c65c0 62f44b=c66c0 642cdc=c65c0 642ceb=c66c0 642d02=c66d8
+)
+grid=(--add-const "1e780:$(IFS=,; echo "${grid_fields[*]}")")
 # The save menu's list of slots: rows from one slot to the next, and the row the list ends at (7, 0x5a; s3/play/src/slotmenu.rs).
 slots=(--imm-from 0x4c24bb:0x7ff1001c --imm-from 0x4c24be:0x7ff10020)
 # Naming the save slots: s3play looks in at these instructions (s3/play/src/slotmenu.rs; nothing happens without --slot-names).
 hooks=(--hook 0x52e413 --hook 0x52e679 --hook 0x53dcc6 --hook 0x47be0a)
 rm -rf s3/lifted/s3main/src s3/lifted/s3main-p*/src
-"target/$host/release/lift" "$game/S3.EXE" tools/lift/functions/S3.EXE.tsv s3/lifted/s3main/src --parts s3/lifted/s3main-p 64 --prefix s3_ "${wide[@]}" "${slots[@]}" "${hooks[@]}" "${@:2}"
+"target/$host/release/lift" "$game/S3.EXE" tools/lift/functions/S3.EXE.tsv s3/lifted/s3main/src --parts s3/lifted/s3main-p 64 --prefix s3_ "${wide[@]}" "${grid[@]}" "${slots[@]}" "${hooks[@]}" "${@:2}"
 # The Indeo 5 video codec the game's movies use (a Video for Windows driver: DriverProc).
 rm -rf s3/lifted/ir50/src
 "target/$host/release/lift" "$game/ir50_32.dll" /nonexistent.tsv s3/lifted/ir50/src
