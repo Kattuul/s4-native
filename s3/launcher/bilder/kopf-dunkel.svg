@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-900 0 2560 150" width="2560" height="150">
+<!-- Der Entwurf liegt bei x 0 bis 760, links und rechts davon Verlängerung für breite Fenster. -->
+<path fill="#2b4560" d="M-900 0H1660V150H-900z"/>
+<g fill="#f3e9c4"><circle cx="-820" cy="30" r="1.3"/><circle cx="-650" cy="18" r="1"/><circle cx="-500" cy="40" r="1.2"/><circle cx="-340" cy="22" r="1"/><circle cx="-190" cy="34" r="1.4"/><circle cx="-60" cy="16" r="1"/><circle cx="60" cy="24" r="1.2"/><circle cx="140" cy="44" r="1"/><circle cx="236" cy="18" r="1.4"/><circle cx="318" cy="36" r="1"/><circle cx="402" cy="20" r="1.1"/><circle cx="468" cy="46" r="1.3"/><circle cx="530" cy="18" r="1"/><circle cx="700" cy="24" r="1.3"/><circle cx="735" cy="52" r="1"/><circle cx="860" cy="20" r="1.2"/><circle cx="1010" cy="38" r="1"/><circle cx="1160" cy="18" r="1.3"/><circle cx="1310" cy="40" r="1"/><circle cx="1450" cy="24" r="1.2"/><circle cx="1600" cy="36" r="1"/><circle cx="620" cy="40" r="22"/></g>
+<circle fill="#2b4560" cx="629" cy="34" r="19"/>
+<path fill="#36586a" d="M-900 96-760 58-620 104-480 64-330 100-180 60 0 110 150 72 250 104 360 46 480 98 600 62 760 100 900 56 1040 102 1180 66 1330 104 1480 60 1660 98V150H-900Z"/>
+<path fill="#2c4f43" d="M-900 112Q-700 90-480 112T0 122Q180 88 380 114T760 100Q960 84 1180 112T1660 104V150H-900Z"/>
+<path fill="#1d3a30" d="M-900 130Q-660 116-420 134T0 140Q220 114 470 136T760 128Q1000 112 1240 134T1660 130V150H-900Z"/>
+<g transform="translate(540 72)">
+<path fill="#b8a785" d="M6 24h42v29H6z"/>
+<path fill="#8a3b2a" d="M27 0 56 28H-2z"/>
+<path fill="#65281c" d="M27 0-2 28h10z"/>
+<path fill="#3d2a1c" d="M30 53V38h10v15z"/>
+<path fill="#ffd77a" d="M13 34h9v9h-9z"/>
+</g>
+</svg>

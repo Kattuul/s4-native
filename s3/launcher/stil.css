@@ -1,0 +1,48 @@
+/* Gedämpfter Text bleibt über 4,5:1. */
+window { --dim-opacity: 0.8; }
+
+.kopftitel { font-size: 40px; font-weight: 800; }
+.kopftitel.gross { font-size: 52px; }
+.kopf.hell, .kopf.hell headerbar { color: #1b2f23; }
+.kopf.dunkel, .kopf.dunkel headerbar { color: #f4f1e2; }
+.kopf headerbar { background: none; box-shadow: none; }
+
+.karte { border-radius: 12px; outline: 0 solid transparent; }
+.karte checkbutton { outline: none; font-weight: bold; }
+.karte.gewaehlt { box-shadow: 0 0 0 2px var(--accent-color); }
+.karte:focus-within { outline: 3px solid var(--accent-color); outline-offset: 3px; }
+.karte .untertitel { opacity: var(--dim-opacity); }
+.kontrast .karte { box-shadow: 0 0 0 1px currentColor; }
+.kontrast .karte.gewaehlt { box-shadow: 0 0 0 3px currentColor; }
+
+.fuss { border-top: 1px solid var(--border-color); padding: 12px 24px; }
+button.suggested-action {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 75%, black);
+  color: white;
+}
+
+.meldung { border-radius: 12px; padding: 14px 16px; }
+.meldung.alarm {
+  background-color: color-mix(in srgb, var(--error-bg-color) 16%, var(--window-bg-color));
+  box-shadow: inset 0 0 0 1px var(--error-bg-color);
+}
+.meldung.hinweis {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 14%, var(--window-bg-color));
+  box-shadow: inset 0 0 0 1px var(--accent-bg-color);
+}
+
+/* Umrisse der Bedienelemente mit mindestens 3:1. */
+radio:not(:checked) { box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 65%, transparent); }
+switch:not(:checked) { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 65%, transparent); }
+
+/* Gefüllter Auswahlpunkt im Ring: ohne Symbolgrafik, bei jeder Akzentfarbe über 3:1. */
+radio:checked {
+  -gtk-icon-source: none;
+  background-color: var(--view-bg-color);
+  background-image: radial-gradient(circle, var(--accent-color) 4.5px, transparent 5.5px);
+  box-shadow: inset 0 0 0 2px var(--accent-color);
+}
+.kontrast radio:checked {
+  background-image: radial-gradient(circle, var(--view-fg-color) 4.5px, transparent 5.5px);
+  box-shadow: inset 0 0 0 2px var(--view-fg-color);
+}

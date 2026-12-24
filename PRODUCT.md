@@ -14,7 +14,8 @@ not ruled out. macOS and Windows are not targets at present. No web or mobile su
 ## Stack
 
 Rust workspace. `tools/lift` translates the user's own `S3.EXE` to Rust; `s3/play` (`s3play`) runs it on the shared host
-layer and runtime (`s4/host`, `s4/x86`, `s4/x87`) with SDL3 for window, input and sound. The game draws on the CPU.
+layer and runtime (`s4/host`, `s4/x86`, `s4/x87`) with SDL3 for window, input and sound. The game draws on the CPU. The
+launcher (`s3/launcher`) is Python with GTK 4 and libadwaita.
 
 ## Users
 
@@ -36,9 +37,9 @@ behaves as before.
 
 ## Operating Context
 
-The user builds `s3play` once from the game folder (`tools/lift_s3.sh`, then `cargo build`) and starts it from a terminal
-with the game folder and options. The game folder can live anywhere and must be writable: the game saves into its `Save/`
-folder. Settings the game keeps in the Windows registry are stored in `~/.local/share/s3-native/registry.txt`.
+The user builds `s3play` once from the game folder (`tools/lift_s3.sh`, then `cargo build`) and starts it from the
+launcher (`s3/launcher`) or from a terminal with the game folder and options. The game folder can live anywhere and must be
+writable: the game saves into its `Save/` folder. Settings the game keeps in the Windows registry are stored in `~/.local/share/s3-native/registry.txt`.
 
 ## Capabilities and Constraints
 
@@ -48,8 +49,8 @@ folder. Settings the game keeps in the Windows registry are stored in `~/.local/
 - Saves: optional names for the save slots, with a question before overwriting. The save files keep their format.
 - Controls: optional map scrolling with the middle mouse button and the wheel.
 - Not verified: campaigns, multiplayer and movies in widescreen; real monitors above 75 Hz.
-- Not available: picture sizes above 1280×720, GPU rendering, online play, touch control, a launcher for The Settlers III
-  in this repository.
+- Launcher: chooses the options and the game folder and starts `s3play`. Its texts are in German. It does not build the game.
+- Not available: picture sizes above 1280×720, GPU rendering, online play, touch control.
 - Constraints: only the GOG edition 1.60 is supported. No game content, translated code or built program may be published.
 
 ## Brand Commitments
@@ -75,10 +76,10 @@ project must not look like an official product.
 
 ## Accessibility & Inclusion
 
-Nothing has been audited yet. The game's own menus have fixed text sizes; scaling enlarges them with the picture. A future
+Nothing has been audited yet. The game's own menus have fixed text sizes; scaling enlarges them with the picture. The
 launcher for The Settlers III should be fully usable by keyboard and screen reader, with visible focus and sufficient contrast.
+Tests operate it by keyboard and read its accessible names; it has not been tried with a screen reader.
 
 ## Open Decisions
 
-- Whether and in what form a launcher for The Settlers III becomes part of this repository.
 - Whether the repository keeps the name `s4-native`.

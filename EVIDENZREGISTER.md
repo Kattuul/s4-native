@@ -55,11 +55,11 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 ### S3-LAUNCHER
 
-**Technischer Zusammenhang:** Der GTK4-Launcher liegt derzeit **außerhalb dieses Repositories** im übergeordneten lokalen Arbeitsverzeichnis. Er übergibt Argumente und Umgebung an das vorhandene Startskript; wiederholte Optionen werden dort zuletzt ausgewertet. Angeboten werden nur implementierte Präsentationsoptionen.
+**Technischer Zusammenhang:** Der Launcher liegt in `s3/launcher` (Python, GTK 4, libadwaita). `kern.py` setzt aus der Auswahl die Optionen von `s3play` zusammen und lässt Kombinationen weg, die `s3play` ablehnt (HD mit Kantenfilter oder ganzzahliger Skalierung). `s3-starten.sh` sucht `s3play` in `target/` und eine Rasterschrift in einem vorhandenen Proton. Weil `s3play` nach einem abgefangenen Fehler im Spielcode mit Code 0 endet, liest der Launcher zusätzlich das Protokoll. Angeboten werden nur vorhandene Optionen.
 
-**Evidenz:** Lokal sind 12/12 GUI-unabhängige Tests, Syntaxprüfungen und ein realer GTK-Selbsttest aufgezeichnet. Ein kontrolliertes Startskript bestätigte Argumentübergabe, Konfiguration, Logging und sichtbare Fehlerbehandlung. **Stufe: bestätigt für diese Tests.**
+**Evidenz (24.12.2026, Bazzite, Python 3.15, GTK 4.24, libadwaita 1.10):** Aus einem frischen Klon, mit einer Attrappe statt des Spiels: 28/28 Tests in `tests/test_kern.py` und 15/15 in `tests/test_oberflaeche.py` bestanden. `tests/bedientest.sh` bediente das Fenster nur mit der Tastatur, las über AT-SPI die richtige Auswahl und fand kein Bedienelement ohne Namen. **Stufe: bestätigt für diese Tests.** Von Hand hat der Maintainer „Original“ und „HD“ mit dem echten Spiel gestartet, beides lief. Das war die lokale Fassung vor der Übernahme, mit anderem Startskript und anderen Suchorten. Die Fassung aus diesem Repository hat er danach ebenfalls von Hand getestet und auf Anhieb keine Fehler gefunden. **Stufe: lokal beobachtet.**
 
-**Grenzen:** Ein echter End-to-end-Start Launcher → Startskript → `s3play` steht noch aus. Der Launcher ist durch dieses Register allein nicht im Fork enthalten und muss für eine Veröffentlichung separat integriert und geprüft werden.
+**Grenzen:** Mit der Fassung in diesem Repository ist nur ein Spielstart belegt (HD, 1280×720), „Original“ und 4:3 noch nicht. Im getesteten Klon lag kein gebautes `s3play`; die Suche in `target/` ist nur mit der Attrappe geprüft. Nicht geprüft: Screenreader, ein echter Absturz (nur nachgestellte), andere Distributionen, ältere Versionen von GTK und libadwaita. Die CI führt die Tests des Launchers nicht aus.
 
 ### S3-HD
 
