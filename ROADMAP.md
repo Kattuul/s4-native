@@ -52,7 +52,7 @@ Diese Roadmap ist ausdrücklich **LLM- und Harness-agnostisch**. Ziele und Abnah
 
 **Ausgangslage:** Das Spiel zeichnet in Software ein Bild von höchstens 1280×720 Pixeln, das danach vergrößert wird. Höher aufgelöste Grafiken würden darin nur größer erscheinen, nicht schärfer. Für mehr Details müssen deshalb Grafiken und Zeichenweg gemeinsam erneuert werden.
 
-**Gewählter Ansatz:** Die Grafiken werden lokal aus der eigenen Spielkopie per KI hochgerechnet. Einzelne wichtige Grafiken können später von Hand verbessert werden. Eine vollständige Neugestaltung ist nicht geplant.
+**Gewählter Ansatz:** Die Grafiken werden lokal aus der eigenen Spielkopie per KI hochgerechnet. Einzelne wichtige Grafiken können später von Hand verbessert werden. Diese Fassung ist die Grundlage und füllt die Lücken, bis die langfristig geplante Neugestaltung (siehe unten) ein Motiv ersetzt.
 
 **Arbeitsweise:** Die Iterationen bauen aufeinander auf. Jede liefert ein sichtbares oder messbares Ergebnis und endet mit einer Entscheidung des Maintainers: weiter, anpassen oder aufhören. Erst danach wird die nächste Iteration im Einzelnen geplant.
 
@@ -70,6 +70,30 @@ Diese Roadmap ist ausdrücklich **LLM- und Harness-agnostisch**. Ziele und Abnah
 **Zwischenlösung:** Bessere Filter für das fertige Bild, auf der Grafikkarte berechnet, können unabhängig davon erprobt werden. Sie glätten Kanten, fügen aber keine Details hinzu und ersetzen dieses Ziel nicht. Lizenzen von Filtern, KI-Modellen und Werkzeugen sind vor der Aufnahme zu prüfen.
 
 **Abnahme:** Die neue Grafik ist ausdrücklich auswählbar, die Originalgrafik bleibt Standard; Spiellogik, Mauskoordinaten und Savegames sind unverändert; fehlt eine neue Grafik, erscheint das Original; Bildvergleiche und Messbedingungen liegen vor; weder originale noch daraus hochgerechnete Grafiken befinden sich im Repository oder in Veröffentlichungen.
+
+### Neugestaltung der Grafiken in Blender
+
+**Entscheidung des Maintainers (24.12.2026):** Langfristig werden alle Grafiken neu modelliert. Maßstab ist eine Darstellung in 4K, also der dreifachen Originalgröße bei einem Kartenausschnitt von 1280×720. Ein römisches Sägewerk und ein Wachturm sind als Probe bereits lokal entstanden.
+
+**Umfang:** Die Grafikdateien enthalten ohne Schatten und Spielerfarben rund 1.400 Bilder von Landschaftsobjekten, 2.100 von Gebäuden, 48.100 von Figuren und 1.200 übrige (lokal gezählt).
+
+| Schritt | Inhalt | Ergebnis für die Entscheidung |
+|---|---|---|
+| 0. Regeln und Bestand | Verzeichnis, welche Bildfolge was zeigt; Blickwinkel, Sonne, Maßstab und Farben festlegen. | Geprüfte Vorgaben, die für Landschaft, Gebäude und Figuren gelten. |
+| 1. Musterszene | Sägewerk und Wachturm, dazu ein Baum, ein Stein, ein Rohstoffstapel, ein Stück Boden und ein laufender Träger. | Passt der Stil zusammen, und gelingen auch Animation und Spielerfarbe? |
+| 2. Allgemeine Objekte | Bäume, Steine, Rohstoffe, Grenzmarkierungen, Gräber, Pilze und gemeinsame Tiere. | Vergleich im Spiel je Gruppe. |
+| 3. Boden | Zuerst ein eigener Zeichenweg, dann Sand, Schnee, Sumpf, Wasser und der Nebel des Krieges. Kann parallel zu Schritt 2 laufen. | Gleiche Lage und Übergänge wie im Original; gemessene Bildzeit. |
+| 4. Römer | Gebäude mit Baustufen, dann Arbeiter und Soldaten. | Ein vollständiges Volk im neuen Stil. |
+| 5. Weitere Völker | Ägypter, Asiaten und Amazonen, jeweils wie Schritt 4. | Je Volk ein vollständiger Stand. |
+| 6. Schiffe und Oberfläche | Schiffe, Leiste, Menüs und Symbole. | Vergleich im Spiel. |
+
+**Regeln für jeden Schritt:**
+- Ein Modell ist an keine Auflösung gebunden. Gerendert wird je Bildschirm in passender Größe, zweifach für WQHD und dreifach für 4K. Bevor größere Mengen entstehen, muss auch das Zusammensetzen im Spiel den Faktor 3 beherrschen.
+- Jedes Motiv durchläuft dieselbe Folge: Original vermessen, modellieren, rendern, Umriss, Schatten und Lage vergleichen, im Spiel ansehen, Urteil des Maintainers.
+- Figuren entstehen aus wenigen Grundkörpern mit gemeinsamem Skelett sowie austauschbarer Kleidung und Werkzeug.
+- Solange ein neues Motiv fehlt, erscheint die hochgerechnete Fassung oder das Original.
+- Ziel ist eine Bildzeit unter 13 ms (75 Hz). Platzbedarf und Bildzeit werden je Schritt gemessen.
+- Auch eigene Modelle bilden das Original nach. Solange nicht geklärt ist, ob sie weitergegeben werden dürfen, bleiben Modelle und gerenderte Bilder lokal und gehören nicht ins Repository.
 
 ## Funktionswünsche
 
@@ -94,4 +118,4 @@ Noch nicht eingeplant; Umfang und Reihenfolge sind offen.
 
 - Verzerrendes Stretching oder beschneidendes Cropping als vermeintliches echtes Widescreen.
 - Eine standardmäßig erzwungene neue Steuerung oder ein entfernter Software-Renderer.
-- Veröffentlichung von Spielinhalten, daraus hochgerechneten Grafiken, generiertem Code, Savegames, Logs oder gebauten Spiel-Binaries.
+- Veröffentlichung von Spielinhalten, daraus hochgerechneten Grafiken, Nachbildungen ohne geklärte Rechte, generiertem Code, Savegames, Logs oder gebauten Spiel-Binaries.
