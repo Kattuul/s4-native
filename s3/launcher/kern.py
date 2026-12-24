@@ -479,13 +479,21 @@ def _mit_home(text: str, home: str) -> str:
     return shlex.quote(text)
 
 
+# Variablen, die s3play etwas einschalten oder ändern, ohne dass eine Option es zurücknimmt.
+STOERENDE_VARIABLEN = (
+    "S3_HD", "S3_HD_TEXT", "S3_HD_CHECK", "S3_SLOT_NAMES", "S3_MOUSE_SCROLL", "S3_WINDOWED", "S4_VSYNC",
+)
+
+
 def befehl_text(
     e: Einstellungen, p: Pfade, spiel: Path | None, hd_ordner: Path | None,
     home: str | None = None,
 ) -> str:
+    """Startbefehl zum Einfügen ins Terminal; dort gesetzte Variablen ändern die Auswahl nicht."""
     home = home or os.environ.get("HOME") or str(Path.home())
+    ohne = ["env", *(teil for v in STOERENDE_VARIABLEN for teil in ("-u", v))]
     zusatz = [f"{k}={_mit_home(v, home)}" for k, v in _zusatz(hd_ordner if e.hd else None).items()]
-    return " ".join(zusatz + [_mit_home(t, home) for t in befehl(e, p, spiel)])
+    return " ".join(ohne + zusatz + [_mit_home(t, home) for t in befehl(e, p, spiel)])
 
 
 # --- Protokoll -----------------------------------------------------------

@@ -112,8 +112,18 @@ class Startbefehl(Basis):
             ["bash", "-c", f"for x in {text}; do printf '%s\\0' \"$x\"; done"],
             env={"HOME": str(self.t)}, capture_output=True, text=True, check=True,
         ).stdout.split("\0")[:-1]
-        self.assertEqual(teile[0], f"S3_HD_DIR={self.t}/hd")
-        self.assertEqual(teile[2:], kern.befehl(e, p, self.spiel))
+        ab = teile.index(f"S3_HD_DIR={self.t}/hd")
+        self.assertEqual(teile[ab + 2:], kern.befehl(e, p, self.spiel))
+
+    def test_kopierter_befehl_trotz_gesetzter_variablen(self):
+        stoerend = {v: "1" for v in kern.STOERENDE_VARIABLEN}
+        ziel = self.t / "kopiert"
+        text = kern.befehl_text(ORIGINAL, replace(self.p, skript=ATTRAPPE), self.spiel, None, str(self.t))
+        subprocess.run(["bash", "-c", text], check=True, capture_output=True,
+                       env={"PATH": os.environ["PATH"], "HOME": str(self.t), "ATTRAPPE_ZIEL": str(ziel), **stoerend})
+        self.assertEqual(ziel.read_text().splitlines(), [*kern.argumente(ORIGINAL), str(self.spiel)])
+        umgebung = {z.partition("=")[0] for z in Path(f"{ziel}.env").read_text().splitlines()}
+        self.assertFalse(umgebung & stoerend.keys())
 
 
 class Konfiguration(Basis):
