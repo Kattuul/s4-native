@@ -452,6 +452,32 @@ pub(crate) fn new_signal(manual: bool, initial: bool) -> Arc<Signal> {
     Arc::new(Signal { state: Mutex::new(initial), cond: Condvar::new(), manual, owner: Mutex::new((0, 0)) })
 }
 
+/// The exit code the guest ended with, for a front end that ends the program itself ([`exit_in_front_end`]).
+static EXIT_CODE: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+static FRONT_END_EXITS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The front end promises to watch [`exit_code`] and to end the program from its window thread. Ending it from a guest
+/// thread runs the graphics driver's exit handlers while the window thread may still be drawing, which crashes there.
+pub fn exit_in_front_end() {
+    FRONT_END_EXITS.store(true, std::sync::atomic::Ordering::Release);
+}
+
+/// The code the guest ended with, if it has.
+pub fn exit_code() -> Option<i32> {
+    EXIT_CODE.get().copied()
+}
+
+/// Ends the program, called by a guest thread; it does not return.
+pub fn exit_process(code: i32) -> ! {
+    if !FRONT_END_EXITS.load(std::sync::atomic::Ordering::Acquire) {
+        std::process::exit(code);
+    }
+    let _ = EXIT_CODE.set(code);
+    loop {
+        std::thread::park();
+    }
+}
+
 /// Panic payload of `ExitThread`.
 pub struct ThreadExit(pub u32);
 
@@ -574,8 +600,8 @@ pub fn all() -> Vec<Shim> {
         shim!("GetCurrentProcessId", 0, |_, _| 1000),
         shim!("GetCurrentThread", 0, |_, _| 0xffff_fffe),
         shim!("GetCurrentThreadId", 0, |_, _| me()),
-        shim!("ExitProcess", 1, |_, a| std::process::exit(a[0] as i32)),
-        shim!("TerminateProcess", 2, |_, a| std::process::exit(a[1] as i32)),
+        shim!("ExitProcess", 1, |_, a| exit_process(a[0] as i32)),
+        shim!("TerminateProcess", 2, |_, a| exit_process(a[1] as i32)),
         // Unwinds the Rust frames of the thread up to its start (spawn_guest_flags), like a jump out of the guest.
         shim!("ExitThread", 1, |_, a| std::panic::resume_unwind(Box::new(ThreadExit(a[0])))),
         shim!("SetUnhandledExceptionFilter", 1, |_, _| 0),
