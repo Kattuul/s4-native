@@ -5,28 +5,38 @@ advice for your jurisdiction.
 
 ## Rights and purpose
 
-The author does not own any rights to *The Settlers IV* or *The Settlers III* and claims none. The project exists to
-preserve the games: the author legally bought *The Settlers IV Gold* and *The Settlers III Ultimate Collection* from
-GOG.com and wants to keep playing their own copies on current systems. It supplies no game content and works only with an original copy of the supported GOG versions (S4 2.50.1516, S3 Ultimate Collection 1.60). Rights holders who object to something
-in this repository can open an issue and it will be looked at promptly.
+This project owns no rights to *The Settlers III* or *The Settlers IV* and claims none. The project
+exists to preserve the games. This fork is about The Settlers III: its maintainer legally bought *The Settlers III Ultimate
+Collection* from GOG.com and wants to keep playing it on current systems. The maintainer has no copy of The Settlers IV. The
+code for that game comes from the original project, [rengare/s4-native](https://github.com/rengare/s4-native), whose author
+bought both games from GOG.com.
+
+The project supplies no game files and works only with an original copy of the supported GOG versions (S3 Ultimate
+Collection 1.60, S4 2.50.1516). Rights holders who object to something in this repository can contact the maintainer,
+[Kattuul](https://github.com/Kattuul), on GitHub, and it will be looked at promptly.
 
 ## What this project is
 
-A program that runs *The Settlers IV Gold* and *The Settlers III Ultimate Collection* from **your own copy of the game** on a modern Linux desktop
-by translating the game's machine code to Rust on your machine and supplying the Windows functions the
-game expects. It is **not a clean-room reimplementation**: the original executables were analysed
+A program that runs *The Settlers III Ultimate Collection* from **your own copy of the game** on a modern Linux desktop by
+translating the game's machine code to Rust on your machine and supplying the Windows functions the game expects. The same
+tools can do this for *The Settlers IV Gold*, the game the original project began with. It is **not a clean-room reimplementation**: the original executables were analysed
 (disassembly, decompiler output, run-time observation) and are translated mechanically. A clean-room
 project would have had to avoid exactly that. The consequences are deliberate:
 
 - Anything built from the translation contains code derived from the game. The repository therefore
-  does not contain it, and a built `s4play` or `s3play` should be treated like the game's own files: do not share it.
-- The repository contains only code and text written for this project: the lifter, the runtime, the
+  does not contain it, and a built `s3play` or `s4play` should be treated like the game's own files: do not share it.
+- Apart from the short excerpt named below, the repository contains only code and text written for this project: the lifter, the runtime, the
   host layer, the front end, the tests, the tools and this documentation.
 - `tools/lift/functions/*.tsv` (S4 only; The Settlers III is translated without a function list) list the start addresses of the functions of the supported build (plain
   numbers, produced with a decompiler's help, no names, no code).
-- `tools/lift_all.sh` names six instruction addresses whose screen-size values the translated GfxEngine reads from
+- `tools/lift_s3.sh` names instruction addresses of `S3.EXE` and a few constants, so that the translated game can read screen
+  sizes from guest memory and call the host at certain points. They are addresses and numbers, no code.
+- `tools/lift/S3.EXE.patch.tsv` changes one place of `S3.EXE` before it is translated (where a building site shows "0 %
+  planiert"). To check that it is the right place, it contains the 48 original bytes found there, next to their
+  replacement. This short excerpt of the game's machine code is a known exception to the rule that the repository holds none.
+- `tools/lift_all.sh` (S4) names six instruction addresses whose screen-size values the translated GfxEngine reads from
   guest memory instead of having them baked in. They are addresses and numbers, no code.
-- It contains one library derived from the game's *file formats*, `s4/formats-clean`, written in a
+- It contains one library (used for The Settlers IV only) derived from the game's *file formats*, `s4/formats-clean`, written in a
   **clean-room process**: one side wrote a specification and test vectors from observation of the formats
   (synthetic input files and expected results; no code, names or addresses; the terrain tables are constants taken from the game); a separate implementer (an AI coding agent running in a
   sandbox that showed only that repository) wrote the code from the specification and vectors alone. The
@@ -34,8 +44,8 @@ project would have had to avoid exactly that. The consequences are deliberate:
   vectors (`vectors/PROVENANCE.md`) and the review (`REVIEW.md`: behaviour, differential fuzzing against a
   reference, token similarity). This reduces, but does not remove, the legal uncertainty: a clean-room process
   is evidence of independence, not a guarantee, and the specification side had read the original's code.
-- Earlier versions of this project contained hand-written ports of single engine functions written from the
-  disassembly. They were **removed** from the tree; they remain only in the history of the private repository.
+- Earlier versions of the original project contained hand-written ports of single engine functions written from the
+  disassembly. They were **removed** from the tree; they remain only in the history of its private repository.
   The program that runs the game (`s4/play`) uses none of them.
 
 ## What the repository contains and what it does not
@@ -43,7 +53,7 @@ project would have had to avoid exactly that. The consequences are deliberate:
 | In the repository | Not in the repository (git-ignored, local only) |
 |---|---|
 | Lifter, runtime, host, front end, tests, tools, docs, the clean-room format library | The game's executables, DLLs, data files, installers (`extracted/`) |
-| Cargo manifests of the generated crates | The generated Rust (`s4/lifted/*/src/`, `s3/lifted/*/src/`: for The Settlers III also the Indeo video codec `ir50_32.dll` of the game, translated like the executable) |
+| Cargo manifests of the generated crates | The generated Rust (`s3/lifted/*/src/`, `s4/lifted/*/src/`: for The Settlers III also the Indeo video codec `ir50_32.dll` of the game, translated like the executable) |
 | | Decompiler output and Ghidra projects (`export/`, `ghidra/`) |
 | | Screenshots and logs of the game (`logs/`) |
 | Tests and the code that generates test cases | Generated conformance cases (`s4/x86test/src/cases.rs`) |
@@ -62,7 +72,7 @@ Screenshots of the game's art are not committed.
   itself, and plays the GOG edition's `Music/TrackNN.ogg` files for the game's CD-audio commands.
 - **ffmpeg** is used only as a test oracle on the developer's machine; no ffmpeg code is part of this
   project.
-- The launcher embeds **Cinzel** and **Alegreya Sans** (SIL Open Font License 1.1) under
+- The launcher for The Settlers IV embeds **Cinzel** and **Alegreya Sans** (SIL Open Font License 1.1) under
   `s4/launcher/assets/fonts/`, with their OFL texts beside them. They are not game assets.
 - Rust crates used by the program (among them `sdl3-sys` (with the SDL3 library, zlib licence), `iced-x86`, `ab_glyph`,
   `symphonia`, `libc`) keep their own licences. Before releasing a binary, check them with
@@ -75,6 +85,6 @@ Screenshots of the game's art are not committed.
 
 ## Licence of this repository
 
-MIT (see `LICENSE`). It covers the files in this repository. It does not cover the game, the Rust
+MIT (see `LICENSE`, which names the original author and the maintainer of this fork). It covers the files in this repository. It does not cover the game, the Rust
 generated from your copy of it, or a binary built from that: those remain subject to the rights of the
 game's owners.

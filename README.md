@@ -2,7 +2,7 @@
 
 This fork makes *The Settlers III Ultimate Collection* (GOG edition, version 1.60) run on current Linux systems without
 Wine or Proton, and adapts it to modern hardware: widescreen, monitors above 60 Hz, more comfortable mouse control.
-It plays the original game from **your own copy**; nothing from the game is in this repository.
+It plays the original game from **your own copy**; the game itself is not in this repository.
 
 *Auf Deutsch: Dieser Fork bringt **Die Siedler III** ohne Wine und Proton auf aktuelle Linux-Systeme und passt das Spiel
 an moderne Hardware an. Eine eigene, legal erworbene Kopie des Spiels (GOG) ist Voraussetzung. Die Siedler IV wird hier
@@ -108,9 +108,10 @@ For The Settlers III:
 - [docs/ziel1-resolution-registry.md](docs/ziel1-resolution-registry.md),
   [docs/ziel1-directdraw-scrollmode.md](docs/ziel1-directdraw-scrollmode.md),
   [docs/ziel2-eingabe-bestandsaufnahme.md](docs/ziel2-eingabe-bestandsaufnahme.md): analysis of the game (German)
+- [docs/BUILDING.md](docs/BUILDING.md): requirements, building, troubleshooting
 - [docs/LEGAL.md](docs/LEGAL.md): what the repository contains and what it does not
 
-From the original project, written mainly about The Settlers IV: [BUILDING](docs/BUILDING.md), [RUNNING](docs/RUNNING.md),
+From the original project, written mainly about The Settlers IV: [RUNNING](docs/RUNNING.md),
 [ARCHITECTURE](docs/ARCHITECTURE.md), [TESTING](docs/TESTING.md), [STATUS](docs/STATUS.md), [DESIGN.md](DESIGN.md) (its
 launcher), [lift.md](s4/docs/lift.md) and [host.md](s4/docs/host.md).
 
