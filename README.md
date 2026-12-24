@@ -62,6 +62,9 @@ out: the game saves into its own folder, and without `--slot-names` a click on a
 For example: `s3play /path/to/the/s3/game --resolution 1280x720 --slot-names --mouse-scroll`. `s3play --help` lists every
 option, and [s3/README.md](s3/README.md) describes most of them in detail.
 
+`s3/launcher/s3-launcher.sh` opens a window (in German) for choosing these options and starting the game. It needs GTK 4,
+libadwaita and PyGObject; see [s3/launcher/README.md](s3/launcher/README.md).
+
 ## Status
 
 | Area | State |
@@ -73,9 +76,8 @@ option, and [s3/README.md](s3/README.md) describes most of them in detail.
 | Campaign briefings, intro movie, LAN | Reported as working by the original project; not checked again in this fork |
 
 Not there yet: picture sizes above 1280×720 (it is scaled up to fill a WQHD or 4K screen), GPU rendering (the game draws
-on the CPU), online play, touch control, and a launcher for The Settlers III. macOS and Windows are not targets of this
-fork. The plan is in [ROADMAP.md](ROADMAP.md), the evidence behind claims in [EVIDENZREGISTER.md](EVIDENZREGISTER.md)
-(both in German).
+on the CPU), online play and touch control. macOS and Windows are not targets of this fork. The plan is in
+[ROADMAP.md](ROADMAP.md), the evidence behind claims in [EVIDENZREGISTER.md](EVIDENZREGISTER.md) (both in German).
 
 ## How it works
 
@@ -90,6 +92,7 @@ output. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), which uses The Settler
 | Path | What it is | Used by |
 |---|---|---|
 | `s3/play` | `s3play`, the program that runs The Settlers III | S3 |
+| `s3/launcher` | Launcher window for `s3play` (Python, GTK 4) | S3 |
 | `s3/lifted/*` | Crates the lifter fills in locally (sources are git-ignored) | S3 |
 | `tools/lift`, `tools/lift_s3.sh` | The x86 → Rust lifter, and its driver for The Settlers III | S3, S4 (the driver: S3) |
 | `s4/host`, `s4/x86`, `s4/x87` | Windows environment and runtime for the translated code | S3, S4 |
@@ -103,6 +106,7 @@ output. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), which uses The Settler
 For The Settlers III:
 
 - [s3/README.md](s3/README.md): building, options, LAN, debugging
+- [s3/launcher/README.md](s3/launcher/README.md): the launcher
 - [ROADMAP.md](ROADMAP.md) and [EVIDENZREGISTER.md](EVIDENZREGISTER.md): goals and evidence (German)
 - [PRODUCT.md](PRODUCT.md): who this fork is for and what it aims at
 - [docs/ziel1-resolution-registry.md](docs/ziel1-resolution-registry.md),

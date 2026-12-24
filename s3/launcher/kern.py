@@ -1,0 +1,637 @@
+"""Einstellungen, Startbefehl und Spielüberwachung ohne Oberfläche."""
+
+from __future__ import annotations
+
+import configparser
+import errno
+import fcntl
+import hashlib
+import os
+import platform
+import re
+import shlex
+import struct
+import subprocess
+import tempfile
+from dataclasses import dataclass, field, fields, replace
+from functools import lru_cache
+from pathlib import Path
+from typing import Mapping, Sequence
+
+FILTER = ("none", "scale2x", "hq2x")
+SKALIERUNG = ("pixelart", "linear", "nearest", "integer")
+BILDRATE = ("auto", "60")
+HD_BODEN = ("soft", "hard")
+
+# Dateien, die tools/hd/make_packs.py erzeugt.
+HD_DATEIEN = tuple(
+    "01 02 03 04 06 10 11 12 13 20 21 22 23 30 31 32 33 36 40 41 42 43 46 48 60 61".split()
+)
+# Die Fassung der S3.EXE, die s3play kennt (s3/play/src/slotmenu.rs).
+EXE_SHA256 = "00a925cfdcfc3349b5d0f3b8a4c312f01b813e363b4464f6f3d6de17804d950b"
+
+STARTMARKE = "=== Spielstart "
+PROTOKOLL_GRENZE = 2 * 1024 * 1024
+PROTOKOLL_REST = 512 * 1024
+
+
+# --- Pfade ---------------------------------------------------------------
+
+
+def _xdg(env: Mapping[str, str], name: str, ersatz: str) -> Path:
+    wert = env.get(name, "")
+    if wert and Path(wert).is_absolute():
+        return Path(wert)
+    return Path(env.get("HOME") or Path.home()) / ersatz
+
+
+def programm_suchen(wurzel: Path) -> Path:
+    """Das gebaute s3play, sonst der Ort, an dem es liegen sollte.
+
+    Gleiche Reihenfolge wie in s3-starten.sh.
+    """
+    ziel = wurzel / "target"
+    orte = (
+        ziel / f"{platform.machine()}-unknown-linux-gnu/release/s3play",
+        ziel / "release/s3play",
+    )
+    return next(filter(_ausfuehrbar, orte), orte[0])
+
+
+def _ausfuehrbar(datei: Path) -> bool:
+    return datei.is_file() and os.access(datei, os.X_OK)
+
+
+@dataclass(frozen=True)
+class Pfade:
+    """spiel ist der Ordner aus S3_LAUNCHER_SPIEL, ohne die Variable None."""
+
+    skript: Path
+    programm: Path
+    spiel: Path | None
+    einstellungen: Path
+    protokoll: Path
+    sperre: Path
+    hd_orte: tuple[Path, ...]
+
+    @classmethod
+    def ermitteln(cls, wurzel: Path, env: Mapping[str, str] | None = None) -> "Pfade":
+        """wurzel ist der Ordner des Repositorys.
+
+        S3_LAUNCHER_* stellt Startskript, Programm und Spielordner um.
+        """
+        env = os.environ if env is None else env
+        zustand = _xdg(env, "XDG_STATE_HOME", ".local/state") / "s3-native"
+        spiel, hd = env.get("S3_LAUNCHER_SPIEL"), env.get("S3_HD_DIR")
+        return cls(
+            skript=Path(env.get("S3_LAUNCHER_STARTSKRIPT") or wurzel / "s3/launcher/s3-starten.sh"),
+            programm=Path(env.get("S3_LAUNCHER_PROGRAMM") or programm_suchen(wurzel)),
+            spiel=Path(spiel).absolute() if spiel else None,
+            einstellungen=_xdg(env, "XDG_CONFIG_HOME", ".config")
+            / "s3-native/s3-launcher.conf",
+            protokoll=zustand / "s3-launcher.log",
+            sperre=zustand / "s3-launcher.lock",
+            hd_orte=(
+                *([Path(hd).absolute()] if hd else []),
+                _xdg(env, "XDG_DATA_HOME", ".local/share") / "s3-native/hd",
+            ),
+        )
+
+
+# --- Einstellungen -------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Einstellungen:
+    """Die Vorgaben entsprechen dem Original."""
+
+    hd: bool = False
+    breitbild: bool = False
+    maus: bool = False
+    spielstaende: bool = False
+    monitor: str = "largest"
+    vollbild: bool = True
+    bildrate: str = "auto"
+    filter: str = "none"
+    skalierung: str = "pixelart"
+    hd_boden: str = "soft"
+    hd_ordner: str = ""
+    spielordner: str = ""
+
+
+ORIGINAL = Einstellungen()
+_AUSWAHL = {
+    "bildrate": BILDRATE,
+    "filter": FILTER,
+    "skalierung": SKALIERUNG,
+    "hd_boden": HD_BODEN,
+}
+_JA_NEIN = {"ja": True, "nein": False}
+_ABSCHNITT = "launcher"
+
+
+def _wert_lesen(name: str, text: str):
+    """Der gelesene Wert; ValueError, wenn er unbekannt ist."""
+    if isinstance(getattr(ORIGINAL, name), bool):
+        if text.lower() not in _JA_NEIN:
+            raise ValueError
+        return _JA_NEIN[text.lower()]
+    if name in _AUSWAHL and text not in _AUSWAHL[name]:
+        raise ValueError
+    if any(ord(c) < 32 for c in text):
+        raise ValueError
+    if name == "monitor" and (not text or text.lower() == "list"):
+        raise ValueError
+    if name in ("hd_ordner", "spielordner") and text and not Path(text).is_absolute():
+        raise ValueError
+    return text
+
+
+def laden(datei: Path) -> tuple[Einstellungen, list[str]]:
+    """Liest die Einstellungen; alles Unlesbare ergibt Vorgabe plus Hinweis."""
+    leser = configparser.ConfigParser(interpolation=None)
+    try:
+        leser.read_string(datei.read_bytes().decode("utf-8"))
+    except FileNotFoundError:
+        return ORIGINAL, []
+    except (OSError, UnicodeDecodeError, configparser.Error):
+        return ORIGINAL, [
+            "Die gespeicherten Einstellungen sind nicht lesbar. Es gelten die Vorgaben."
+        ]
+    if not leser.has_section(_ABSCHNITT):
+        return ORIGINAL, [
+            "Die gespeicherten Einstellungen sind unvollständig. Es gelten die Vorgaben."
+        ]
+    bekannt = {f.name for f in fields(Einstellungen)}
+    werte, hinweise = {}, []
+    for name, text in leser[_ABSCHNITT].items():
+        if name not in bekannt:
+            hinweise.append(f"Unbekannte Einstellung „{name}“ wird nicht beachtet.")
+            continue
+        try:
+            werte[name] = _wert_lesen(name, text.strip())
+        except ValueError:
+            hinweise.append(
+                f"Unbekannter Wert „{text.strip()}“ bei „{name}“. Es gilt die Vorgabe."
+            )
+    return replace(ORIGINAL, **werte), hinweise
+
+
+def speichern(datei: Path, e: Einstellungen) -> None:
+    """Schreibt die Einstellungen in einem Zug."""
+    schreiber = configparser.ConfigParser(interpolation=None)
+    schreiber[_ABSCHNITT] = {
+        f.name: ("ja" if w else "nein") if isinstance(w := getattr(e, f.name), bool) else w
+        for f in fields(e)
+    }
+    datei.parent.mkdir(parents=True, exist_ok=True)
+    neu = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=datei.parent, prefix=f".{datei.name}.", delete=False
+        ) as f:
+            neu = Path(f.name)
+            schreiber.write(f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(neu, datei)
+        neu = None
+    finally:
+        if neu is not None:
+            neu.unlink(missing_ok=True)
+
+
+def sichern(datei: Path) -> Path | None:
+    """Bewahrt eine beanstandete Datei auf, bevor sie überschrieben wird."""
+    ziel = datei.with_name(datei.name + ".defekt")
+    try:
+        os.replace(datei, ziel)
+    except OSError:
+        return None
+    return ziel
+
+
+# --- Monitore ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Monitor:
+    index: int
+    name: str
+    breite: int
+    hoehe: int
+    haupt: bool
+    auswahl: str = ""
+
+    @property
+    def text(self) -> str:
+        name = self.name or "Monitor"
+        if self.auswahl == str(self.index):
+            name = f"{self.index + 1}: {name}"
+        haupt = ", Hauptmonitor" if self.haupt else ""
+        return f"{name} ({self.breite} × {self.hoehe}{haupt})"
+
+
+_MONITOR = re.compile(
+    r"^display (\d+): (.*?)\s+(\d+)x(\d+) at -?\d+\+-?\d+\s*(\(primary\))?\s*$"
+)
+
+
+def monitore_lesen(ausgabe: str) -> list[Monitor]:
+    """Wertet `s3play --display list` aus.
+
+    s3play sucht Namen als Teiltext und nimmt den ersten Treffer. Nur ein Name,
+    der genau einen Monitor trifft, taugt als Auswahl, sonst der Index.
+    """
+    roh = [
+        Monitor(int(m[1]), m[2].strip(), int(m[3]), int(m[4]), bool(m[5]))
+        for m in map(_MONITOR.match, ausgabe.splitlines())
+        if m
+    ]
+
+    def auswahl(m: Monitor) -> str:
+        treffer = sum(m.name.lower() in x.name.lower() for x in roh)
+        besonders = m.name.lower() in ("", "list", "primary", "largest")
+        eindeutig = treffer == 1 and not besonders and not m.name.isdigit()
+        return m.name if eindeutig else str(m.index)
+
+    return [replace(m, auswahl=auswahl(m)) for m in roh]
+
+
+def monitore_erkennen(programm: Path) -> list[Monitor]:
+    """Fragt s3play nach den Monitoren; das Spiel startet dabei nicht."""
+    try:
+        r = subprocess.run(
+            [str(programm), "/", "--display", "list"],
+            env=umgebung(ORIGINAL, None),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return monitore_lesen(r.stdout.decode("utf-8", "replace"))
+
+
+def monitor_angeschlossen(auswahl: str, monitore: Sequence[Monitor]) -> bool:
+    """Ohne Monitorliste gilt jede Auswahl als gültig."""
+    if auswahl in ("largest", "primary") or not monitore:
+        return True
+    if auswahl.isdigit():
+        return int(auswahl) < len(monitore)
+    return any(auswahl.lower() in m.name.lower() for m in monitore)
+
+
+# --- HD-Pakete und Spieldateien -------------------------------------------
+
+
+@lru_cache(maxsize=128)
+def _paket_heil(datei: str, groesse: int, _zeit: int) -> bool:
+    """Prüft Kennung und Verzeichnis eines Pakets (Format: s3/play/src/hdpack.rs)."""
+    try:
+        with open(datei, "rb") as f:
+            kopf = f.read(16)
+            if len(kopf) < 16 or kopf[:8] != b"S3HD0001":
+                return False
+            laenge = 40 * struct.unpack_from("<I", kopf, 8)[0]
+            if 16 + laenge > groesse:
+                return False
+            tabelle = f.read(laenge)
+    except OSError:
+        return False
+    if len(tabelle) != laenge:
+        return False
+    for _, kleidung, art, b, h, start in struct.iter_unpack("<IIH10xHHQ8x", tabelle):
+        je_punkt = 1 if art & 255 == 0 else 6 if kleidung else 4
+        if start % 4 or start + b * h * je_punkt > groesse:
+            return False
+    return True
+
+
+@dataclass(frozen=True)
+class HdPakete:
+    ordner: Path
+    fehlend: tuple[str, ...] = ()
+    beschaedigt: tuple[str, ...] = ()
+
+    @property
+    def vollstaendig(self) -> bool:
+        return not self.fehlend and not self.beschaedigt
+
+    @property
+    def text(self) -> str:
+        if self.vollstaendig:
+            return f"Vollständig, {len(HD_DATEIEN)} Pakete"
+        teile = []
+        if self.fehlend:
+            teile.append("es fehlen " + ", ".join(self.fehlend))
+        if self.beschaedigt:
+            teile.append("beschädigt sind " + ", ".join(self.beschaedigt))
+        return f"Unvollständig: {'; '.join(teile)}. Dort erscheint die Originalgrafik verdoppelt."
+
+
+def hd_pruefen(ordner: Path) -> HdPakete | None:
+    """None, wenn der Ordner kein brauchbares Paket enthält."""
+    fehlend, beschaedigt = [], []
+    for nummer in HD_DATEIEN:
+        datei = ordner / f"{nummer}.s3hd"
+        try:
+            s = datei.stat()
+        except OSError:
+            fehlend.append(nummer)
+            continue
+        if not _paket_heil(str(datei), s.st_size, s.st_mtime_ns):
+            beschaedigt.append(nummer)
+    if len(fehlend) + len(beschaedigt) == len(HD_DATEIEN):
+        return None
+    return HdPakete(ordner, tuple(fehlend), tuple(beschaedigt))
+
+
+def hd_suchen(gespeichert: str, orte: Sequence[Path]) -> HdPakete | None:
+    kandidaten = ([Path(gespeichert)] if gespeichert else []) + list(orte)
+    return next((p for p in map(hd_pruefen, kandidaten) if p), None)
+
+
+def spielordner_gueltig(ordner: Path) -> bool:
+    return (ordner / "S3.EXE").is_file()
+
+
+def exe_bekannt(ordner: Path) -> bool:
+    try:
+        daten = (ordner / "S3.EXE").read_bytes()
+    except OSError:
+        return False
+    return hashlib.sha256(daten).hexdigest() == EXE_SHA256
+
+
+@dataclass(frozen=True)
+class Lage:
+    """Was auf der Platte vorhanden ist."""
+
+    programm: bool = False
+    spiel: Path | None = None
+    exe_bekannt: bool = False
+    hd: HdPakete | None = None
+
+    @property
+    def startbereit(self) -> bool:
+        return self.programm and self.spiel is not None
+
+
+def lage_pruefen(e: Einstellungen, p: Pfade) -> Lage:
+    orte = [Path(e.spielordner)] if e.spielordner else []
+    if p.spiel is not None:
+        orte.append(p.spiel)
+    spiel = next(filter(spielordner_gueltig, orte), None)
+    return Lage(
+        programm=p.skript.is_file() and _ausfuehrbar(p.programm),
+        spiel=spiel,
+        exe_bekannt=spiel is not None and exe_bekannt(spiel),
+        hd=hd_suchen(e.hd_ordner, p.hd_orte),
+    )
+
+
+# --- Startbefehl ---------------------------------------------------------
+
+
+def wirksam(
+    e: Einstellungen, hd_da: bool, monitore: Sequence[Monitor] = ()
+) -> Einstellungen:
+    """Löst Kombinationen auf, die s3play ablehnt; die Auswahl selbst bleibt gespeichert."""
+    e = replace(e, hd=e.hd and hd_da)
+    if e.hd:
+        skalierung = "pixelart" if e.skalierung == "integer" else e.skalierung
+        e = replace(e, filter="none", skalierung=skalierung)
+    elif e.skalierung == "integer":
+        e = replace(e, filter="none")
+    if not monitor_angeschlossen(e.monitor, monitore):
+        e = replace(e, monitor="largest")
+    return e
+
+
+def argumente(e: Einstellungen) -> list[str]:
+    """Alle Optionen ausdrücklich, damit keine Vorgabe von s3play dazwischenkommt.
+
+    Erwartet das Ergebnis von `wirksam`.
+    """
+    a = ["--resolution", "1280x720" if e.breitbild else "auto"]
+    a += ["--filter", e.filter, "--scale", e.skalierung]
+    a += ["--display", e.monitor, "--refresh", e.bildrate]
+    if not e.vollbild:
+        a.append("--windowed")
+    if e.spielstaende:
+        a.append("--slot-names")
+    if e.maus:
+        a.append("--mouse-scroll")
+    if e.hd:
+        a += ["--hd", "--hd-ground", e.hd_boden]
+    return a
+
+
+def _zusatz(hd_ordner: Path | None) -> dict[str, str]:
+    if hd_ordner is None:
+        return {}
+    return {
+        "S3_HD_DIR": str(hd_ordner),
+        # Vulkan braucht für das Hochladen der doppelt großen Bilder deutlich länger.
+        "SDL_RENDER_DRIVER": "opengl,vulkan,software",
+    }
+
+
+def umgebung(
+    e: Einstellungen, hd_ordner: Path | None, basis: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """Von S3_*/S4_* bleiben nur Schriftpfade und Programm, der Rest könnte die Auswahl ändern."""
+    basis = os.environ if basis is None else basis
+    behalten = ("S4_FONT", "S4_BITMAP_FONT_DIR", "S3_LAUNCHER_PROGRAMM")
+    env = {
+        k: v
+        for k, v in basis.items()
+        if k in behalten or not k.startswith(("S3_", "S4_"))
+    }
+    env.pop("LD_LIBRARY_PATH", None)
+    env.update(_zusatz(hd_ordner if e.hd else None))
+    return env
+
+
+def befehl(e: Einstellungen, p: Pfade, spiel: Path | None) -> list[str]:
+    b = ["bash", str(p.skript), *argumente(e)]
+    if spiel is not None:
+        b.append(str(spiel))
+    return b
+
+
+def anzeige(pfad: Path) -> str:
+    """Pfad für die Oberfläche, das Benutzerverzeichnis als $HOME."""
+    home = str(Path.home())
+    for h in dict.fromkeys((home, os.path.realpath(home))):
+        if h != "/" and pfad.is_relative_to(h):
+            return str(Path("$HOME") / pfad.relative_to(h))
+    return str(pfad)
+
+
+def _mit_home(text: str, home: str) -> str:
+    """Quotet für die Shell und schreibt das Benutzerverzeichnis als $HOME."""
+    for h in dict.fromkeys((home, os.path.realpath(home))):
+        if h != "/" and (text == h or text.startswith(h + "/")):
+            rest = re.sub(r'([\\"$`])', r"\\\1", text[len(h):])
+            return f'"$HOME{rest}"'
+    return shlex.quote(text)
+
+
+def befehl_text(
+    e: Einstellungen, p: Pfade, spiel: Path | None, hd_ordner: Path | None,
+    home: str | None = None,
+) -> str:
+    home = home or os.environ.get("HOME") or str(Path.home())
+    zusatz = [f"{k}={_mit_home(v, home)}" for k, v in _zusatz(hd_ordner if e.hd else None).items()]
+    return " ".join(zusatz + [_mit_home(t, home) for t in befehl(e, p, spiel)])
+
+
+# --- Protokoll -----------------------------------------------------------
+
+
+def protokoll_kuerzen(
+    datei: Path, grenze: int = PROTOKOLL_GRENZE, rest: int = PROTOKOLL_REST
+) -> None:
+    """Kürzt an Ort und Stelle, weil das laufende Spiel die Datei zum Anhängen offen hält."""
+    try:
+        with datei.open("r+b") as f:
+            groesse = f.seek(0, os.SEEK_END)
+            if groesse <= grenze:
+                return
+            f.seek(groesse - rest)
+            ende = f.read().partition(b"\n")[2]
+            f.seek(0)
+            f.truncate()
+            f.write(ende)
+    except OSError:
+        pass
+
+
+_INTERNER_ABSTURZ = re.compile(
+    r"^(the game stopped: |a jump to 0x[0-9a-f]+ found no owner)", re.M
+)
+
+
+def absturz_im_protokoll(datei: Path) -> bool:
+    """s3play fängt Fehler im Spielcode ab und endet dann trotzdem mit Code 0."""
+    try:
+        with datei.open("rb") as f:
+            groesse = f.seek(0, os.SEEK_END)
+            f.seek(max(0, groesse - 65536))
+            text = f.read().decode("utf-8", "replace")
+    except OSError:
+        return False
+    return bool(_INTERNER_ABSTURZ.search(text.rpartition(STARTMARKE)[2]))
+
+
+# --- Spiel starten und überwachen ----------------------------------------
+
+
+class SpielLaeuft(Exception):
+    pass
+
+
+def _sperren(datei: Path) -> int | None:
+    """Offener Deskriptor mit Sperre, None wenn ein Spiel sie hält."""
+    datei.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(datei, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as fehler:
+        os.close(fd)
+        if fehler.errno in (errno.EWOULDBLOCK, errno.EACCES):
+            return None
+        raise
+    return fd
+
+
+def _programm_laeuft(programm: Path) -> bool:
+    """Findet auch Spiele, die ein Terminal gestartet hat."""
+    ziel = os.path.realpath(programm)
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)") != ziel:
+                continue
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                teile = f.read().split(b"\0")
+        except OSError:
+            continue
+        if b"list" not in teile:
+            return True
+    return False
+
+
+def spiel_laeuft(p: Pfade) -> bool:
+    try:
+        fd = _sperren(p.sperre)
+    except OSError:
+        return _programm_laeuft(p.programm)
+    if fd is None:
+        return True
+    os.close(fd)
+    return _programm_laeuft(p.programm)
+
+
+@dataclass
+class Lauf:
+    prozess: subprocess.Popen
+    protokoll: Path
+    hd: bool
+    mit_protokoll: bool = True
+    code: int | None = field(default=None)
+
+    def warten(self) -> int:
+        self.code = self.prozess.wait()
+        return self.code
+
+    @property
+    def abgestuerzt(self) -> bool:
+        if self.code != 0:
+            return True
+        return self.mit_protokoll and absturz_im_protokoll(self.protokoll)
+
+
+def starten(e: Einstellungen, p: Pfade, lage: Lage) -> Lauf:
+    """Startet das Spiel in eigener Sitzung.
+
+    Das Spiel erbt die Sperre. Sie gilt so bis zu seinem Ende, auch wenn der
+    Launcher vorher beendet wird.
+    """
+    fd = _sperren(p.sperre)
+    if fd is None:
+        raise SpielLaeuft
+    try:
+        if _programm_laeuft(p.programm):
+            raise SpielLaeuft
+        b = befehl(e, p, lage.spiel)
+        hd_ordner = lage.hd.ordner if lage.hd else None
+        ausgabe, mit_protokoll = subprocess.DEVNULL, False
+        try:
+            p.protokoll.parent.mkdir(parents=True, exist_ok=True)
+            protokoll_kuerzen(p.protokoll)
+            ausgabe = p.protokoll.open("ab")
+            zeile = befehl_text(e, p, lage.spiel, hd_ordner)
+            ausgabe.write(f"\n{STARTMARKE}{zeile}\n".encode())
+            ausgabe.flush()
+            mit_protokoll = True
+        except OSError:
+            pass
+        try:
+            prozess = subprocess.Popen(
+                b,
+                cwd=p.skript.parent,
+                env=umgebung(e, hd_ordner),
+                stdin=subprocess.DEVNULL,
+                stdout=ausgabe,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                pass_fds=(fd,),
+            )
+        finally:
+            if ausgabe is not subprocess.DEVNULL:
+                ausgabe.close()
+        return Lauf(prozess, p.protokoll, e.hd, mit_protokoll)
+    finally:
+        os.close(fd)

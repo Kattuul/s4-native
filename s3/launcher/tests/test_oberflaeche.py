@@ -1,0 +1,393 @@
+"""Oberflächentest mit Attrappe, siehe oberflaechentest.sh.
+
+FOTOS=<Ordner> legt zusätzlich Bildschirmfotos ab.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ORDNER = Path(__file__).resolve().parent
+sys.path[:0] = [str(ORDNER.parent), str(ORDNER)]
+import kern
+import oberflaeche
+from gi.repository import Adw, GLib, GdkPixbuf, Gio, Graphene, Gtk
+from test_kern import ATTRAPPE, paket
+
+FOTOS = os.environ.get("FOTOS")
+
+
+def lauf_schleife(bedingung=lambda: False, dauer=6.0) -> bool:
+    ende = time.monotonic() + dauer
+    schleife = GLib.MainContext.default()
+    while time.monotonic() < ende:
+        while schleife.pending():
+            schleife.iteration(False)
+        if bedingung():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+def kinder(widget):
+    kind = widget.get_first_child()
+    while kind:
+        yield kind
+        yield from kinder(kind)
+        kind = kind.get_next_sibling()
+
+
+class App(oberflaeche.Launcher):
+    __gtype_name__ = "S3TestLauncher"
+    beendet = False
+
+    def quit(self):
+        self.beendet = True
+
+
+def _helligkeit(bild, x, y):
+    """Relative Leuchtdichte eines Bildpunkts nach WCAG."""
+    stelle = int(y) * bild.get_rowstride() + int(x) * bild.get_n_channels()
+    werte = [c / 255 for c in bild.get_pixels()[stelle:stelle + 3]]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in werte)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+class Oberflaeche(unittest.TestCase):
+    app = None
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.t = Path(t.name)
+        spiel = self.t / "Spiele/Siedler III"
+        spiel.mkdir(parents=True)
+        (spiel / "S3.EXE").touch()
+        skript = self.t / "Siedler-Linux/s3-starten.sh"
+        skript.parent.mkdir()
+        shutil.copy(ATTRAPPE, skript)
+        env = {
+            "HOME": str(self.t), "S3_LAUNCHER_STARTSKRIPT": str(skript),
+            "S3_LAUNCHER_PROGRAMM": str(ATTRAPPE), "S3_LAUNCHER_SPIEL": str(spiel),
+        }
+        self.p = kern.Pfade.ermitteln(self.t, env)
+        self.hd = self.p.hd_orte[0]
+        self.hd.mkdir(parents=True)
+        for n in kern.HD_DATEIEN:
+            (self.hd / f"{n}.s3hd").write_bytes(paket())
+        umgebung = mock.patch.dict(os.environ, {"HOME": str(self.t)})
+        umgebung.start()
+        self.addCleanup(umgebung.stop)
+        exe = mock.patch.object(kern, "exe_bekannt", lambda _o: True)
+        exe.start()
+        self.addCleanup(exe.stop)
+
+    def oeffnen(self, warten=True) -> oberflaeche.Fenster:
+        # Je Prozess lässt sich nur eine Anwendung anmelden.
+        cls = type(self)
+        if cls.app is None:
+            cls.app = App(self.p, Gio.ApplicationFlags.NON_UNIQUE)
+            cls.app.register()
+        self.app.pfade, self.app.fenster, self.app.beendet = self.p, None, False
+        self.app.activate()
+        f = self.app.fenster
+        self.addCleanup(lauf_schleife, lambda: not (f._prueft or f.lauf or f.startet))
+        self.addCleanup(f.destroy)
+        if warten:
+            self.assertTrue(lauf_schleife(lambda: f.lage and f.monitore_bekannt and not f._prueft))
+        return f
+
+    def attrappe(self, **werte):
+        p = mock.patch.dict(os.environ, {f"ATTRAPPE_{k}": str(v) for k, v in werte.items()})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def gespeichert(self):
+        return kern.laden(self.p.einstellungen)[0]
+
+    def foto(self, name):
+        if not FOTOS:
+            return
+        lauf_schleife(dauer=0.9)
+        self._zeichnen(f"{FOTOS}/{name}.png")
+
+    def _zeichnen(self, datei, teil=None):
+        f = self.app.fenster
+        bild = Gtk.WidgetPaintable.new(teil or f)
+        b, h = (bild.get_intrinsic_width(), bild.get_intrinsic_height()) if teil else (f.get_width(), f.get_height())
+        s = Gtk.Snapshot()
+        bild.snapshot(s, b, h)
+        textur = f.get_renderer().render_texture(s.to_node(), Graphene.Rect().init(0, 0, b, h))
+        textur.save_to_png(str(datei))
+
+    def test_erster_start_ist_original(self):
+        f = self.oeffnen()
+        self.assertTrue(f.original.knopf.get_active())
+        self.assertTrue(f.vier_drei.knopf.get_active())
+        self.assertTrue(f.vollbild.get_active())
+        self.assertFalse(f.maus.get_active() or f.namen.get_active())
+        self.assertEqual(f.status.get_label(), "Spiel und HD-Pakete gefunden")
+        self.assertTrue(f.startknopf.get_sensitive())
+        self.assertIs(f.get_default_widget(), f.startknopf)
+        self.assertFalse(self.p.einstellungen.exists(), "Öffnen allein speichert nichts")
+        self.assertFalse(f.hinweis.get_visible() or f.fehlt.get_visible() or f.absturz.get_visible())
+
+    def test_umstellen_speichert_sofort(self):
+        f = self.oeffnen()
+        f.filter.set_selected(2)
+        f.skalierung.set_selected(1)
+        f.hd.knopf.set_active(True)
+        f.breitbild.knopf.set_active(True)
+        f.maus.set_active(True)
+        f.namen.set_active(True)
+        f.vollbild.set_active(False)
+        e = self.gespeichert()
+        self.assertEqual(
+            e, kern.Einstellungen(True, True, True, True, "largest", False, "auto", "hq2x", "linear")
+        )
+        self.assertFalse(f.filter.get_sensitive())
+        self.assertEqual(f.filter.get_selected(), 0)
+        self.assertEqual(f.skalierung.get_model().get_n_items(), 3)
+        self.assertIn("--hd", f.befehl_zeile.get_subtitle())
+        self.assertNotIn(str(self.t), f.befehl_zeile.get_subtitle())
+        f.original.knopf.set_active(True)
+        self.assertEqual(f.filter.get_selected(), 2, "die Wahl kehrt zurück")
+        f.skalierung.set_selected(3)
+        self.assertFalse(f.filter.get_sensitive())
+        self.assertIn("--scale integer", f.befehl_zeile.get_subtitle())
+        f._zuruecksetzen()
+        self.assertEqual(self.gespeichert(), kern.ORIGINAL)
+        self.assertTrue(f.vier_drei.knopf.get_active())
+
+    def _punkte_pruefen(self, f, hd, breit, wann):
+        """Anzeige, Zustand und Rahmen jeder Karte müssen zusammenpassen."""
+        for karte, soll in ((f.original, not hd), (f.hd, hd), (f.vier_drei, not breit), (f.breitbild, breit)):
+            kreis = karte.knopf.get_first_child()
+            ist = (
+                karte.knopf.get_active(), karte.has_css_class("gewaehlt"),
+                bool(kreis.get_state_flags() & Gtk.StateFlags.CHECKED),
+            )
+            self.assertEqual(ist, (soll,) * 3, f"{karte.name}, {wann}: aktiv, Rahmen, Punkt")
+
+    def test_auswahlpunkt_nach_wechsel(self):
+        f = self.oeffnen()
+        self._punkte_pruefen(f, False, False, "beim Öffnen")
+        for hd, breit in ((True, True), (False, False), (True, False), (False, True), (False, False)):
+            (f.hd if hd else f.original).knopf.set_active(True)
+            (f.breitbild if breit else f.vier_drei).knopf.set_active(True)
+            self._punkte_pruefen(f, hd, breit, f"nach Wechsel {hd} {breit}")
+            self.assertEqual((self.gespeichert().hd, self.gespeichert().breitbild), (hd, breit))
+        f.hd.knopf.set_active(True)
+        f.breitbild.knopf.set_active(True)
+        f._zuruecksetzen()
+        self._punkte_pruefen(f, False, False, "nach Zurücksetzen")
+
+    def test_auswahlpunkt_mit_der_maus(self):
+        f = self.oeffnen()
+        lauf_schleife(dauer=0.6)
+        for ziel, hd, breit in (
+            (f.hd, True, False), (f.original, False, False), (f.breitbild.knopf, False, True),
+            (f.vier_drei.knopf.get_first_child(), False, False), (f.vier_drei, False, False),
+        ):
+            ok, p = ziel.compute_point(f, Graphene.Point().init(ziel.get_width() / 2, ziel.get_height() / 2))
+            self.assertTrue(ok)
+            klick = subprocess.Popen(
+                ["xdotool", "mousemove", str(int(p.x)), str(int(p.y)), "sleep", "0.1", "click", "1"]
+            )
+            lauf_schleife(dauer=0.5)
+            self.assertEqual(klick.wait(), 0)
+            self._punkte_pruefen(f, hd, breit, "nach Mausklick")
+
+    def test_auswahlpunkt_kontrast(self):
+        """Misst am gezeichneten Bild: Punkt gegen Kreisfläche mindestens 3:1, sonst leerer Kreis."""
+        f = self.oeffnen()
+        f.hd.knopf.set_active(True)
+        f.original.knopf.set_active(True)
+        stil = Adw.StyleManager.get_default()
+        self.addCleanup(stil.set_color_scheme, Adw.ColorScheme.DEFAULT)
+        for name, schema in (("hell", Adw.ColorScheme.FORCE_LIGHT), ("dunkel", Adw.ColorScheme.FORCE_DARK)):
+            stil.set_color_scheme(schema)
+            lauf_schleife(dauer=0.6)
+            if FOTOS:
+                self._zeichnen(f"{FOTOS}/punkte-{name}.png")
+            for karte, gewaehlt in ((f.original, True), (f.hd, False), (f.vier_drei, True), (f.breitbild, False)):
+                datei = self.t / "kreis.png"
+                self._zeichnen(datei, karte.knopf.get_first_child())
+                bild = GdkPixbuf.Pixbuf.new_from_file(str(datei))
+                x, y = bild.get_width() / 2, bild.get_height() / 2
+                punkt, rest = _helligkeit(bild, x, y), _helligkeit(bild, x + 6.5, y)
+                kontrast = (max(punkt, rest) + 0.05) / (min(punkt, rest) + 0.05)
+                if FOTOS:
+                    print(f"{name} {karte.name}: {kontrast:.1f}")
+                if gewaehlt:
+                    self.assertGreaterEqual(kontrast, 3, f"{karte.name}, {name}")
+                else:
+                    self.assertLess(kontrast, 1.1, f"{karte.name}, {name}")
+
+    def test_ohne_hd_pakete(self):
+        for x in self.hd.iterdir():
+            x.unlink()
+        kern.speichern(self.p.einstellungen, kern.Einstellungen(hd=True))
+        f = self.oeffnen()
+        self.assertFalse(f.hd.knopf.get_sensitive())
+        self.assertTrue(f.original.knopf.get_active())
+        self.assertEqual(f.hd.untertitel.get_label(), "Pakete fehlen, siehe Erweitert")
+        self.assertTrue(f.startknopf.get_sensitive())
+        self.assertTrue(self.gespeichert().hd)
+        self.foto("hd-gesperrt")
+        f.hd_ordner_setzen(self.t)
+        self.assertEqual(self.gespeichert().hd_ordner, "")
+        anders = self.t / "pakete"
+        anders.mkdir()
+        (anders / "01.s3hd").write_bytes(paket())
+        f.hd_ordner_setzen(anders)
+        self.assertTrue(lauf_schleife(lambda: f.hd.knopf.get_active()))
+        self.assertIn("unvollständig", f.status.get_label())
+
+    def test_spieldateien_fehlen(self):
+        (self.p.spiel / "S3.EXE").unlink()
+        f = self.oeffnen()
+        self.assertTrue(f.fehlt.get_visible())
+        self.assertEqual(f.fehlt.titel.get_label(), "Spieldateien nicht gefunden")
+        self.assertFalse(f.startknopf.get_sensitive())
+        self.foto("spieldateien-fehlen")
+        f.spielordner_setzen(self.t)
+        self.assertEqual(self.gespeichert().spielordner, "")
+        neu = self.t / "neu"
+        neu.mkdir()
+        (neu / "S3.EXE").touch()
+        f.spielordner_setzen(neu)
+        self.assertTrue(lauf_schleife(f.startknopf.get_sensitive))
+        self.assertFalse(f.fehlt.get_visible())
+        self.assertIn("$HOME/neu", f.befehl_zeile.get_subtitle())
+
+    def test_programm_fehlt(self):
+        self.p = kern.replace(self.p, programm=self.t / "s3play")
+        f = self.oeffnen()
+        self.assertEqual(f.fehlt.titel.get_label(), "Spielprogramm nicht gefunden")
+        self.assertFalse(f.startknopf.get_sensitive())
+        self.foto("programm-fehlt")
+
+    def test_kaputte_einstellungen(self):
+        self.p.einstellungen.parent.mkdir(parents=True)
+        self.p.einstellungen.write_bytes(b"\xff\xfekaputt")
+        f = self.oeffnen()
+        self.assertTrue(f.hinweis.get_visible())
+        self.foto("hinweis")
+        self.assertTrue(f.original.knopf.get_active())
+        f.maus.set_active(True)
+        self.assertTrue(self.gespeichert().maus)
+        sicherung = self.p.einstellungen.with_name("s3-launcher.conf.defekt")
+        self.assertEqual(sicherung.read_bytes(), b"\xff\xfekaputt")
+
+    def test_abgezogener_monitor(self):
+        kern.speichern(self.p.einstellungen, kern.Einstellungen(monitor="Fernseher"))
+        self.attrappe(ZIEL=self.t / "ziel")
+        f = self.oeffnen()
+        self.assertIn("nicht angeschlossen", f.monitor.eintraege[-1][1])
+        f.ansicht.push_by_tag("erweitert")
+        self.foto("monitor-abgezogen")
+        f.startknopf.emit("clicked")
+        self.assertTrue(lauf_schleife(lambda: self.app.beendet))
+        argumente = (self.t / "ziel").read_text().split()
+        self.assertEqual(argumente[argumente.index("--display") + 1], "largest")
+        self.assertEqual(self.gespeichert().monitor, "Fernseher")
+
+    def test_normales_ende(self):
+        self.attrappe(DAUER=1.5)
+        f = self.oeffnen()
+        f.startknopf.emit("clicked")
+        f.starten()
+        self.assertFalse(f.startknopf.get_sensitive())
+        self.assertTrue(lauf_schleife(lambda: not f.get_visible(), 1.4), "Fenster blendet sich aus")
+        self.app.activate()
+        self.assertTrue(f.get_visible())
+        self.assertEqual(f.status.get_label(), "Das Spiel läuft")
+        self.assertFalse(f.startknopf.get_sensitive())
+        self.assertTrue(lauf_schleife(lambda: self.app.beendet))
+        self.assertFalse(f.absturz.get_visible())
+        self.assertEqual(self.p.protokoll.read_text().count(kern.STARTMARKE), 1)
+
+    def test_absturz_mit_hd(self):
+        kern.speichern(self.p.einstellungen, kern.Einstellungen(hd=True))
+        self.attrappe(DAUER=1, SIGNAL="SEGV", ZIEL=self.t / "ziel")
+        f = self.oeffnen()
+        f.startknopf.emit("clicked")
+        self.assertTrue(lauf_schleife(lambda: not f.get_visible()))
+        self.assertTrue(lauf_schleife(f.absturz.get_visible))
+        self.assertTrue(f.get_visible())
+        self.assertFalse(self.app.beendet)
+        self.assertEqual(f.absturz.titel.get_label(), "Das Spiel wurde unerwartet beendet")
+        knoepfe = [k for k in kinder(f.absturz) if isinstance(k, Gtk.Button)]
+        self.assertEqual([k.get_label() for k in knoepfe], ["_Mit Original-Grafik starten", "_Protokoll öffnen"])
+        self.assertIn("--hd", (self.t / "ziel").read_text().split())
+        lauf_schleife(f.startknopf.get_sensitive)
+        self.foto("absturz")
+        self.attrappe(SIGNAL="", DAUER=0)
+        knoepfe[0].emit("clicked")
+        self.assertTrue(lauf_schleife(lambda: self.app.beendet))
+        self.assertNotIn("--hd", (self.t / "ziel").read_text().split())
+        self.assertTrue(self.gespeichert().hd)
+
+    def test_absturz_ohne_hd_und_code_null(self):
+        self.attrappe(MELDUNG="the game stopped: x")
+        f = self.oeffnen()
+        f.startknopf.emit("clicked")
+        self.assertTrue(lauf_schleife(f.absturz.get_visible))
+        self.assertEqual(len([k for k in kinder(f.absturz) if isinstance(k, Gtk.Button)]), 1)
+
+    def test_fremdes_spiel_sperrt_den_start(self):
+        fd = kern._sperren(self.p.sperre)
+        f = self.oeffnen()
+        self.assertEqual(f.status.get_label(), "Das Spiel läuft bereits")
+        self.assertFalse(f.startknopf.get_sensitive())
+        os.close(fd)
+        self.assertTrue(lauf_schleife(f.startknopf.get_sensitive))
+
+    def test_fotos(self):
+        if not FOTOS:
+            self.skipTest("ohne FOTOS")
+        stil = Adw.StyleManager.get_default()
+        f = self.oeffnen()
+        self.addCleanup(stil.set_color_scheme, Adw.ColorScheme.DEFAULT)
+        einstellungen = Gtk.Settings.get_default()
+        dpi = einstellungen.get_property("gtk-xft-dpi")
+        self.addCleanup(einstellungen.set_property, "gtk-xft-dpi", dpi)
+
+        def rollen(seite, ende):
+            for w in kinder(f):
+                if isinstance(w, Gtk.ScrolledWindow) and w.get_mapped():
+                    a = w.get_vadjustment()
+                    a.set_value(a.get_upper() if ende else 0)
+
+        for groesse in (1, 2):
+            einstellungen.set_property("gtk-xft-dpi", 96 * 1024 * groesse)
+            for name, schema in (("hell", Adw.ColorScheme.FORCE_LIGHT), ("dunkel", Adw.ColorScheme.FORCE_DARK)):
+                stil.set_color_scheme(schema)
+                f.hd.knopf.set_active(name == "dunkel")
+                for seite in ("start", "erweitert"):
+                    if seite == "erweitert":
+                        f.ansicht.push_by_tag(seite)
+                    lauf_schleife(dauer=0.6)
+                    rollen(seite, False)
+                    self.foto(f"{seite}-{name}-text{groesse}")
+                    rollen(seite, True)
+                    self.foto(f"{seite}-{name}-text{groesse}-unten")
+                    rollen(seite, False)
+                f.ansicht.pop()
+                lauf_schleife(dauer=0.6)
+        for name, b, h, groesse in (("schmal", 380, 800, 1), ("schmal-text2", 480, 800, 2),
+                                    ("niedrig", 760, 480, 1), ("breit", 1700, 920, 1)):
+            einstellungen.set_property("gtk-xft-dpi", 96 * 1024 * groesse)
+            f.set_default_size(b, h)
+            self.foto(f"start-{name}")
+
+
+if __name__ == "__main__":
+    unittest.main()

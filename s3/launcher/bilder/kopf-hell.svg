@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-900 0 2560 150" width="2560" height="150">
+<!-- Der Entwurf liegt bei x 0 bis 760, links und rechts davon Verlängerung für breite Fenster. -->
+<path fill="#8fc0cf" d="M-900 0H1660V150H-900z"/>
+<circle fill="#f7e2a0" cx="620" cy="40" r="22"/>
+<path fill="#79adb0" d="M-900 96-760 58-620 104-480 64-330 100-180 60 0 110 150 72 250 104 360 46 480 98 600 62 760 100 900 56 1040 102 1180 66 1330 104 1480 60 1660 98V150H-900Z"/>
+<path fill="#4c7a50" d="M-900 112Q-700 90-480 112T0 122Q180 88 380 114T760 100Q960 84 1180 112T1660 104V150H-900Z"/>
+<path fill="#2f5a3c" d="M-900 130Q-660 116-420 134T0 140Q220 114 470 136T760 128Q1000 112 1240 134T1660 130V150H-900Z"/>
+<g transform="translate(540 72)">
+<path fill="#ead9b4" d="M6 24h42v29H6z"/>
+<path fill="#a8452f" d="M27 0 56 28H-2z"/>
+<path fill="#7f3022" d="M27 0-2 28h10z"/>
+<path fill="#3d2a1c" d="M30 53V38h10v15z"/>
+<path fill="#3d2a1c" d="M13 34h9v9h-9z"/>
+</g>
+</svg>
