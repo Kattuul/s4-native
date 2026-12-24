@@ -84,8 +84,8 @@ class Pfade:
         zustand = _xdg(env, "XDG_STATE_HOME", ".local/state") / "s3-native"
         spiel, hd = env.get("S3_LAUNCHER_SPIEL"), env.get("S3_HD_DIR")
         return cls(
-            skript=Path(env.get("S3_LAUNCHER_STARTSKRIPT") or wurzel / "s3/launcher/s3-starten.sh"),
-            programm=Path(env.get("S3_LAUNCHER_PROGRAMM") or programm_suchen(wurzel)),
+            skript=Path(env.get("S3_LAUNCHER_STARTSKRIPT") or wurzel / "s3/launcher/s3-starten.sh").absolute(),
+            programm=Path(env.get("S3_LAUNCHER_PROGRAMM") or programm_suchen(wurzel)).absolute(),
             spiel=Path(spiel).absolute() if spiel else None,
             einstellungen=_xdg(env, "XDG_CONFIG_HOME", ".config")
             / "s3-native/s3-launcher.conf",
@@ -450,6 +450,8 @@ def umgebung(
         if k in behalten or not k.startswith(("S3_", "S4_"))
     }
     env.pop("LD_LIBRARY_PATH", None)
+    # Das Spiel startet in einem anderen Ordner, relative Pfade gälten dort nicht.
+    env.update({k: os.path.abspath(env[k]) for k in behalten if env.get(k)})
     env.update(_zusatz(hd_ordner if e.hd else None))
     return env
 
@@ -492,7 +494,8 @@ def befehl_text(
     """Startbefehl zum Einfügen ins Terminal; dort gesetzte Variablen ändern die Auswahl nicht."""
     home = home or os.environ.get("HOME") or str(Path.home())
     ohne = ["env", *(teil for v in STOERENDE_VARIABLEN for teil in ("-u", v))]
-    zusatz = [f"{k}={_mit_home(v, home)}" for k, v in _zusatz(hd_ordner if e.hd else None).items()]
+    werte = {"S3_LAUNCHER_PROGRAMM": str(p.programm), **_zusatz(hd_ordner if e.hd else None)}
+    zusatz = [f"{k}={_mit_home(v, home)}" for k, v in werte.items()]
     return " ".join(ohne + zusatz + [_mit_home(t, home) for t in befehl(e, p, spiel)])
 
 
@@ -630,7 +633,7 @@ def starten(e: Einstellungen, p: Pfade, lage: Lage) -> Lauf:
             prozess = subprocess.Popen(
                 b,
                 cwd=p.skript.parent,
-                env=umgebung(e, hd_ordner),
+                env={**umgebung(e, hd_ordner), "S3_LAUNCHER_PROGRAMM": str(p.programm)},
                 stdin=subprocess.DEVNULL,
                 stdout=ausgabe,
                 stderr=subprocess.STDOUT,

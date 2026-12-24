@@ -288,6 +288,30 @@ class Repository(Basis):
         # s3play nimmt den letzten Ordner.
         self.assertEqual(self.skript_starten("/neu", S3_LAUNCHER_SPIEL="/alt")[1], ["/alt", "/neu"])
 
+    def test_relative_pfade_in_variablen(self):
+        """Der Start wechselt den Ordner; angegebene Pfade gelten ab dem Aufrufort."""
+        self.bauen("release")
+        ziel = self.t / "ziel"
+        umgebung = {
+            "HOME": str(self.t), "PATH": os.environ["PATH"], "ATTRAPPE_ZIEL": str(ziel), "S4_FONT": "schrift.ttf",
+            "S3_LAUNCHER_PROGRAMM": "target/release/s3play", "S3_LAUNCHER_SPIEL": "../spiel",
+            "S3_LAUNCHER_STARTSKRIPT": "s3/launcher/s3-starten.sh",
+        }
+        vorher = os.getcwd()
+        self.addCleanup(os.chdir, vorher)
+        os.chdir(self.klon)
+        with mock.patch.dict(os.environ, umgebung, clear=True):
+            p = Pfade.ermitteln(self.klon)
+            self.assertEqual(kern.starten(ORIGINAL, p, kern.lage_pruefen(ORIGINAL, p)).warten(), 0)
+            text = kern.befehl_text(ORIGINAL, p, p.spiel, None)
+        env = Path(f"{ziel}.env").read_text().splitlines()
+        self.assertIn(f"S4_FONT={self.klon}/schrift.ttf", env)
+        ziel.unlink()
+        os.chdir("/")
+        subprocess.run(["bash", "-c", text], check=True, capture_output=True,
+                       env={"HOME": str(self.t), "PATH": os.environ["PATH"], "ATTRAPPE_ZIEL": str(ziel)})
+        self.assertTrue(ziel.exists())
+
     def test_schriftordner(self):
         self.bauen("release")
         self.assertNotIn("S4_BITMAP_FONT_DIR", self.skript_starten()[2])
