@@ -43,6 +43,9 @@ pub fn enable(exe: &[u8]) -> bool {
 
 /// The lifted code is at one of the hooked instructions.
 pub fn on_hook(c: &mut Cpu, addr: u32) {
+    if addr == crate::hd::BEFORE || addr == crate::hd::AFTER {
+        return crate::hd::on_hook(c, addr);
+    }
     if addr == slotmenu::FRAME && ON.load(Ordering::Acquire) {
         look(c);
     }

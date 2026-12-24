@@ -22,7 +22,7 @@ jobs:
           done
         shell: bash
       - name: Install window-system headers
-        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev libxcb1-dev libasound2-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev libxcb1-dev libasound2-dev pkg-config python3-pil
       - name: Lifter, runtime and front end compile
         run: |
           cargo check --release --target "$(rustc -vV | sed -n 's/host: //p')" -p lift -p s4-x86 -p s4-x87 -p s4-host -p s4-play -p s3-play
@@ -30,6 +30,7 @@ jobs:
         run: |
           cargo test --release --target "$(rustc -vV | sed -n 's/host: //p')" -p s4-x87 --lib
           cargo test --release --target "$(rustc -vV | sed -n 's/host: //p')" -p s4-formats-clean
+          python3 tools/hd/test_packs.py
       - name: Launcher
         run: |
           cargo test --release --target "$(rustc -vV | sed -n 's/host: //p')" -p s4-launcher

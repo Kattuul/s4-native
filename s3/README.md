@@ -61,6 +61,28 @@ middle click without a movement does nothing. The wheel sends arrow keys (`KEYS_
 `s3/play/src/mousescroll.rs`), so the game's scroll speed applies to it. With the registry value `ScrollMode` 1 the right button does
 not drag the map, and the middle button is left as it is. Needs the S3.EXE of the GOG edition.
 
+`s3play --hd` (or `S3_HD=1`; off by default) shows the map in twice the resolution: buildings, settlers, landscape
+objects and shadows are drawn from larger graphics you make beforehand from your own copy, and the ground is smoothed.
+Panel, menus and text are only doubled. The game itself draws and computes as before; the window puts the larger
+picture together (`s3/play/src/hd.rs`). Scroll Lock or the menu key switches between the original and the large
+graphics while playing, with Shift between smooth and hard ground; `--hd-ground soft|hard` (or `S3_HD_GROUND`) sets
+the ground at the start. It cannot be combined with `--filter` or `--scale integer`. Needs the S3.EXE of the GOG edition; after
+updating from a version without this option, run `tools/lift_s3.sh` once more and rebuild.
+
+The large graphics are made once, on your computer:
+
+```sh
+flatpak install flathub io.gitlab.theevilskeleton.Upscaler     # brings upscayl-bin and the models; run without network access
+tools/hd/make_packs.py /path/to/the/game                       # needs python3 with Pillow and a graphics card with Vulkan
+```
+
+That writes 26 files, 1.9 GB, to `~/.local/share/s3-native/hd` (`--out`; the game looks there or in `S3_HD_DIR`) and took
+about 1.5 hours with a Radeon RX Vega and 16 threads. While it runs it needs up to 0.5 GB more. It can be stopped and started
+again. `--files 10,11,12,13` makes only the ones named: 10 to 13 are the Romans, 20 to 23 the Egyptians, 30 to 33 the
+Asians, 40 to 43 the Amazons (the last of each four are the buildings). Without packs, or where one is missing, the
+game's own graphics are doubled, and the terminal says so. The packs are the game's graphics in another form: do not
+share them.
+
 Settings (the game keeps them in the Windows registry) live in `~/.local/share/s3-native/registry.txt`; the first
 run seeds them from the game's own `regs.cmd`.
 
@@ -87,4 +109,6 @@ the host presses OK. Two instances on one machine find each other too (loopback)
 `S4_HOST_TRACE=1` (every host call), `S4_SEH_TRACE=1` (C++ exceptions), `S4_DD_TRACE=1` (surfaces), `S4_REG_TRACE=1`
 (registry), `S4_MCI_TRACE=1` (MCI commands and movies), `S4_MISSING=1` (imports nothing implements), `S4_CD_SECONDS=n` (every music track ends after n seconds), `S4_PEEK=hexaddr@secs` (print a guest dword), `S4_FONT_TRACE=1`, `S4_DP_TRACE=1`,
 `S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (save the screen), `S4_AUDIO_DUMP=<file>` (raw S16 stereo 44.1 kHz).
+With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the doubled original), `S3_HD_TRACE=1` (times
+of the composing, graphics without a large one).
 `LIFT_TRACE_CALLS=1` when lifting makes every function print its entry (slow; for finding where a codec fails).

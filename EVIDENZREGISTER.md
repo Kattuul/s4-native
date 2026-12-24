@@ -61,6 +61,15 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 **Grenzen:** Ein echter End-to-end-Start Launcher → Startskript → `s3play` steht noch aus. Der Launcher ist durch dieses Register allein nicht im Fork enthalten und muss für eine Veröffentlichung separat integriert und geprüft werden.
 
+### S3-HD
+
+**Technischer Zusammenhang:** `s3play --hd` (standardmäßig aus) setzt ein Bild in doppelter Auflösung zusammen. Zwei Haltepunkte im gehobenen Code vor und nach den Zeichenschleifen (`0x4b34d1`, `0x4b366a`, `tools/lift_s3.sh`) kopieren den Boden, die Objektliste und das fertige Bild; das Spiel liest und schreibt nichts anderes als sonst. `s3/play/src/hd.rs` zeichnet daraus auf der CPU Boden, Schatten, Gebäude und Figuren samt Spielerfarbe neu und legt alles, was das Spiel danach gezeichnet hat, verdoppelt darüber. Die großen Grafiken liest `s3/play/src/hdpack.rs` aus Paketen, die `tools/hd/make_packs.py` lokal aus der eigenen Kopie erzeugt. Fehlt ein Paket, wird das Original verdoppelt.
+
+**Evidenz (24.12.2026, Bazzite, unsichtbare Läufe bei 1280×720):** Mit `S3_HD_CHECK=1` war in je einem Lauf mit allen vier Völkern jedes der je 2000 gemeldeten Bilder pixelgleich mit dem verdoppelten Originalbild. 51 Rust-Tests von `s3-play` (12 davon für `--hd`) und 13 Tests in `tools/hd/test_packs.py` bestehen; sie benutzen künstliche Bilder. Ohne Pakete meldet das Programm den fehlenden Ordner und verdoppelt. Mit Paketen liefen zwei Partien bis zum Ende der Messung (je 500 Bilder: Median 3,1 bis 4,8 ms, 99 % bis 6,0 ms, beim Laden je ein Einzelwert von 32 und 38 ms). Ohne `--hd` waren in zwei Läufen 9 von 10 Vergleichsbildern gleich mit einem Bau ohne diese Änderung; das eine abweichende stammt aus der Startphase (nach 3,5 s), im zweiten Lauf war es gleich. Je 20-mal Beenden mit und ohne `--hd` ergab 40-mal Code 0.
+**Stufe: bestätigt für diese Läufe.** Der weiche Boden und die Grafiken mit eigenen Paketen wurden mit einem früheren Stand dieses Codes im Spiel angesehen. **Stufe: lokal beobachtet.**
+
+**Grenzen:** Nur die S3.EXE der GOG-Ausgabe; andere Dateien werden nur verdoppelt. Schrift, Menüs und Oberfläche sind verdoppelt, der Boden weich vergrößert. Schiffe wurden im Spiel nicht gesehen, die Bildzeit großer Kämpfe wurde nicht ohne Nebenlast gemessen. Die Grafiken stammen aus einem KI-Verfahren und weichen in Einzelheiten vom Original ab; wie gut sie aussehen, prüft kein Test. Die CI baut `s3-play` nur, seine Tests laufen dort nicht.
+
 ## 4. Nachweisbedarf der nächsten Ziele
 
 | Ziel | Vor einer Abschlussmeldung erforderlich |

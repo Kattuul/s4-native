@@ -56,6 +56,7 @@ project would have had to avoid exactly that. The consequences are deliberate:
 |---|---|
 | Lifter, runtime, host, front end, tests, tools, docs, the clean-room format library | The game's executables, DLLs, data files, installers (`extracted/`) |
 | Cargo manifests of the generated crates | The generated Rust (`s3/lifted/*/src/`, `s4/lifted/*/src/`: for The Settlers III also the Indeo video codec `ir50_32.dll` of the game, translated like the executable) |
+| `tools/hd`, which makes larger graphics for `s3play --hd` from your copy | Those graphics (`*.s3hd`): they are derived from the game's, treat them like the game's own files |
 | | Decompiler output and Ghidra projects (`export/`, `ghidra/`) |
 | | Screenshots and logs of the game (`logs/`) |
 | Tests and the code that generates test cases | Generated conformance cases (`s4/x86test/src/cases.rs`) |
@@ -82,6 +83,14 @@ Screenshots of the game's art are not committed.
 - The optional HQ2x presentation filter uses the `hqx` 0.1.1 crate (LGPL-2.1-or-later,
   https://github.com/hey-jj/hqx). It is a separate Rust dependency, not copied game or ReShade code;
   the Scale2x path is implemented in this repository.
+- **Super-xBR** by Hyllian (MIT) enlarges the settlers' heads in `tools/hd/superxbr.py`. That file was written after two MIT
+  versions of the method and contains their copyright notices (2015, 2016 Hyllian; 2020 Matthew Schwartz) and the licence.
+- **upscayl-bin** and the **Real-ESRGAN** models `realesr-animevideov3-x2` and `realesrgan-x4plus`: `tools/hd/make_packs.py`
+  only runs the program you installed; neither it nor a model is in this repository. The program (upscayl-ncnn) is under the
+  AGPL-3.0, the Flatpak "Upscaler" that brings it under the GPL-3.0. Real-ESRGAN is published under the BSD 3-Clause
+  licence (2021, Xintao Wang). Its authors name no separate licence for the trained models; according to their documentation
+  the training used the image collections DIV2K, Flickr2K and OST. What follows from that for enlarged pictures has not been
+  clarified here; another reason to keep them to yourself.
 - *The Settlers* and related names are trademarks of their owners. This project is not affiliated
   with or endorsed by Ubisoft or Blue Byte.
 
