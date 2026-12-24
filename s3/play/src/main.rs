@@ -126,7 +126,7 @@ fn sdl_error() -> String {
 
 impl App {
     fn new(window_size: (i32, i32), scale: Scale, filter: Filter, fullscreen: bool, wide: Option<(u32, u32)>, display: SDL_DisplayID) -> App {
-        let title = CString::new(std::env::var("S4_TITLE").unwrap_or_else(|_| "The Settlers IV (native)".into())).unwrap();
+        let title = CString::new(std::env::var("S4_TITLE").unwrap_or_else(|_| "The Settlers III (native)".into())).unwrap();
         // Vollbild wird erst nach der Positionierung auf dem Ziel-Monitor aktiviert.
         let flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
         let (window, renderer) = unsafe {
