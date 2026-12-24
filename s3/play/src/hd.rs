@@ -9,9 +9,15 @@
 //! Graphics of twice the size come from pack files made beforehand (`hdpack.rs`); an object without one is drawn from
 //! the game's own graphic, doubled, by the game's rules: then the result is the game's picture, doubled, bit for bit
 //! (`S3_HD_CHECK=1` compares every picture).
+//!
+//! Texts come with the frame ([`s4_host::sharptext`]): each is taken off the game's picture first, as far as it is still
+//! there, and drawn on the finished one with the letters of twice the size. The running game draws its texts into a 1-bit
+//! bitmap and copies the set bits itself; two more hooks follow that.
 
 use crate::hdpack::{Large, Packs};
 use s4_host::present::{self, Frame};
+use crate::room::{self, Moved};
+use s4_host::sharptext::{self, Placed};
 use s4_x86::Cpu;
 use s4_x86::mem::Mem;
 use std::collections::hash_map::Entry as MapEntry;
@@ -24,6 +30,21 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub const BEFORE: u32 = 0x4b_34d1;
 /// After the loop that draws the figures and buildings.
 pub const AFTER: u32 = 0x4b_366a;
+
+/// The function that clears a rectangle of the texts' 1-bit bitmap, and the one that paints it onto the picture:
+/// `ecx` is the drawing object; x, y, width and height are on the stack.
+pub const TEXT_CLEAR: u32 = 0x4d_65e0;
+pub const TEXT_PAINT: u32 = 0x4d_6740;
+/// The functions that draw a graphic onto a panel, from anywhere in the function that draws the panel on the left: `ecx` points to the
+/// graphic; the surface, the place (two 16-bit numbers) and the rectangle to stay inside are on the stack (the last two as
+/// pointers for the first one, followed by the brightness and the part of the height).
+pub const PREVIEW_PAINT: u32 = 0x5f_adb0;
+pub const BUTTON_PAINT: u32 = 0x5f_64c0;
+const PANEL_CODE: std::ops::Range<u32> = 0x4b_4d00..0x4c_7ab0;
+/// Wider graphics are the panel itself.
+const PANEL_WIDTH: usize = 170;
+/// The colour of those texts: 230 of 255 in all channels.
+const TEXT_COLOUR: u16 = ((0xe6 * 31 >> 8) << 11 | (0xe6 * 63 >> 8) << 5 | 0xe6 * 31 >> 8) as u16;
 
 const SHADOW: u8 = 0;
 const PICTURE: u8 = 1;
@@ -252,8 +273,74 @@ fn refused(why: &str) {
     }
 }
 
-/// The lifted code is at [`BEFORE`] or [`AFTER`].
+/// The lifted code is at the start of [`TEXT_CLEAR`] or [`TEXT_PAINT`].
+fn on_text(c: &Cpu, addr: u32) {
+    let m = c.mem;
+    let bitmap = m.r32(c.ecx + 0x5_f6e0);
+    let [x, y, w, h] = [4, 8, 12, 16].map(|k| m.r32(c.esp + k) as i32);
+    if bitmap == 0 || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 4096 || y + h > 4096 {
+        return;
+    }
+    let (mask, mask_pitch, rect) = (m.r32(bitmap + 0x88), m.r32(bitmap + 0x8c), [x, y, x + w, y + h]);
+    if mask == 0 || (x + w - 1) as u32 / 8 >= mask_pitch {
+        return;
+    }
+    if addr == TEXT_CLEAR {
+        return sharptext::clear_mask(mask, rect);
+    }
+    let (target, pitch, height) = (m.r32(c.ecx + 0xec), m.r32(c.ecx + 0x90), m.r32(HEIGHT) as i32);
+    if y + h <= height {
+        sharptext::stamp(c, &sharptext::Stamp { mask, mask_pitch, rect, target, pitch, height, color: TEXT_COLOUR });
+    }
+}
+
+/// A graphic on the panel on the left: the preview of a building, or one of the buttons and small pictures.
+fn on_graphic(c: &Cpu, addr: u32) {
+    let m = c.mem;
+    let arg = |i: u32| m.r32(c.esp + 4 + 4 * i);
+    let preview = addr == PREVIEW_PAINT;
+    // The header of a button's graphic lacks the first four bytes.
+    let z = m.r32(c.ecx).wrapping_sub(if preview { 0 } else { 4 });
+    let Some(s) = decode(m, z, 0, z & 1, PICTURE) else { return };
+    let (w, h) = (m.r16(z + 4) as usize, s.h as usize);
+    if w == 0 || h == 0 || !preview && w >= PANEL_WIDTH {
+        return;
+    }
+    let clip = if preview { std::array::from_fn(|i| m.r32(arg(2) + 4 * i as u32) as i32) } else { std::array::from_fn(|i| arg(2 + i as u32) as i32) };
+    let part = if preview { arg(4) } else { 0x1_0000 };
+    let hidden = if part == 0 || part >= 0x1_0000 { 0 } else { h.saturating_sub((h + 8) * part as usize >> 16) };
+    let mut pixels = vec![None; w * h];
+    for y in hidden..h {
+        for &(x, n, at) in &s.runs[s.rows[y] as usize..s.rows[y + 1] as usize] {
+            for i in (0..n as usize).filter(|i| x as usize + i < w) {
+                pixels[y * w + x as usize + i] = Some(s.data[at as usize + i]);
+            }
+        }
+    }
+    let what = if preview { sharptext::What::Preview } else { sharptext::What::Button };
+    let place = if preview { m.r32(arg(1)) } else { arg(1) };
+    let (x, y) = (low(place) + s.x, low(place >> 16) + s.y);
+    // The panel itself is drawn the same way as a building on it, which does not reach its edges.
+    if w >= PANEL_WIDTH && x.max(clip[0]) <= 0 {
+        return;
+    }
+    sharptext::graphic(c, what, m.r32(arg(0) + 0x6c), (x, y), w, &pixels, clip);
+}
+
+/// The lifted code is at one of the hooks above.
 pub fn on_hook(c: &mut Cpu, addr: u32) {
+    if addr == PREVIEW_PAINT || addr == BUTTON_PAINT {
+        if sharptext::on() && PANEL_CODE.contains(&c.mem.r32(c.esp)) {
+            on_graphic(c, addr);
+        }
+        return;
+    }
+    if addr == TEXT_CLEAR || addr == TEXT_PAINT {
+        if sharptext::on() {
+            on_text(c, addr);
+        }
+        return;
+    }
     let Some(m) = STORE.get() else { return };
     let mut store = m.lock().unwrap_or_else(|e| e.into_inner());
     let m = c.mem;
@@ -328,6 +415,11 @@ pub struct Composer {
     trace: bool,
     stats: Stats,
     missing: HashSet<u32>,
+    /// The game's picture without the texts that are drawn large.
+    plain: Option<Frame>,
+    panel: Panel,
+    /// With tracing: the texts already measured.
+    measured: HashSet<(usize, i32, i32)>,
 }
 
 /// Since the last report.
@@ -366,6 +458,133 @@ fn pixels(b: &[u8]) -> &[u32] {
     v
 }
 
+fn pixels_mut(b: &mut [u8]) -> &mut [u32] {
+    let (a, v, z) = unsafe { b.align_to_mut::<u32>() };
+    assert!(a.is_empty() && z.is_empty(), "frame pixels are not aligned");
+    v
+}
+
+/// Takes the texts off the picture, the last one first. Returns for each which of its pixels were to be seen (nothing if
+/// the text is gone).
+fn take_off(picture: &mut [u32], (w, h): (u32, u32), texts: &[Placed], expand: &[u32]) -> Vec<Vec<bool>> {
+    let bounds = [0, 0, w as i32, h as i32];
+    let mut all: Vec<Vec<bool>> = texts
+        .iter()
+        .rev()
+        .map(|p| {
+            if p.text.what != sharptext::What::Letters {
+                return Vec::new();
+            }
+            let at = |x: i32, y: i32| y as usize * w as usize + x as usize;
+            if !p.there(bounds, |x, y, v| picture[at(x, y)] == expand[v as usize]) {
+                return Vec::new();
+            }
+            let mut seen = vec![false; p.text.after.len()];
+            p.each(bounds, |i, x, y| {
+                let d = &mut picture[at(x, y)];
+                if *d == expand[p.text.after[i] as usize] {
+                    seen[i] = true;
+                    *d = expand[p.text.under[i] as usize];
+                }
+            });
+            seen
+        })
+        .collect();
+    all.reverse();
+    all
+}
+
+/// Which texts and graphics are to be seen as they were drawn; `picture` is the game's, with the texts.
+fn whole(picture: &[u32], (w, h): (u32, u32), texts: &[Placed], seen: &[Vec<bool>], expand: &[u32]) -> Vec<bool> {
+    let one = |(p, s): (&Placed, &Vec<bool>)| {
+        if p.text.what != sharptext::What::Letters {
+            return p.there([0, 0, w as i32, h as i32], |x, y, v| picture[y as usize * w as usize + x as usize] == expand[v as usize]);
+        }
+        !s.is_empty() && (0..s.len()).all(|i| s[i] || p.text.after[i] == p.text.under[i])
+    };
+    texts.iter().zip(seen).map(one).collect()
+}
+
+/// Where the texts went last time, and the preview in its smaller size; it stays that way while the panel does not change.
+#[derive(Default)]
+struct Panel {
+    texts: Vec<Placed>,
+    whole: Vec<bool>,
+    found: room::Found,
+    small: Option<room::Small>,
+}
+
+impl Panel {
+    fn update(&mut self, texts: &[Placed], whole: Vec<bool>, expand: &[u32]) {
+        let same = |(a, b): (&Placed, &Placed)| Arc::ptr_eq(&a.text, &b.text) && (a.x, a.y, a.clip) == (b.x, b.y, b.clip);
+        if self.whole == whole && self.texts.iter().zip(texts).all(same) {
+            return;
+        }
+        let found = room::find(texts, |i| whole[i]);
+        let small = found.small.map(|(i, size, about)| room::shrink(&texts[i], (size, about), 2, expand));
+        *self = Panel { texts: texts.to_vec(), whole, found, small };
+    }
+
+    fn preview(&self) -> Option<(&Placed, &room::Small)> {
+        Some((&self.texts[self.found.small?.0], self.small.as_ref()?))
+    }
+
+    /// Takes the preview that is drawn smaller off the picture, which has no texts any more.
+    fn take_off(&self, picture: &mut [u32], (w, h): (u32, u32), expand: &[u32]) {
+        let Some((p, _)) = self.preview() else { return };
+        p.each([0, 0, w as i32, h as i32], |i, x, y| {
+            let d = &mut picture[y as usize * w as usize + x as usize];
+            if p.text.under[i] != p.text.after[i] && *d == expand[p.text.after[i] as usize] {
+                *d = expand[p.text.behind[i] as usize];
+            }
+        });
+    }
+
+    /// Draws it, except where something else is to be seen in the `picture` without it.
+    fn put_on(&self, out: &mut [u32], picture: &[u32], (w, h): (u32, u32), expand: &[u32]) {
+        let Some((p, s)) = self.preview() else { return };
+        let (l, t, wide) = (s.at[0], s.at[1], s.at[2] - s.at[0]);
+        p.each([0, 0, w as i32, h as i32], |i, x, y| {
+            if picture[y as usize * w as usize + x as usize] != expand[p.text.behind[i] as usize] {
+                return;
+            }
+            for (x, y) in [(2 * x, 2 * y), (2 * x + 1, 2 * y), (2 * x, 2 * y + 1), (2 * x + 1, 2 * y + 1)] {
+                if x < l || y < t || x >= s.at[2] || y >= s.at[3] {
+                    continue;
+                }
+                let v = s.pixels[((y - t) * wide + x - l) as usize];
+                let d = &mut out[y as usize * 2 * w as usize + x as usize];
+                *d = mix(*d, v & 0xff_ffff, (v >> 24) + (v >> 31));
+            }
+        });
+    }
+}
+
+/// Draws the large letters where the texts were to be seen, or where they have been moved to.
+fn put_on(out: &mut [u32], (w, h): (u32, u32), texts: &[Placed], seen: &[Vec<bool>], moved: &[Moved], expand: &[u32]) {
+    for ((p, seen), moved) in texts.iter().zip(seen).zip(moved).filter(|((_, s), _)| !s.is_empty()) {
+        let (t, colour) = (&p.text, expand[p.text.color as usize]);
+        let k = t.scale;
+        let (stride, wide) = (k * w as usize, k * t.w);
+        p.each([0, 0, w as i32, h as i32], |i, x, y| {
+            if !seen[i] {
+                return;
+            }
+            let down = moved.iter().rev().find(|m| m.0 <= i / t.w).or(moved.first()).map_or(0, |m| m.1);
+            for q in 0..k * k {
+                let (cx, cy) = (k * (i % t.w) + q % k, k * (i / t.w) + q / k);
+                let row = k as i32 * y + (q / k) as i32 + down;
+                let Some(d) = out.get_mut(row as usize * stride + k * x as usize + q % k) else { continue };
+                let part = |v: u8| v as u32 + (v >> 7) as u32;
+                if t.shadow && cx >= k && cy >= k {
+                    *d = mix(*d, 0, part(t.cover[(cy - k) * wide + cx - k]));
+                }
+                *d = mix(*d, colour, part(t.cover[cy * wide + cx]));
+            }
+        });
+    }
+}
+
 impl Composer {
     /// `ground`: none for the smoothed one if there are large graphics; without them the picture is the game's, doubled.
     pub fn new(ground: Option<Ground>, dir: PathBuf) -> Composer {
@@ -400,6 +619,9 @@ impl Composer {
             trace: false,
             stats: Stats::default(),
             missing: HashSet::new(),
+            plain: None,
+            panel: Panel::default(),
+            measured: HashSet::new(),
         }
     }
 
@@ -427,11 +649,15 @@ impl Composer {
         s
     }
 
-    /// The game's frame `f`, which shows the scene `id` (0: none), in twice the size; `out` is a frame to reuse.
-    pub fn apply(&mut self, f: &Frame, id: u64, out: Option<Frame>) -> Frame {
+    /// The game's frame `f`, which shows the scene `id` (0: none) and `texts`, in twice the size; `out` is a frame to reuse.
+    pub fn apply(&mut self, f: &Frame, id: u64, texts: &[Placed], out: Option<Frame>) -> Frame {
         let t = std::time::Instant::now();
         let scene = if self.sharp() && id != 0 { self.scene(id) } else { None };
-        let out = self.compose(f, scene.as_deref(), out);
+        let out = if texts.is_empty() || !self.sharp() {
+            self.compose(f, scene.as_deref(), out)
+        } else {
+            self.with_texts(f, scene.as_deref(), texts, out)
+        };
         self.stats.ms.push(t.elapsed().as_secs_f32() * 1e3);
         if self.stats.ms.len() == 500 {
             let Stats { mut ms, scenes, wrong } = std::mem::take(&mut self.stats);
@@ -447,6 +673,28 @@ impl Composer {
                 );
             }
         }
+        out
+    }
+
+    fn with_texts(&mut self, f: &Frame, scene: Option<&Scene>, texts: &[Placed], out: Option<Frame>) -> Frame {
+        if self.trace {
+            for p in texts.iter().filter(|p| self.measured.insert((Arc::as_ptr(&p.text) as usize, p.x, p.y))) {
+                if let Some(d) = p.beyond() {
+                    eprintln!("hd: text {}x{} at {},{} beyond {d:?}", p.text.w, p.text.h, p.x, p.y);
+                }
+            }
+        }
+        let mut plain = self.plain.take().filter(|p| p.pixels.len() == f.pixels.len()).unwrap_or_else(|| Frame { w: 0, h: 0, pixels: vec![0; f.pixels.len()] });
+        (plain.w, plain.h) = (f.w, f.h);
+        plain.pixels.copy_from_slice(&f.pixels);
+        let seen = take_off(pixels_mut(&mut plain.pixels), (f.w, f.h), texts, &self.expand);
+        let size = (f.w, f.h);
+        self.panel.update(texts, whole(pixels(&f.pixels), size, texts, &seen, &self.expand), &self.expand);
+        self.panel.take_off(pixels_mut(&mut plain.pixels), size, &self.expand);
+        let mut out = self.compose(&plain, scene, out);
+        self.panel.put_on(pixels_mut(&mut out.pixels), pixels(&plain.pixels), size, &self.expand);
+        put_on(pixels_mut(&mut out.pixels), size, texts, &seen, &self.panel.found.moved, &self.expand);
+        self.plain = Some(plain);
         out
     }
 
@@ -1002,6 +1250,94 @@ mod tests {
         let new: Vec<_> = (0..4 * W * H).filter(|&i| pixels(&out.pixels)[i] == 0xff03_0201).map(|i| (i % (2 * W), i / (2 * W))).collect();
         assert_eq!(new, [(24, 22), (25, 22), (24, 23), (25, 23)]);
         assert_eq!(at(&out, 26, 22), 0xffff_ffff);
+    }
+
+    fn placed(x: i32, y: i32, text: sharptext::Text) -> Placed {
+        let clip = [x, y, x + text.w as i32, y + text.h as i32];
+        Placed { text: Arc::new(text), x, y, clip }
+    }
+
+    /// Draws a text of 2x2 pixels, of which the upper left is set, onto the frame; the large letter is one of its four.
+    fn write(c: &Composer, f: &mut Frame, x: i32, y: i32, color: u16) -> Placed {
+        let at = |i: usize| (y as usize + i / 2) * W + x as usize + i % 2;
+        let under: Vec<u16> = (0..4).map(|i| pack565(pixels(&f.pixels)[at(i)]) as u16).collect();
+        let after = vec![color, under[1], under[2], 0];
+        for i in 0..4 {
+            pixels_mut(&mut f.pixels)[at(i)] = c.expand[after[i] as usize];
+        }
+        let mut cover = vec![0; 16];
+        cover[0] = 255;
+        cover[1] = 128;
+        placed(x, y, sharptext::Text { what: sharptext::What::Letters, w: 2, h: 2, under, after, behind: Vec::new(), scale: 2, cover, color, shadow: true })
+    }
+
+    fn even(c: &Composer, colour: u16) -> Frame {
+        Frame { w: W as u32, h: H as u32, pixels: c.expand[colour as usize].to_ne_bytes().repeat(W * H) }
+    }
+
+    #[test]
+    fn a_large_text_leaves_nothing_of_the_small_one() {
+        let mut c = composer(Ground::Hard, Packs::default(), vec![]);
+        let (white, back) = (0xffff_ffff, c.expand[0x4208]);
+        let mut f = even(&c, 0x4208);
+        let t = write(&c, &mut f, 10, 10, 0xffff);
+        let out = c.with_texts(&f, None, &[t], None);
+        let changed: Vec<_> = (0..4 * W * H).filter(|&i| pixels(&out.pixels)[i] != back).map(|i| (i % (2 * W), i / (2 * W))).collect();
+        assert_eq!(changed, [(20, 20), (21, 20), (22, 22), (23, 22)]);
+        assert_eq!([at(&out, 20, 20), at(&out, 21, 20), at(&out, 22, 22), at(&out, 23, 22)], [white, mix(back, white, 129), 0xff00_0000, mix(back, 0, 129)]);
+    }
+
+    #[test]
+    fn letters_can_be_three_times_as_large() {
+        let expand: Vec<u32> = (0..0x1_0000).map(|v| 0xff00_0000 | v).collect();
+        let mut cover = vec![0; 36];
+        cover[0] = 255;
+        cover[2 * 6 + 2] = 255;
+        let t = placed(1, 1, sharptext::Text { what: sharptext::What::Letters, w: 2, h: 2, under: vec![5; 4], after: vec![9, 5, 5, 0], behind: Vec::new(), scale: 3, cover, color: 9, shadow: true });
+        let mut out = vec![expand[5]; 9 * 16];
+        put_on(&mut out, (4, 4), &[t], &[vec![true; 4]], &[Moved::new()], &expand);
+        let changed: Vec<_> = (0..out.len()).filter(|&i| out[i] != expand[5]).map(|i| (i % 12, i / 12, out[i] & 0xffff)).collect();
+        assert_eq!(changed, [(3, 3, 9), (5, 5, 9), (6, 6, 0), (8, 8, 0)]);
+    }
+
+    #[test]
+    fn what_covers_a_text_stays_and_a_text_that_is_gone_is_not_drawn() {
+        let mut c = composer(Ground::Hard, Packs::default(), vec![]);
+        let mut f = even(&c, 0x4208);
+        let t = write(&c, &mut f, 10, 10, 0xffff);
+        // The shadow's pixel is painted over: the letter is still large, the shadow is not there.
+        let red = 0xff00_00ff;
+        pixels_mut(&mut f.pixels)[11 * W + 11] = red;
+        let out = c.with_texts(&f, None, std::slice::from_ref(&t), None);
+        assert_eq!((at(&out, 20, 20), at(&out, 21, 21), at(&out, 22, 22), at(&out, 23, 23)), (0xffff_ffff, c.expand[0x4208], red, red));
+        // The letter too: only the shadow's black would be left, which may be anything.
+        pixels_mut(&mut f.pixels)[10 * W + 10] = red;
+        pixels_mut(&mut f.pixels)[11 * W + 11] = 0xff00_0000;
+        let out = c.with_texts(&f, None, &[t], None);
+        assert!(pixels(&out.pixels) == doubled(&f));
+    }
+
+    #[test]
+    fn a_text_on_a_text_uncovers_the_first() {
+        let mut c = composer(Ground::Hard, Packs::default(), vec![]);
+        let mut f = even(&c, 0x4208);
+        let a = write(&c, &mut f, 10, 10, 0xf800);
+        let b = write(&c, &mut f, 10, 10, 0xffff);
+        let out = c.with_texts(&f, None, &[a, b], None);
+        assert_eq!((at(&out, 20, 20), at(&out, 20, 21), at(&out, 22, 22)), (0xffff_ffff, c.expand[0x4208], 0xff00_0000));
+    }
+
+    /// On the map the large graphics show around the letters.
+    #[test]
+    fn a_text_on_the_map_stands_on_the_large_graphics() {
+        let g = Graphic { offset: 5, clothes: 0, kind: 1, at: (0, 0), size: (16, 16), pixels: [9, 8, 7, 255].repeat(256) };
+        let mut s = scene(vec![entry(0, PICTURE, 10, 10)]);
+        draw(&mut s, (10, 10), (8, 8), |_| 0x1234);
+        let mut c = composer(Ground::Hard, Packs::from_bytes(10, &pack(&[g])), vec![full(PICTURE, 5, (8, 8), (0, 0), 0x1234)]);
+        let mut f = frame(&c, &s);
+        let t = write(&c, &mut f, 12, 12, 0xffff);
+        let out = c.with_texts(&f, Some(&s), &[t], None);
+        assert_eq!((at(&out, 24, 24), at(&out, 24, 25), at(&out, 27, 27), at(&out, 26, 26)), (0xffff_ffff, 0xff07_0809, 0xff07_0809, 0xff00_0000));
     }
 
     /// A menu took the map's place without a new scene.

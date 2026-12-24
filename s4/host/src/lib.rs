@@ -26,6 +26,7 @@ pub mod registry;
 pub mod seh;
 pub mod shims;
 pub mod system;
+pub mod sharptext;
 pub mod text;
 pub mod user32;
 pub mod winsock;
