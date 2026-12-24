@@ -1,7 +1,8 @@
 //! lift <binary> <functions.tsv> <out_dir> [--prefix f_] [--only addr,addr,...] [--module name] [--patch file]
 //!
-//! `--patch file`: lines `<address hex><TAB><old bytes hex><TAB><new bytes hex>` (`#` starts a comment) are applied to
-//! the image before it is translated. Every old byte string is checked; any mismatch skips the whole file.
+//! `--patch file`: lines `<address hex><TAB><SHA-256 of the old bytes><TAB><new bytes hex>` (`#` starts a comment) are applied to
+//! the image before it is translated. The bytes to be replaced (as many as the new ones) must have that sum; any
+//! mismatch skips the whole file.
 //! `--imm-from <instruction address>:<guest address>`: the instruction's immediate operand is read from guest memory
 //! at the given address at run time instead of being baked in (for values the host chooses, like the screen size).
 //! `--min-from <instruction address>:<guest address>`: a `mov reg32, [mem]` loads the smaller (unsigned) of its operand
@@ -559,17 +560,18 @@ fn apply_patches(img: &mut pe::Image, file: &str) {
             continue;
         }
         let f: Vec<&str> = line.split('\t').collect();
-        assert!(f.len() >= 3, "{file}: a patch line needs address, old bytes, new bytes");
-        list.push((u32::from_str_radix(f[0].trim_start_matches("0x"), 16).unwrap(), hex(f[1].trim()), hex(f[2].trim())));
+        assert!(f.len() >= 3, "{file}: a patch line needs address, SHA-256 of the old bytes, new bytes");
+        list.push((u32::from_str_radix(f[0].trim_start_matches("0x"), 16).unwrap(), f[1].trim().to_string(), hex(f[2].trim())));
     }
-    let mut done: Vec<&(u32, Vec<u8>, Vec<u8>)> = Vec::new();
-    for p in &list {
-        match img.patch(p.0, &p.1, &p.2) {
-            Ok(()) => done.push(p),
+    // (address, old bytes, new bytes)
+    let mut done: Vec<(u32, Vec<u8>, &[u8])> = Vec::new();
+    for (addr, sum, new) in &list {
+        match img.patch_by_sum(*addr, sum, new) {
+            Ok(old) => done.push((*addr, old, new)),
             Err(e) => {
                 // Undo what was applied: the image stays as loaded.
-                for (a, old, new) in done.iter().rev().map(|p| (p.0, &p.1, &p.2)) {
-                    let _ = img.patch(a, new, old);
+                for (a, old, new) in done.iter().rev() {
+                    let _ = img.patch(*a, new, old);
                 }
                 eprintln!("patch file {file} not applied: {e}");
                 return;

@@ -13,3 +13,4 @@ path = "src/main.rs"
 
 [dependencies]
 iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "instr_info", "encoder", "code_asm", "intel"] }
+sha2 = "0.10"

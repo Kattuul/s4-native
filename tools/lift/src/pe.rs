@@ -1,5 +1,7 @@
 //! A PE image as the loader maps it, for reading code and tables.
 
+use sha2::{Digest, Sha256};
+
 pub struct Section {
     pub rva: u32,
     pub vsize: u32,
@@ -140,6 +142,19 @@ impl Image {
         Ok(())
     }
 
+    /// Replaces the bytes at `addr` with `new`, after checking that the SHA-256 of what is there is `sum` (hex).
+    /// Returns the bytes that were replaced.
+    pub fn patch_by_sum(&mut self, addr: u32, sum: &str, new: &[u8]) -> Result<Vec<u8>, String> {
+        let (s, o) = self.find(addr).ok_or("address outside the sections")?;
+        let old = s.data.get(o..o + new.len()).ok_or("patch runs past the section")?.to_vec();
+        let found: String = Sha256::digest(&old).iter().map(|b| format!("{b:02x}")).collect();
+        if !found.eq_ignore_ascii_case(sum) {
+            return Err(format!("the {} bytes at {addr:#x} have the SHA-256 {found}, expected {sum}", new.len()));
+        }
+        self.patch(addr, &old, new)?;
+        Ok(old)
+    }
+
     /// Adds `delta` to the 32-bit displacement or immediate operand of the instruction at `at`, which must be `old`.
     pub fn add_to_const(&mut self, at: u32, old: u32, delta: u32) -> Result<(), String> {
         let code = self.code_from(at).ok_or_else(|| format!("{at:#x} is not code"))?;
@@ -226,6 +241,20 @@ mod tests {
         let mut img = image(&[0x68, 0x20, 0x77, 0x0c, 0x00]);
         img.add_to_const(0x40_1000, 0xc7720, 0x100).unwrap();
         assert_eq!(img.sections[0].data, [0x68, 0x20, 0x78, 0x0c, 0x00]);
+    }
+
+    #[test]
+    fn patches_bytes_with_the_right_sum() {
+        // The SHA-256 of "abc".
+        const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let mut img = image(b"xabcx");
+        assert_eq!(img.patch_by_sum(0x40_1001, ABC, b"def").unwrap(), b"abc");
+        assert_eq!(img.sections[0].data, b"xdefx");
+        // Other bytes, another length, past the end: nothing changes.
+        assert!(img.patch_by_sum(0x40_1001, ABC, b"ghi").is_err());
+        assert!(img.patch_by_sum(0x40_1001, ABC, b"gh").is_err());
+        assert!(img.patch_by_sum(0x40_1003, ABC, b"ghi").is_err());
+        assert_eq!(img.sections[0].data, b"xdefx");
     }
 
     #[test]
