@@ -25,7 +25,7 @@ project would have had to avoid exactly that. The consequences are deliberate:
 
 - Anything built from the translation contains code derived from the game. The repository therefore
   does not contain it, and a built `s3play` or `s4play` should be treated like the game's own files: do not share it.
-- Apart from the short excerpt named below, the repository contains only code and text written for this project: the lifter, the runtime, the
+- Apart from the short excerpts named below, the repository contains only code and text written for this project: the lifter, the runtime, the
   host layer, the front end, the tests, the tools and this documentation.
 - `tools/lift/functions/*.tsv` (S4 only; The Settlers III is translated without a function list) list the start addresses of the functions of the supported build (plain
   numbers, produced with a decompiler's help, no names, no code).
@@ -33,10 +33,12 @@ project would have had to avoid exactly that. The consequences are deliberate:
   sizes from guest memory and call the host at certain points. They are addresses and numbers, no code.
 - `tools/lift/S3.EXE.patch.tsv` changes one place of `S3.EXE` before it is translated (where a building site shows "0 %
   planiert"). To check that it is the right place, it contains the 48 original bytes found there, next to their
-  replacement. This short excerpt of the game's machine code is a known exception to the rule that the repository holds none.
+  replacement. The analysis notes in
+  `docs/ziel1-*.md` also quote single instructions. These short excerpts are the known exceptions to the rule that the
+  repository holds none of the game's code.
 - `tools/lift_all.sh` (S4) names six instruction addresses whose screen-size values the translated GfxEngine reads from
   guest memory instead of having them baked in. They are addresses and numbers, no code.
-- It contains one library (used for The Settlers IV only) derived from the game's *file formats*, `s4/formats-clean`, written in a
+- It contains one library derived from the *file formats* of The Settlers IV, `s4/formats-clean`, written in a
   **clean-room process**: one side wrote a specification and test vectors from observation of the formats
   (synthetic input files and expected results; no code, names or addresses; the terrain tables are constants taken from the game); a separate implementer (an AI coding agent running in a
   sandbox that showed only that repository) wrote the code from the specification and vectors alone. The

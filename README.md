@@ -95,7 +95,7 @@ output. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), which uses The Settler
 | `s4/host`, `s4/x86`, `s4/x87` | Windows environment and runtime for the translated code | S3, S4 |
 | `s4/play`, `s4/lifted/*`, `s4/launcher` | Program, crates and launcher of The Settlers IV | S4 |
 | `s4/gpu` | GPU drawing for The Settlers IV; `s4/host` needs it to build | S4 |
-| `s4/formats-clean` | Clean-room library for file formats of The Settlers IV | S4 |
+| `s4/formats-clean` | Clean-room library for file formats of The Settlers IV; `s4/host` needs it to build | S3, S4 |
 | `s4/difftest`, `s4/x86test` | Tests against the original binaries and the processor | development |
 
 ## Documentation
