@@ -46,6 +46,31 @@ Diese Roadmap ist ausdrücklich **LLM- und Harness-agnostisch**. Ziele und Abnah
 
 **Abnahme:** Vulkan ist ausdrücklich auswählbar; der Softwarepfad funktioniert unverändert; Resize und Monitorwechsel sind behandelt; Validierungsfehler und Formatabweichungen sind behoben oder dokumentiert; Bildvergleiche und Messbedingungen liegen vor.
 
+## Ziel 4: Hochauflösende Grafik und Schrift
+
+**Angestrebtes Ergebnis:** Boden, Gebäude, Figuren, Oberfläche und Schrift erscheinen optional in deutlich höherer Auflösung und bleiben als Siedler III erkennbar. Vorbild für den Umgang mit dem Original ist *Age of Empires II: Definitive Edition*.
+
+**Ausgangslage:** Das Spiel zeichnet in Software ein Bild von höchstens 1280×720 Pixeln, das danach vergrößert wird. Höher aufgelöste Grafiken würden darin nur größer erscheinen, nicht schärfer. Für mehr Details müssen deshalb Grafiken und Zeichenweg gemeinsam erneuert werden.
+
+**Gewählter Ansatz:** Die Grafiken werden lokal aus der eigenen Spielkopie per KI hochgerechnet. Einzelne wichtige Grafiken können später von Hand verbessert werden. Eine vollständige Neugestaltung ist nicht geplant.
+
+**Arbeitsweise:** Die Iterationen bauen aufeinander auf. Jede liefert ein sichtbares oder messbares Ergebnis und endet mit einer Entscheidung des Maintainers: weiter, anpassen oder aufhören. Erst danach wird die nächste Iteration im Einzelnen geplant.
+
+| Iteration | Inhalt | Ergebnis für die Entscheidung |
+|---|---|---|
+| 1. Stilprobe | Ein Gebäude, ein Siedler mit Laufanimation und ein Stück Boden werden lokal hochgerechnet; am Spiel ändert sich nichts. | Original und neue Fassung nebeneinander: Gefällt der Stil, bleibt die Animation ruhig, stimmen Transparenz, Schatten und Spielerfarben? |
+| 2. Machbarkeit des Zeichenwegs | Die Stellen in `S3.EXE` finden, an denen Boden, Gebäude, Figuren, Oberfläche und Schrift gezeichnet werden; außerdem klären, welche Texte fest in Bildern stecken. | Dokumentierte Zeichenaufrufe und eine begründete Einschätzung, ob sie sich einzeln abfangen lassen. |
+| 3. Durchstich | Eine einzige Grafikart im Spiel in höherer Auflösung ausgeben, zunächst mit den Originalgrafiken. | Gleiche Position, Verdeckung und Spiellogik wie im Softwarepfad; gemessene Bildrate. |
+| 4. Schrift | Vom Spiel über Windows ausgegebene Texte in voller Auflösung zeichnen. | Lesbare Texte ohne Überläufe in Leiste und Menüs. |
+| 5. Weitere Grafikarten | Boden, Gebäude, Figuren und Oberfläche nacheinander umstellen, jeweils einzeln prüfbar. | Je Grafikart ein Bildvergleich und eine Messung von Bildrate, Speicher- und Platzbedarf. |
+| 6. Lokale Erzeugung | Ein Werkzeug, das die neuen Grafiken auf dem eigenen Rechner aus der eigenen Kopie erstellt. | Wiederholbarer Ablauf ohne Spielinhalte im Repository. |
+
+**Abhängigkeiten:** Die Iterationen 1 und 2 sind unabhängig von Ziel 3. Ab Iteration 3 wird der Grafikkarten-Pfad aus Ziel 3 gebraucht; dort ist zuerst festzulegen, welche Teile des Spiel-Renderers er übernimmt.
+
+**Zwischenlösung:** Bessere Filter für das fertige Bild, auf der Grafikkarte berechnet, können unabhängig davon erprobt werden. Sie glätten Kanten, fügen aber keine Details hinzu und ersetzen dieses Ziel nicht. Lizenzen von Filtern, KI-Modellen und Werkzeugen sind vor der Aufnahme zu prüfen.
+
+**Abnahme:** Die neue Grafik ist ausdrücklich auswählbar, die Originalgrafik bleibt Standard; Spiellogik, Mauskoordinaten und Savegames sind unverändert; fehlt eine neue Grafik, erscheint das Original; Bildvergleiche und Messbedingungen liegen vor; weder originale noch daraus hochgerechnete Grafiken befinden sich im Repository oder in Veröffentlichungen.
+
 ## Funktionswünsche
 
 Noch nicht eingeplant; Umfang und Reihenfolge sind offen.
@@ -69,4 +94,4 @@ Noch nicht eingeplant; Umfang und Reihenfolge sind offen.
 
 - Verzerrendes Stretching oder beschneidendes Cropping als vermeintliches echtes Widescreen.
 - Eine standardmäßig erzwungene neue Steuerung oder ein entfernter Software-Renderer.
-- Veröffentlichung von Spielinhalten, generiertem Code, Savegames, Logs oder gebauten Spiel-Binaries.
+- Veröffentlichung von Spielinhalten, daraus hochgerechneten Grafiken, generiertem Code, Savegames, Logs oder gebauten Spiel-Binaries.
