@@ -297,9 +297,9 @@ fn create_vtable(c: &mut Cpu, v1: bool) -> u32 {
                     }
                     0
                 }),
-                // The display refreshes at 60 Hz: a program that waits for the blank paces itself at that rate.
+                // A program that waits for the blank paces itself at the display's rate (60 Hz unless the front end set another).
                 ("WaitForVerticalBlank", 3, |_, _| {
-                    let period = 16_667u64;
+                    let period = REFRESH_US.load(std::sync::atomic::Ordering::Relaxed);
                     let now = crate::shims::micros();
                     std::thread::sleep(std::time::Duration::from_micros(period - now % period));
                     0
@@ -593,13 +593,39 @@ static PENDING_SHOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32
 static PENDING_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// A picture is not published more often than this (a game that blits to the screen hundreds of times a second would
 /// spend a core on converting pictures nobody shows); the last one skipped is published by the next host call.
-const SHOW_INTERVAL_US: u64 = 8000;
+static SHOW_INTERVAL_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(DEFAULT_PACING.1);
+
+/// The time from one vertical blank to the next, as `WaitForVerticalBlank` has it.
+static REFRESH_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(DEFAULT_PACING.0);
+
+/// `pacing(60.0)`: what holds until a front end calls `set_refresh_rate`.
+const DEFAULT_PACING: (u64, u64) = (16_667, 8000);
+
+/// The refresh period and the shortest time between two published pictures, in microseconds, at `hz`. A rate no display
+/// has (SDL gives 0 for an unknown one) counts as 60 Hz.
+fn pacing(hz: f32) -> (u64, u64) {
+    if !(20.0..=1000.0).contains(&hz) {
+        return DEFAULT_PACING;
+    }
+    let period = (1e6 / hz as f64).round() as u64;
+    // Well under a period, so that a picture that comes a little early is not held back to the next one.
+    (period, DEFAULT_PACING.1.min(period * 3 / 4))
+}
+
+/// Sets the refresh rate the guest's `WaitForVerticalBlank` waits at. The display modes the guest is told about stay at
+/// 60 Hz.
+pub fn set_refresh_rate(hz: f32) {
+    use std::sync::atomic::Ordering::*;
+    let (period, show) = pacing(hz);
+    REFRESH_US.store(period, Relaxed);
+    SHOW_INTERVAL_US.store(show, Relaxed);
+}
 
 /// Publishes the picture a `show` skipped, once its turn has come (called on every host call).
 pub fn flush_pending_show(c: &Cpu) {
     use std::sync::atomic::Ordering::*;
     let obj = PENDING_SHOW.load(Relaxed);
-    if obj != 0 && PENDING_THREAD.load(Relaxed) == crate::kernel32::current_thread_id() && crate::shims::micros().saturating_sub(LAST_SHOW.load(Relaxed)) >= SHOW_INTERVAL_US && PENDING_SHOW.compare_exchange(obj, 0, Relaxed, Relaxed).is_ok() {
+    if obj != 0 && PENDING_THREAD.load(Relaxed) == crate::kernel32::current_thread_id() && crate::shims::micros().saturating_sub(LAST_SHOW.load(Relaxed)) >= SHOW_INTERVAL_US.load(Relaxed) && PENDING_SHOW.compare_exchange(obj, 0, Relaxed, Relaxed).is_ok() {
         show(c, obj);
     }
 }
@@ -608,7 +634,7 @@ pub fn flush_pending_show(c: &Cpu) {
 fn show(c: &Cpu, obj: u32) {
     use std::sync::atomic::Ordering::*;
     let now = crate::shims::micros();
-    if now.saturating_sub(LAST_SHOW.load(Relaxed)) < SHOW_INTERVAL_US {
+    if now.saturating_sub(LAST_SHOW.load(Relaxed)) < SHOW_INTERVAL_US.load(Relaxed) {
         PENDING_THREAD.store(crate::kernel32::current_thread_id(), Relaxed);
         PENDING_SHOW.store(obj, Relaxed);
         return;
@@ -737,4 +763,24 @@ pub fn debug_surfaces(c: &Cpu) -> Vec<(u32, u32, u32, u32, u32, usize)> {
         v.sort();
         v
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pacing_follows_the_display() {
+        assert_eq!(pacing(60.0), DEFAULT_PACING);
+        assert_eq!(pacing(74.99), (13_335, 8000));
+        assert_eq!(pacing(144.0), (6944, 5208));
+        assert_eq!(pacing(50.0), (20_000, 8000));
+    }
+
+    #[test]
+    fn an_unknown_rate_is_60_hz() {
+        for hz in [0.0, -1.0, 1.0, 5000.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(pacing(hz), DEFAULT_PACING, "{hz}");
+        }
+    }
 }

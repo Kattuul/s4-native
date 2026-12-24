@@ -40,6 +40,12 @@ at 800x600. Widescreen takes the place of the 1024x768 mode, so F3 does nothing;
 The lifted code reads the sizes from guest memory (`tools/lift_s3.sh`, `s3/play/src/wide.rs`); lift the game again after
 updating from a version without them.
 
+`s3play --refresh auto|<Hz>` (or `S3_REFRESH`; default `auto`) sets how often the game draws. By default that is the refresh
+rate of the monitor the window is on, also after the window moved to another one; 60 Hz if the system does not tell the
+rate. `--refresh 60` is the behaviour before this option. Only drawing and map scrolling get smoother: the game's
+own clock keeps its fixed step of 64 ms, so its speed and the settlers' animations stay the same. Edge scrolling (`ScrollMode` 1)
+moves the map as fast as at 60 Hz with the default `ScrollSpeed` 5; at the slowest setting, 1, it was about 13 % slower at 144 Hz.
+
 `s3play --slot-names` (or `S3_SLOT_NAMES=1`; off by default) lets you name the save slots in the game's own save menu:
 click a slot, type a name, press Enter; Escape cancels. A slot that is in use asks before it is overwritten. The names
 also show in the load list. The slots stand a little further apart than in the original. The names are kept in
