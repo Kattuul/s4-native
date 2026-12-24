@@ -1,4 +1,5 @@
-# Changes to S3.EXE before it is translated (`--patch` in tools/lift_s3.sh): address, old bytes, new bytes.
+# Changes to S3.EXE before it is translated (`--patch` in tools/lift_s3.sh): address, SHA-256 of
+# the original bytes the new ones replace (never the original bytes themselves), new bytes.
 # The panel of a building site: while the ground is levelled, "0 % planiert" stands in the place of "Baustelle für:"
 # (row 0x22). The original draws it across the picture of the building (row 0x31).
-4c535a	68e50008006a016a228bcde8c616010083bfb00000000175178b97c80000008bcd5268540108006a016a31e8461a0100	8bcd48741068e50008006a016a22e8c3160100eb1b8b97c80000005268540108006a016a22e84c1a0100909090909090
+4c535a	8ff6882ac949627027d6ad7a9a75cd8646b8da3a2099d4b78cd5ea2723b9311c	8bcd48741068e50008006a016a22e8c3160100eb1b8b97c80000005268540108006a016a22e84c1a0100909090909090
