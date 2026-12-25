@@ -30,6 +30,10 @@ def paket(schaden=False) -> bytes:
     return struct.pack("<8sII", b"S3HD0001", 1, 0) + eintrag + punkte[: 10 if schaden else 24]
 
 
+def kacheln() -> bytes:
+    return struct.pack("<II", 256, 11) + bytes(11 * 256 * 256 * 4)
+
+
 def option(a, name):
     return a[a.index(name) + 1]
 
@@ -99,6 +103,23 @@ class Startbefehl(Basis):
         self.assertEqual(env["S3_HD_DIR"], "/hd")
         self.assertEqual(env["SDL_RENDER_DRIVER"], "opengl,vulkan,software")
         self.assertNotIn("S3_HD", env)
+        self.assertNotIn("S3_HD_BODEN", env)
+
+    def test_bodendatei_nur_mit_hd(self):
+        basis = {"S3_HD_BODEN": "/alt"}
+        for boden in kern.HD_BODEN:
+            e = replace(ORIGINAL, hd=True, hd_boden=boden)
+            self.assertEqual(kern.umgebung(e, Path("/hd"), basis, Path("/k"))["S3_HD_BODEN"], "/k")
+            self.assertIn("S3_HD_BODEN=/k ", kern.befehl_text(e, self.p, None, Path("/hd"), "/h", Path("/k")))
+        self.assertEqual(kern.umgebung(ORIGINAL, Path("/hd"), basis, Path("/k")), {})
+        self.assertNotIn("S3_HD_BODEN", kern.befehl_text(ORIGINAL, self.p, None, Path("/hd"), "/h", Path("/k")))
+
+    def test_neuer_boden_ohne_datei_wird_weich(self):
+        e = replace(ORIGINAL, hd=True, hd_boden="eigen")
+        self.assertEqual(option(kern.argumente(kern.wirksam(e, True)), "--hd-ground"), "eigen")
+        self.assertEqual(option(kern.argumente(kern.wirksam(e, True, boden_da=False)), "--hd-ground"), "soft")
+        hart = replace(e, hd_boden="hard")
+        self.assertEqual(kern.wirksam(hart, True, boden_da=False).hd_boden, "hard")
 
     def test_spielordner_steht_am_ende(self):
         self.assertEqual(kern.befehl(ORIGINAL, self.p, Path("/a b"))[-1], "/a b")
@@ -206,6 +227,31 @@ class Dateien(Basis):
         gefunden = kern.hd_suchen(str(eigen), self.p.hd_orte)
         self.assertEqual(gefunden.ordner, eigen)
         self.assertTrue(gefunden.vollstaendig)
+
+    def test_hd_unterordner(self):
+        ort = self.p.hd_orte[0]
+        ort.mkdir(parents=True)
+        (ort / "leer").mkdir()
+        neu = self.hd_ordner(ort / "neu")
+        alt = self.hd_ordner("alt")
+        (ort / "bisher").symlink_to(alt)
+        self.assertEqual(kern.hd_auswahl(self.p.hd_orte), [ort / "bisher", neu])
+        self.assertEqual(kern.hd_suchen("", self.p.hd_orte).ordner, ort / "bisher")
+        lage = kern.lage_pruefen(replace(ORIGINAL, hd_ordner=str(neu)), self.p)
+        self.assertEqual((lage.hd.ordner, lage.hd_auswahl), (neu, (ort / "bisher", neu)))
+
+    def test_bodendatei(self):
+        d = self.p.boden
+        self.assertEqual(d, self.t / ".local/share/s3-native/hd/ground.bin")
+        self.assertIsNone(kern.lage_pruefen(ORIGINAL, self.p).boden)
+        d.parent.mkdir(parents=True)
+        gut = kacheln()
+        for inhalt, brauchbar in ((b"", False), (gut[:-1], False), (gut + b"x", False),
+                                  (b"\0" * len(gut), False), (gut, True)):
+            d.write_bytes(inhalt)
+            self.assertEqual(kern.lage_pruefen(ORIGINAL, self.p).boden, d if brauchbar else None)
+        anders = Pfade.ermitteln(self.t, {**self.env, "S3_HD_BODEN": "/anders.bin"})
+        self.assertEqual(anders.boden, Path("/anders.bin"))
 
     def test_hd_unvollstaendig(self):
         o = self.hd_ordner(nummern=("01", "02", "03", "04"))

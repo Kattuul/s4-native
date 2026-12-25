@@ -19,8 +19,9 @@ mkdir -p "$T/spiel" "$T/.local/share/s3-native/hd"
 touch "$T/spiel/S3.EXE"
 python3 - "$T/.local/share/s3-native/hd" "$HIER" <<'P'
 import sys; sys.path[:0] = [sys.argv[2], sys.argv[2] + "/.."]
-import kern, pathlib; from test_kern import paket
+import kern, pathlib; from test_kern import kacheln, paket
 for n in kern.HD_DATEIEN: (pathlib.Path(sys.argv[1]) / f"{n}.s3hd").write_bytes(paket())
+(pathlib.Path(sys.argv[1]) / "ground.bin").write_bytes(kacheln())
 P
 export S3_LAUNCHER_STARTSKRIPT="$HIER/attrappe.sh" S3_LAUNCHER_PROGRAMM="$HIER/attrappe.sh"
 export S3_LAUNCHER_SPIEL="$T/spiel" ATTRAPPE_ZIEL="$T/ziel" ATTRAPPE_DAUER=1
@@ -45,13 +46,15 @@ taste alt+o; taste alt+4; gewaehlt "Original, 4:3"
 taste Right; taste space; gewaehlt "HD, 4:3"
 taste Left; taste space; gewaehlt "Original, 4:3"
 taste alt+h; taste alt+b; taste alt+k; taste alt+n
+# Boden unter „Erweitert“ umstellen: Liste öffnen, zum letzten Eintrag, bestätigen.
+taste alt+e; sleep 0.5; taste alt+o; sleep 0.3; taste End; taste Return; taste Escape; sleep 0.5
 cat "$T/.config/s3-native/s3-launcher.conf" || fehler "keine Einstellungen gespeichert"
 taste alt+s
 sleep 0.2
 if wait "$PID"; then echo "Launcher beendet: 0"; else fehler "Launcher beendet mit Code $?"; fi
 ARGUMENTE="$(tr '\n' ' ' < "$T/ziel")" || ARGUMENTE=""
 echo "Argumente: $ARGUMENTE"
-for option in "--resolution 1280x720" --mouse-scroll --slot-names --hd; do
+for option in "--resolution 1280x720" --mouse-scroll --slot-names --hd "--hd-ground eigen"; do
     case " $ARGUMENTE" in *" $option "*) ;; *) fehler "Option $option fehlt" ;; esac
 done
 echo "Meldungen:"; cat "$T/fehler"

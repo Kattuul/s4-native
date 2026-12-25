@@ -18,7 +18,7 @@ sys.path[:0] = [str(ORDNER.parent), str(ORDNER)]
 import kern
 import oberflaeche
 from gi.repository import Adw, GLib, GdkPixbuf, Gio, Graphene, Gtk
-from test_kern import ATTRAPPE, paket
+from test_kern import ATTRAPPE, kacheln, paket
 
 FOTOS = os.environ.get("FOTOS")
 
@@ -249,6 +249,63 @@ class Oberflaeche(unittest.TestCase):
         f.hd_ordner_setzen(anders)
         self.assertTrue(lauf_schleife(lambda: f.hd.knopf.get_active()))
         self.assertIn("unvollständig", f.status.get_label())
+
+    def test_neuer_boden(self):
+        self.p.boden.write_bytes(kacheln())
+        kern.speichern(self.p.einstellungen, kern.replace(kern.ORIGINAL, hd=True))
+        f = self.oeffnen()
+        self.assertEqual([t for _, t in f.boden.eintraege], ["Weich", "Hart", "Neu gestaltet"])
+        f.boden.set_selected(2)
+        self.assertEqual(self.gespeichert().hd_boden, "eigen")
+        befehl = f.befehl_zeile.get_subtitle()
+        self.assertIn("--hd-ground eigen", befehl)
+        self.assertIn('S3_HD_BODEN="$HOME/.local/share/s3-native/hd/ground.bin"', befehl)
+        self.assertEqual(f.status.get_label(), "Spiel und HD-Pakete gefunden")
+        ziel = self.t / "ziel"
+        self.attrappe(ZIEL=ziel)
+        f.starten()
+        self.assertTrue(lauf_schleife(lambda: self.app.beendet))
+        self.assertIn("eigen", ziel.read_text().splitlines())
+        self.assertIn(f"S3_HD_BODEN={self.p.boden}", Path(f"{ziel}.env").read_text().splitlines())
+
+    def test_neuer_boden_fehlt(self):
+        kern.speichern(self.p.einstellungen, kern.replace(kern.ORIGINAL, hd=True, hd_boden="eigen"))
+        f = self.oeffnen()
+        self.assertEqual(f.boden.eintraege[2][1], "Neu (fehlt)")
+        self.assertIn("es gilt der weiche Boden", f.boden.get_subtitle())
+        self.assertIn("weiche", f.status.get_label())
+        self.assertIn("--hd-ground soft", f.befehl_zeile.get_subtitle())
+        self.assertTrue(f.startknopf.get_sensitive())
+        self.assertEqual(self.gespeichert().hd_boden, "eigen", "die Wahl bleibt gespeichert")
+        f.ansicht.push_by_tag("erweitert")
+        self.foto("boden-fehlt")
+        self.p.boden.write_bytes(kacheln())
+        f.pruefen()
+        self.assertTrue(lauf_schleife(lambda: not f._prueft))
+        self.assertIn("--hd-ground eigen", f.befehl_zeile.get_subtitle())
+        self.foto("boden-neu")
+
+    def test_grafikpakete_wechseln(self):
+        for name in ("bisher", "neu-gestaltet"):
+            (self.hd / name).mkdir()
+            for d in self.hd.glob("*.s3hd"):
+                shutil.copy(d, self.hd / name)
+        for d in self.hd.glob("*.s3hd"):
+            d.unlink()
+        kern.speichern(self.p.einstellungen, kern.replace(kern.ORIGINAL, hd=True))
+        f = self.oeffnen()
+        self.assertEqual([t for _, t in f.pakete.eintraege], ["Bisher", "Neu gestaltet"])
+        for stelle, name in ((1, "neu-gestaltet"), (0, "bisher")):
+            f.pakete.set_selected(stelle)
+            self.assertNotIn("keine Pakete mehr", f.hd_zeile.get_subtitle())
+            self.assertEqual(self.gespeichert().hd_ordner, str(self.hd / name))
+            self.assertTrue(lauf_schleife(lambda: not f._prueft))
+            self.assertEqual(f.pakete.get_selected(), stelle)
+            self.assertIn(f'S3_HD_DIR="$HOME/.local/share/s3-native/hd/{name}"', f.befehl_zeile.get_subtitle())
+        fremd = self.t / "fremd"
+        shutil.copytree(self.hd / "bisher", fremd)
+        f.hd_ordner_setzen(fremd)
+        self.assertEqual(f.pakete.eintraege[-1], (str(fremd), "$HOME/fremd"))
 
     def test_spieldateien_fehlen(self):
         (self.p.spiel / "S3.EXE").unlink()

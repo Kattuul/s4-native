@@ -31,7 +31,8 @@ SKALIERUNG = (
     ("nearest", "Hart"),
     ("integer", "Ganzzahlig"),
 )
-BODEN = (("soft", "Weich"), ("hard", "Hart"))
+BODEN = (("soft", "Weich"), ("hard", "Hart"), ("eigen", "Neu gestaltet"))
+BODEN_FEHLT = (*BODEN[:2], ("eigen", "Neu (fehlt)"))
 BILDRATE = (("auto", "Wie der Monitor"), ("60", "60 Hz wie bisher"))
 MONITORE = (("largest", "Größter Monitor"), ("primary", "Hauptmonitor"))
 
@@ -434,7 +435,11 @@ class Fenster(Adw.ApplicationWindow):
         self.skalierung = auswahl(
             "_Skalierung", "So wird das Bild auf Monitorgröße gebracht", SKALIERUNG, "skalierung"
         )
-        self.boden = auswahl("HD-B_oden", "Übergänge im Gelände", BODEN, "hd_boden")
+        self.boden = auswahl("HD-B_oden", "", BODEN, "hd_boden")
+        self.pakete = Auswahlzeile(
+            "_Grafikpakete", "Aussehen von Bäumen, Waren, Tieren und Gebäuden mit HD",
+            (("", "Keine gefunden"),), lambda wert: self.hd_ordner_setzen(Path(wert)),
+        )
         self.hd_zeile = knopfzeile(
             "HD-Pakete", "", "Ordner _wählen", self._hd_waehlen, "Ordner mit HD-Paketen wählen"
         )
@@ -457,7 +462,9 @@ class Fenster(Adw.ApplicationWindow):
         self.grafik_gruppe = Adw.PreferencesGroup(title="Grafik")
         for gruppe, zeilen in (
             (Adw.PreferencesGroup(title="Bildschirm"), (self.monitor, self.vollbild, self.bildrate)),
-            (self.grafik_gruppe, (self.filter, self.skalierung, self.boden, self.hd_zeile)),
+            (self.grafik_gruppe, (
+                self.filter, self.skalierung, self.boden, self.pakete, self.hd_zeile,
+            )),
             (
                 Adw.PreferencesGroup(title="Hilfe bei Problemen"),
                 (self.befehl_zeile, self.protokoll_zeile, self.spiel_zeile, zurueck),
@@ -518,11 +525,31 @@ class Fenster(Adw.ApplicationWindow):
         (self.kopftitel.add_css_class if faktor > 1.4 else self.kopftitel.remove_css_class)("gross")
 
     def _wirksam(self) -> kern.Einstellungen:
-        return kern.wirksam(self.e, self._hd_moeglich(), self.monitore)
+        return kern.wirksam(self.e, self._hd_moeglich(), self.monitore, self._boden_da())
 
     def _hd_moeglich(self) -> bool:
         # Vor der ersten Prüfung gilt die gespeicherte Wahl.
         return self.lage is None or self.lage.hd is not None
+
+    def _boden_da(self) -> bool:
+        return self.lage is None or self.lage.boden is not None
+
+    def _paketliste(self) -> list[tuple[str, str]]:
+        """Gefundene Ordner mit Paketen, benannt nach dem Unterordner, sonst mit ihrem Pfad."""
+        if self.lage is None or self.lage.hd is None:
+            return [("", "Keine gefunden")]
+        ordner = self.lage.hd_auswahl
+        if self.lage.hd.ordner not in ordner:
+            ordner = (*ordner, self.lage.hd.ordner)
+        namen = [
+            "Standardordner" if o in self.p.hd_orte
+            else o.name.replace("-", " ") if o.parent in self.p.hd_orte else ""
+            for o in ordner
+        ]
+        return [
+            (str(o), n[:1].upper() + n[1:] if n and namen.count(n) == 1 else kern.anzeige(o))
+            for o, n in zip(ordner, namen)
+        ]
 
     def _zeigen(self) -> None:
         """Bringt alle Bedienelemente auf den Stand von Einstellungen und Lage."""
@@ -551,8 +578,18 @@ class Fenster(Adw.ApplicationWindow):
         self.filter.setzen(FILTER, w.filter)
         self.filter.set_sensitive(not w.hd and w.skalierung != "integer")
         self.skalierung.setzen(SKALIERUNG[:3] if w.hd else SKALIERUNG, w.skalierung)
-        self.boden.setzen(BODEN, e.hd_boden)
+        self.boden.setzen(BODEN if self._boden_da() else BODEN_FEHLT, e.hd_boden)
         self.boden.set_sensitive(w.hd)
+        if w.hd_boden != e.hd_boden:
+            self.boden.set_subtitle(
+                f"{kern.anzeige(self.p.boden)} fehlt oder ist beschädigt, es gilt der weiche Boden"
+            )
+        else:
+            self.boden.set_subtitle("Aussehen des Geländes und seiner Übergänge")
+        self.pakete.setzen(
+            self._paketliste(), str(lage.hd.ordner) if lage and lage.hd else ""
+        )
+        self.pakete.set_sensitive(lage is not None and lage.hd is not None)
         if w.hd:
             grund = "Mit HD bleibt der Kantenfilter aus und „Ganzzahlig“ entfällt: Beides passt nur zur Originalgrafik."
         elif w.skalierung == "integer":
@@ -602,6 +639,8 @@ class Fenster(Adw.ApplicationWindow):
             status = "Das Spiel läuft bereits"
         elif lage.hd is None:
             status = "Spiel gefunden, HD-Pakete fehlen"
+        elif self.e.hd and self.e.hd_boden == "eigen" and lage.boden is None:
+            status = "Neuer HD-Boden fehlt, es gilt der weiche"
         elif lage.hd.vollstaendig:
             status = "Spiel und HD-Pakete gefunden"
         else:
@@ -676,7 +715,10 @@ class Fenster(Adw.ApplicationWindow):
     def _befehl(self) -> str:
         lage = self.lage
         hd = lage.hd.ordner if lage and lage.hd else None
-        return kern.befehl_text(self._wirksam(), self.p, lage.spiel if lage else None, hd)
+        return kern.befehl_text(
+            self._wirksam(), self.p, lage.spiel if lage else None, hd,
+            boden=lage.boden if lage else None,
+        )
 
     def _kopieren(self, inhalt: str, meldung: str) -> None:
         self.get_clipboard().set(inhalt)
@@ -722,9 +764,12 @@ class Fenster(Adw.ApplicationWindow):
         self._ordner_waehlen("Ordner mit HD-Paketen wählen", beginn, self.hd_ordner_setzen)
 
     def hd_ordner_setzen(self, ordner: Path) -> None:
-        if kern.hd_pruefen(ordner) is None:
+        hd = kern.hd_pruefen(ordner)
+        if hd is None:
             self.melden("In diesem Ordner liegen keine HD-Pakete (.s3hd)")
             return
+        if self.lage is not None:
+            self.lage = replace(self.lage, hd=hd)
         self._uebernehmen(replace(self.e, hd_ordner=str(ordner)))
         self.pruefen()
 
@@ -812,7 +857,8 @@ class Fenster(Adw.ApplicationWindow):
                 monitore = [] if fest else kern.monitore_erkennen(self.p.programm)
                 with self._startsperre:
                     lauf = kern.starten(
-                        kern.wirksam(e, lage.hd is not None, monitore), self.p, lage
+                        kern.wirksam(e, lage.hd is not None, monitore, lage.boden is not None),
+                        self.p, lage,
                     )
             except (OSError, kern.SpielLaeuft) as fehler:
                 GLib.idle_add(self._nicht_gestartet, fehler)
