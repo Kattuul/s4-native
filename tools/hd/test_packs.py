@@ -12,10 +12,11 @@ import unittest
 
 from PIL import Image
 
+import make_ground
 import make_packs
 import s3gfx
 import superxbr
-from s3gfx import CLOTHES, FIGURE, SHADOW
+from s3gfx import CLOTHES, FIGURE, GROUND, SHADOW
 
 # Enlarges with hard edges; notes the model in a file beside the folder with its results.
 UPSCALER = '''
@@ -233,6 +234,60 @@ class Packs(unittest.TestCase):
         again, _, text = self.make('61', sections, failing)
         self.assertEqual(again, pack)
         self.assertIn('is there already', text)
+
+
+class Ground(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+
+    def game(self, colours):
+        """A graphics file with ground pictures of 2 x 2 pixels, one colour each."""
+        data = bytearray(graphics_file({})[0])
+        starts = []
+        for c in colours:
+            starts.append(len(data))
+            data += struct.pack('<HHH4H', 2, 2, 0, *[c] * 4)
+        struct.pack_into('<I', data, 0x34, len(data))
+        data += struct.pack(f'<IHH{len(starts)}I', GROUND, 0, len(starts), *starts)
+        struct.pack_into('<I', data, 0x30, len(data))
+        return bytes(data)
+
+    def test_reads_the_ground(self):
+        f = s3gfx.GraphicsFile(self.game([RED, GREEN]))
+        self.assertEqual(f.count(GROUND), 2)
+        self.assertEqual(f.ground(1), [(0, 255, 0)] * 4)
+
+    def test_a_short_ground_is_refused(self):
+        f = s3gfx.GraphicsFile(self.game([RED]))
+        f.data = f.data[:f.sections[GROUND][0] + 10]
+        with self.assertRaises(s3gfx.FormatError):
+            f.ground(0)
+
+    def test_tiles_get_the_colours_of_the_game(self):
+        os.mkdir(os.path.join(self.folder, 'GFX'))
+        with open(os.path.join(self.folder, 'GFX', 'siedler3_00.f8007e01f.dat'), 'wb') as f:
+            f.write(self.game([GREEN] * 37))
+        checks = Image.new('L', (8, 8))
+        checks.putdata([90 + 60 * ((x + y) % 2) for y in range(8) for x in range(8)])
+        checks = checks.resize((768, 768), Image.NEAREST)
+        for kind in make_ground.KINDS:
+            Image.merge('RGB', [checks] * 3).save(os.path.join(self.folder, kind + '.png'))
+            checks.save(os.path.join(self.folder, kind + '_h.png'))
+        for scale in (2, 3):
+            out = os.path.join(self.folder, 'out', 'ground.bin')
+            with contextlib.redirect_stdout(io.StringIO()):
+                make_ground.main([self.folder, self.folder, '--out', out, '--scale', str(scale)])
+            with open(out, 'rb') as f:
+                b = f.read()
+            edge = 128 * scale
+            self.assertEqual(struct.unpack_from('<2I', b), (edge, 11))
+            self.assertEqual(len(b), 8 + 11 * 4 * edge * edge)
+            first = {k: b[8 + i * 4 * edge * edge:][:4] for i, k in enumerate(make_ground.KINDS)}
+            red, green, blue, height = first['sand']
+            self.assertTrue(green > 2 * red and red == blue and height == 90, first['sand'])
+            self.assertEqual(first['wasser'], bytes([90] * 4))      # keeps its own colours
 
 
 if __name__ == '__main__':

@@ -57,6 +57,7 @@ project would have had to avoid exactly that. The consequences are deliberate:
 | Lifter, runtime, host, front end, tests, tools, docs, the clean-room format library | The game's executables, DLLs, data files, installers (`extracted/`) |
 | Cargo manifests of the generated crates | The generated Rust (`s3/lifted/*/src/`, `s4/lifted/*/src/`: for The Settlers III also the Indeo video codec `ir50_32.dll` of the game, translated like the executable) |
 | `tools/hd`, which makes larger graphics for `s3play --hd` from your copy | Those graphics (`*.s3hd`): they are derived from the game's, treat them like the game's own files |
+| `tools/hd/render_grass.py`, `render_ground.py` and `make_ground.py`, which make the tiles of `--hd-ground eigen` | The rendered tiles and `ground.bin`: their colours come from the game's ground, treat them like the packs |
 | | Decompiler output and Ghidra projects (`export/`, `ghidra/`) |
 | | Screenshots and logs of the game (`logs/`) |
 | Tests and the code that generates test cases | Generated conformance cases (`s4/x86test/src/cases.rs`) |
