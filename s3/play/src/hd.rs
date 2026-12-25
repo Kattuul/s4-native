@@ -141,13 +141,15 @@ fn low(v: u32) -> i32 {
 
 /// Reads the graphic at `z`, `offset` bytes into the game's file.
 fn decode(m: Mem, z: u32, file: u8, offset: u32, kind: u8) -> Option<Sprite> {
-    let (w, h) = (m.r16(z + 4) as i32, m.r16(z + 6) as i32);
+    // The game takes the size as signed and draws nothing of a negative one. A figure's
+    // player colour can point into the head of file 03, to 0x48, where the width reads as 0x9630.
+    let (w, h) = (m.r16(z + 4) as i16 as i32, m.r16(z + 6) as i16 as i32);
     let (x, y) = (m.r16(z + 8) as i16 as i32, m.r16(z + 10) as i16 as i32);
     if w > 2048 || h > 2048 {
         return None;
     }
     // There are graphics of no size: nothing to draw.
-    let h = if w == 0 { 0 } else { h };
+    let h = if w <= 0 { 0 } else { h.max(0) };
     let size = [0, 2, 1][kind as usize];
     let mut at = z + 13 + m.r8(z + 12) as u32;
     at += (offset + (at - z)) & 1;
@@ -190,10 +192,11 @@ impl Store {
                 let i = match self.by_place.get(&place) {
                     Some(&i) => i,
                     None => {
-                        let Some(sprite) = decode(c.mem, z, place.0, place.1, kind) else {
+                        // One graphic that is left out is hardly seen; a picture without its scene flickers.
+                        let sprite = decode(c.mem, z, place.0, place.1, kind).unwrap_or_else(|| {
                             eprintln!("hd: cannot read graphic {:02} {:#x} kind {kind}", place.0, place.1);
-                            return None;
-                        };
+                            Sprite { file: place.0, offset: place.1, kind, h: 0, x: 0, y: 0, rows: vec![0], runs: Vec::new(), data: Vec::new() }
+                        });
                         self.sprites.push(Arc::new(sprite));
                         self.by_place.insert(place, self.sprites.len() as u32 - 1);
                         self.sprites.len() as u32 - 1
@@ -838,6 +841,8 @@ impl Composer {
                 },
                 // The colour entry before it belongs to something else, a border flag for example, and is drawn by itself.
                 Some(l) if l.clothes.is_none() => plan[i] = Plan::Large,
+                // The game draws no clothes here, as their graphic is empty; the large figure has them all the same.
+                Some(_) if let Some(b) = before.filter(|b| self.sprites[b.sprite as usize].h == 0) => plan[i] = Plan::Dressed(b.palette),
                 _ => {
                     if self.trace && !self.packs.is_empty() && self.missing.insert(e.sprite) {
                         let p = &self.sprites[e.sprite as usize];
@@ -1149,6 +1154,52 @@ mod tests {
     /// More than two bands.
     const H: usize = 60;
     const RECT: [i32; 4] = [4, 3, 36, 57];
+
+    /// The head of a graphic as the game's files have it, one row of one pixel, with this size.
+    fn head(w: i16, h: i16) -> Vec<u8> {
+        let mut b = vec![0; 4];
+        for v in [w, h, 0, 0] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend([1, 0, 1, 128, 7, 0, 0, 0]);
+        b
+    }
+
+    fn decoded(b: &[u8]) -> Option<Sprite> {
+        // At a low address, as the game has them.
+        let m = Mem::IDENTITY;
+        let low = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_32BIT, -1, 0) };
+        assert!(low != libc::MAP_FAILED);
+        unsafe { std::ptr::copy_nonoverlapping(b.as_ptr(), low as *mut u8, b.len()) };
+        let s = decode(m, low as usize as u32, 3, 0x48, COLOUR);
+        unsafe { libc::munmap(low, 4096) };
+        s
+    }
+
+    /// The game draws nothing of a graphic with a negative size, and neither is it an error.
+    #[test]
+    fn a_negative_size_is_an_empty_graphic() {
+        assert_eq!(decoded(&head(1, 1)).unwrap().data, [7]);
+        for (w, h) in [(0x9630u16 as i16, 5), (5, -3), (0, 9)] {
+            let s = decoded(&head(w, h)).unwrap();
+            assert_eq!((s.h, s.rows.len(), s.data.len()), (0, 1, 0), "{w} {h}");
+        }
+        assert!(decoded(&head(2049, 1)).is_none());
+    }
+
+    /// An empty player colour before a figure: the large figure is drawn, with its clothes if it has some.
+    #[test]
+    fn a_figure_with_empty_clothes_stays_large() {
+        let g = |offset, clothes| Graphic { offset, clothes, kind: 1, at: (0, 0), size: (2, 2), pixels: vec![255; if clothes == 0 { 16 } else { 24 }] };
+        let sprites = vec![full(COLOUR, 0x48, (0, 0), (0, 0), 0), full(PICTURE, 5, (4, 4), (0, 0), 1), full(PICTURE, 6, (4, 4), (0, 0), 1)];
+        let packs = Packs::from_bytes(10, &pack(&[g(5, 0), g(6, 9)]));
+        let mut c = composer(Ground::Hard, packs, sprites);
+        let s = scene(vec![entry(0, COLOUR, 9, 9), entry(1, PICTURE, 9, 9), entry(0, COLOUR, 9, 9), entry(2, PICTURE, 9, 9)]);
+        let _ = c.compose(&frame(&c, &s), Some(&s), None);
+        let plan = c.plan(&s, false);
+        assert!(matches!(plan[1], Plan::Large));
+        assert!(matches!(plan[3], Plan::Dressed(0)));
+    }
 
     /// A map with a ground of many colours; the game's picture of it has another colour outside the map.
     fn scene(entries: Vec<Entry>) -> Scene {
