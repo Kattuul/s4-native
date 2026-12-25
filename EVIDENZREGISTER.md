@@ -70,6 +70,14 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 **Grenzen:** Nur die S3.EXE der GOG-Ausgabe; andere Dateien werden nur verdoppelt. Schrift, Menüs und Oberfläche sind verdoppelt, der Boden weich vergrößert. Schiffe wurden im Spiel nicht gesehen, die Bildzeit großer Kämpfe wurde nicht ohne Nebenlast gemessen. Die Grafiken stammen aus einem KI-Verfahren und weichen in Einzelheiten vom Original ab; wie gut sie aussehen, prüft kein Test. Die CI baut `s3-play` nur, seine Tests laufen dort nicht.
 
+### S3-HD, eigener Boden
+
+**Technischer Zusammenhang:** `--hd-ground eigen` (nur mit `--hd`, standardmäßig aus) zeichnet den Boden neu. Am ersten Haltepunkt (`0x4b34d1`) liest `s3/play/src/karte.rs` zusätzlich Höhe, Helligkeit und Bodenart der Ecken aus dem Bildobjekt des Spiels; geschrieben wird nichts. `s3/play/src/boden.rs` zeichnet daraus auf der CPU Bodenarten, Übergänge, Wege und bewegtes Wasser, mit AVX2 oder ohne. Beim Scrollen entstehen nur die neuen Stücke. Die Kacheln (`S3_HD_BODEN`) erzeugen `tools/hd/render_grass.py`, `render_ground.py` und `make_ground.py` lokal. Die Wellenbilder des Spiels (Datei 01, `0x198c5c` bis `0x19f9ae`) entfallen auf diesem Boden.
+
+**Evidenz (25.12.2026, Bazzite, unsichtbare Läufe bei 1280×720):** Alle 72 Rust-Tests von `s3-play` (7 davon für den eigenen Boden) und 16 Tests in `tools/hd/test_packs.py` bestehen; sie benutzen künstliche Daten. Mit AVX2 und ohne entsteht in den Tests dasselbe Bild. Ohne Kacheldatei und mit einer abgeschnittenen meldet das Programm den Grund; der Boden war auf je zwei Spielbildern derselbe wie mit `--hd-ground soft`, Unterschiede gab es nur bei Bewegtem. **Stufe: bestätigt für diese Läufe.** Gras, Sand, Fels, Wüste, Sumpf, Schlamm, Schnee, Wege, Bäche, Teich und Meer wurden mit einem früheren Stand dieses Codes im Spiel angesehen. Gemessen wurde ebenfalls mit einem früheren Stand: sieben Kartensprünge auf „Vulkanauge“ 47 bis 85 ms, Scrollen im Median 3,5 ms, 99 % bis 7,4 ms. **Stufe: lokal beobachtet.**
+
+**Grenzen:** Kartensprünge und das erste Bild nach dem Laden dauern deutlich länger als ein Bild bei 75 Hz (13 ms). Lava kam auf keiner der 178 geprüften Karten vor und wurde nur als nachgestelltes Einzelbild angesehen. Das Spiel nutzt Faktor 2; Faktor 3 ist nur in Tests und einem Vergleichsprogramm gelaufen. Auf anderen Prozessoren als x86-64 wurde nichts ausgeführt. Nach dem Scrollen können einzelne Farbwerte um eine Stufe von einem ganz neu gezeichneten Bild abweichen (Rundung).
+
 ## 4. Nachweisbedarf der nächsten Ziele
 
 | Ziel | Vor einer Abschlussmeldung erforderlich |

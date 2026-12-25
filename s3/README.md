@@ -68,7 +68,7 @@ or `S3_HD_TEXT=doubled` turns that off). In the panel on the left they keep clea
 building, which gets a little smaller where there is no room (`s3/play/src/room.rs`); panel and menus are only doubled.
 The game itself draws and computes as before; the window puts the larger picture together (`s3/play/src/hd.rs`).
 Scroll Lock or the menu key switches between the original and the large graphics while playing, with Shift between smooth
-and hard ground; `--hd-ground soft|hard` (or `S3_HD_GROUND`) sets the ground at the start. It cannot be combined with
+and hard ground (and your own, see below); `--hd-ground soft|hard|eigen` (or `S3_HD_GROUND`) sets the ground at the start. It cannot be combined with
 `--filter` or `--scale integer`. Needs the S3.EXE of the GOG edition; after updating from a version without this option or
 without the large texts, run `tools/lift_s3.sh` once more and rebuild.
 
@@ -85,6 +85,25 @@ again. `--files 10,11,12,13` makes only the ones named: 10 to 13 are the Romans,
 Asians, 40 to 43 the Amazons (the last of each four are the buildings). Without packs, or where one is missing, the
 game's own graphics are doubled, and the terminal says so. The packs are the game's graphics in another form: do not
 share them.
+
+With tiles for it, `--hd-ground eigen` draws the ground anew instead of smoothing it: grass, sand, earth, rock, snow, mud,
+desert, swamp, lava, paths and moving water, with soft borders, from the corners the game computes itself
+(`s3/play/src/boden.rs`). The tiles are rendered with Blender from noise alone and then get the mean colours of the game's
+ground (about 3 MB; needs python3 with Pillow):
+
+```sh
+raw=$(mktemp -d)
+blender --background --factory-startup --python tools/hd/render_grass.py -- "$raw"
+for kind in sand erde fels schnee schlamm wueste sumpf lava weg wasser; do
+  blender --background --factory-startup --python tools/hd/render_ground.py -- $kind "$raw"
+done
+tools/hd/make_ground.py /path/to/the/game "$raw"                # writes ~/.local/share/s3-native/hd/ground.bin (--out)
+S3_HD_BODEN=~/.local/share/s3-native/hd/ground.bin s3play --hd --hd-ground eigen
+```
+
+Without `S3_HD_BODEN`, or if the file does not fit, the terminal says so and the ground is smoothed as before. The game's
+pictures of the waves are left out on this ground (`S3_HD_WELLEN=1` keeps them). The tiles carry colours of the game: do
+not share them either.
 
 Settings (the game keeps them in the Windows registry) live in `~/.local/share/s3-native/registry.txt`; the first
 run seeds them from the game's own `regs.cmd`.
@@ -114,5 +133,5 @@ the host presses OK. Two instances on one machine find each other too (loopback)
 `S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (save the screen), `S4_AUDIO_DUMP=<file>` (raw S16 stereo 44.1 kHz).
 With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the doubled original), `S3_HD_TRACE=1` (times
 of the composing, graphics without a large one), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` also saves the picture of twice the size,
-with large and with doubled texts).
+with large and with doubled texts), `S3_HD_WELLEN=1` (the game's waves on the own ground too).
 `LIFT_TRACE_CALLS=1` when lifting makes every function print its entry (slow; for finding where a codec fails).

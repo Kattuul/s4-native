@@ -14,7 +14,9 @@
 //! there, and drawn on the finished one with the letters of twice the size. The running game draws its texts into a 1-bit
 //! bitmap and copies the set bits itself; two more hooks follow that.
 
+use crate::boden::Boden;
 use crate::hdpack::{Large, Packs};
+use crate::karte::{self, Karte};
 use s4_host::present::{self, Frame};
 use crate::room::{self, Moved};
 use s4_host::sharptext::{self, Placed};
@@ -49,6 +51,8 @@ const TEXT_COLOUR: u16 = ((0xe6 * 31 >> 8) << 11 | (0xe6 * 63 >> 8) << 5 | 0xe6 
 const SHADOW: u8 = 0;
 const PICTURE: u8 = 1;
 const COLOUR: u8 = 2;
+/// Where the pictures of the sea's waves lie in file 01.
+const WAVES: std::ops::RangeInclusive<u32> = 0x198c5c..=0x19f9ae;
 
 /// Rows of the 8x16 pattern the top of a half-finished building is drawn with.
 const PATTERN: u32 = 0x7a_2b58;
@@ -86,6 +90,8 @@ struct Entry {
 /// What one picture of the map is made of.
 #[derive(Default)]
 struct Scene {
+    /// The corners of the ground's triangles; empty without tiles for an own ground.
+    corners: Karte,
     id: u64,
     stride: usize,
     height: usize,
@@ -117,6 +123,8 @@ struct Store {
 static STORE: OnceLock<Mutex<Store>> = OnceLock::new();
 /// The player's switch (while the program runs).
 static SHARP: AtomicBool = AtomicBool::new(true);
+/// There are tiles for an own ground: only then the scenes need its corners.
+static CORNERS: AtomicBool = AtomicBool::new(false);
 
 /// Starts the taking of scenes; false if this is not the S3.EXE whose addresses are known.
 pub fn enable(exe: &[u8]) -> bool {
@@ -369,6 +377,9 @@ pub fn on_hook(c: &mut Cpu, addr: u32) {
             return;
         }
         copy(c, &mut s.ground, pitch * height);
+        if CORNERS.load(Relaxed) {
+            s.corners.lies(m.view(c.edi, karte::BYTES));
+        }
         store.building = Some(s);
     } else if addr == AFTER {
         store.next += 1;
@@ -383,11 +394,13 @@ pub fn on_hook(c: &mut Cpu, addr: u32) {
     }
 }
 
-/// How the ground is enlarged: every pixel four times, or smoothed (Catmull-Rom).
+/// How the ground is enlarged: every pixel four times, smoothed (Catmull-Rom), or drawn anew from its corners (`boden.rs`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Ground {
     Hard,
     Soft,
+    /// Needs the tiles in S3_HD_BODEN.
+    Eigen,
 }
 
 impl Ground {
@@ -395,13 +408,27 @@ impl Ground {
         match s.trim().to_ascii_lowercase().as_str() {
             "hard" => Ok(Ground::Hard),
             "soft" => Ok(Ground::Soft),
-            o => Err(format!("unknown ground {o:?}: use soft or hard")),
+            "eigen" => Ok(Ground::Eigen),
+            o => Err(format!("unknown ground {o:?}: use soft, hard or eigen")),
         }
     }
 }
 
+fn own_ground(path: PathBuf) -> Option<Boden> {
+    std::fs::read(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|b| Boden::neu(&b, 2))
+        .map_err(|e| eprintln!("hd: {}: {e}", path.display()))
+        .ok()
+}
+
 /// The window's side: puts the pictures together.
 pub struct Composer {
+    /// The own ground, if there are tiles for it.
+    own: Option<Boden>,
+    started: std::time::Instant,
+    /// S3_HD_WELLEN=1: the game's waves on the own ground too.
+    waves: bool,
     ground: Ground,
     packs: Packs,
     sprites: Vec<Arc<Sprite>>,
@@ -437,6 +464,7 @@ struct Job<'a> {
     expand: &'a [u32],
     sprites: &'a [Arc<Sprite>],
     large: &'a [Option<Arc<Large>>],
+    own: Option<&'a Boden>,
     soft: bool,
     check: bool,
     /// How each of the scene's entries is drawn.
@@ -591,13 +619,19 @@ impl Composer {
         let on = |n| std::env::var(n).is_ok_and(|v| v == "1");
         let check = on("S3_HD_CHECK");
         let packs = if check { Packs::default() } else { Packs::open(dir) };
+        let own = if check { None } else { std::env::var_os("S3_HD_BODEN").and_then(|p| own_ground(p.into())) };
+        CORNERS.store(own.is_some(), Relaxed);
         let ground = match ground {
             _ if check => Ground::Hard,
+            Some(Ground::Eigen) if own.is_none() => {
+                eprintln!("hd: no own ground without its tiles (S3_HD_BODEN)");
+                if packs.is_empty() { Ground::Hard } else { Ground::Soft }
+            }
             Some(g) => g,
             None if packs.is_empty() => Ground::Hard,
             None => Ground::Soft,
         };
-        Composer { check, trace: on("S3_HD_TRACE"), ..Composer::with(ground, packs) }
+        Composer { check, own, waves: on("S3_HD_WELLEN"), trace: on("S3_HD_TRACE"), ..Composer::with(ground, packs) }
     }
 
     fn with(ground: Ground, packs: Packs) -> Composer {
@@ -609,6 +643,9 @@ impl Composer {
             .collect();
         let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(1, 8));
         Composer {
+            own: None,
+            started: std::time::Instant::now(),
+            waves: false,
             ground,
             packs,
             sprites: Vec::new(),
@@ -636,7 +673,11 @@ impl Composer {
     }
 
     pub fn toggle_ground(&mut self) {
-        self.ground = if self.ground == Ground::Hard { Ground::Soft } else { Ground::Hard };
+        self.ground = match self.ground {
+            Ground::Hard => Ground::Soft,
+            Ground::Soft if self.own.is_some() => Ground::Eigen,
+            _ => Ground::Hard,
+        };
         eprintln!("hd: ground {:?}", self.ground);
     }
 
@@ -724,10 +765,16 @@ impl Composer {
             let s = &self.sprites[i];
             self.large.push(self.packs.find(s.file, s.kind, s.offset));
         }
-        let mut plan = Vec::new();
+        let (mut plan, mut own) = (Vec::new(), false);
         if let Some(s) = scene {
             self.stats.scenes += 1;
-            plan = self.plan(s);
+            own = self.ground == Ground::Eigen && self.own.is_some() && !s.corners.e.is_empty();
+            plan = self.plan(s, own);
+            if let (true, Some(g)) = (own, &mut self.own) {
+                let size = |a: usize| 2 * (s.rect[a + 2] - s.rect[a]) as usize;
+                g.stelle(&s.corners, size(0), size(1), self.threads);
+                g.wasser(self.started.elapsed().as_secs_f64());
+            }
         }
         let wrong = AtomicUsize::new(0);
         {
@@ -735,7 +782,7 @@ impl Composer {
             assert!(a.is_empty() && z.is_empty());
             const BAND: usize = 24;
             let bands = Mutex::new(dst.chunks_mut(4 * w * BAND).enumerate());
-            let job = scene.map(|s| Job { s, f: src, width: w, expand: &self.expand, sprites: &self.sprites, large: &self.large, soft: self.ground == Ground::Soft, check: self.check, plan: &plan });
+            let job = scene.map(|s| Job { s, f: src, width: w, expand: &self.expand, sprites: &self.sprites, large: &self.large, own: self.own.as_ref().filter(|_| own), soft: self.ground != Ground::Hard, check: self.check, plan: &plan });
             let work = || {
                 let mut rows = Rows::default();
                 loop {
@@ -767,10 +814,16 @@ impl Composer {
 
     /// Which graphic each entry is drawn with. A figure's large graphic contains its clothes, so that the colour entry
     /// before it is left out; without a matching large graphic both are drawn from the small ones.
-    fn plan(&mut self, s: &Scene) -> Vec<Plan> {
+    /// `own`: on the own ground, which has moving water, the game's waves are left out.
+    fn plan(&mut self, s: &Scene, own: bool) -> Vec<Plan> {
         let mut plan = vec![Plan::Small; s.entries.len()];
         for (i, e) in s.entries.iter().enumerate() {
             if e.kind == COLOUR {
+                continue;
+            }
+            let p = &self.sprites[e.sprite as usize];
+            if own && !self.waves && p.file == 1 && p.kind == PICTURE && WAVES.contains(&p.offset) {
+                plan[i] = Plan::Skip;
                 continue;
             }
             let before = i.checked_sub(1).map(|k| s.entries[k]).filter(|b| b.kind == COLOUR);
@@ -859,7 +912,11 @@ impl Job<'_> {
             return 0;
         }
         let (lu, ru) = (l as usize, r as usize);
-        if self.soft {
+        if let Some(g) = self.own {
+            for y in 2 * top as usize..2 * bottom as usize {
+                g.zeile(y - 2 * t as usize, &mut band[(y - 2 * y0) * 2 * w..][2 * lu..2 * ru]);
+            }
+        } else if self.soft {
             self.soft_ground(band, y0, top, bottom, rows);
         } else {
             for y in top as usize..bottom as usize {
@@ -1372,5 +1429,44 @@ mod tests {
             assert!(red(39) > red(36) && red(39) < red(40) && red(40) < red(43));
             assert_eq!((row[36], row[43]), (c.expand[0x4208], 0xffff_ffff));
         }
+    }
+
+    /// The own ground needs its tiles and the corners; without either the ground is smoothed and the game's waves stay.
+    #[test]
+    fn the_own_ground_replaces_ground_and_waves() {
+        use crate::boden::tests::{kacheln, karte};
+        let wave = Arc::new(Sprite { file: 1, ..Arc::into_inner(full(PICTURE, *WAVES.start(), (8, 8), (0, 0), 0xf800)).unwrap() });
+        let mut s = scene(vec![entry(0, PICTURE, 10, 10)]);
+        draw(&mut s, (10, 10), (8, 8), |_| 0xf800);
+        let mut soft = composer(Ground::Soft, Packs::default(), vec![wave.clone()]);
+        let f = frame(&soft, &s);
+        let soft = soft.compose(&f, Some(&s), None);
+        assert_eq!(at(&soft, 24, 24), 0xff00_00ff);
+
+        let mut c = composer(Ground::Eigen, Packs::default(), vec![wave]);
+        assert!(c.compose(&f, Some(&s), None).pixels == soft.pixels);
+        c.own = Some(Boden::neu(&kacheln(2), 2).unwrap());
+        assert!(c.compose(&f, Some(&s), None).pixels == soft.pixels);
+
+        s.corners = karte((40, 60), (0, 0), |_, _| 0x10);
+        let out = c.compose(&f, Some(&s), None);
+        assert_ne!(at(&out, 24, 24), 0xff00_00ff);
+        // Around the map nothing changes.
+        assert_eq!((at(&out, 7, 20), at(&out, 72, 20)), (at(&soft, 7, 20), at(&soft, 72, 20)));
+        c.waves = true;
+        assert_eq!(at(&c.compose(&f, Some(&s), None), 24, 24), 0xff00_00ff);
+    }
+
+    #[test]
+    fn the_own_ground_can_only_be_chosen_with_tiles() {
+        assert!(Ground::parse(" Eigen") == Ok(Ground::Eigen) && Ground::parse("x").is_err());
+        let mut c = composer(Ground::Hard, Packs::default(), vec![]);
+        let next = |c: &mut Composer| {
+            c.toggle_ground();
+            c.ground
+        };
+        assert_eq!([next(&mut c), next(&mut c)], [Ground::Soft, Ground::Hard]);
+        c.own = Some(Boden::neu(&crate::boden::tests::kacheln(2), 2).unwrap());
+        assert_eq!([next(&mut c), next(&mut c), next(&mut c)], [Ground::Soft, Ground::Eigen, Ground::Hard]);
     }
 }

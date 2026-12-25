@@ -9,7 +9,9 @@
 mod audio;
 #[path = "../../../s4/play/src/keys.rs"]
 mod keys;
+mod boden;
 mod hd;
+mod karte;
 mod room;
 mod hdpack;
 mod autotype;
@@ -1053,7 +1055,7 @@ fn main() {
             "--slot-names" => slot_names = true,
             "--mouse-scroll" => mouse_scroll = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--hd] [--hd-ground soft|hard] [--hd-text sharp|doubled]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
                 println!("                1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
@@ -1066,7 +1068,8 @@ fn main() {
                 println!("  --hd          objects on the map in twice the resolution, from packs made with tools/hd/make_packs.py (S3_HD_DIR, default");
                 println!("                ~/.local/share/s3-native/hd); without packs the game's own, doubled (default off; env S3_HD=1).");
                 println!("                Scroll Lock or the menu key switches it off and on, with Shift the ground");
-                println!("  --hd-ground   soft|hard: the map's ground with --hd, smoothed (default with packs) or doubled (env S3_HD_GROUND)");
+                println!("  --hd-ground   soft|hard|eigen: the map's ground with --hd, smoothed (default with packs), doubled, or drawn anew");
+                println!("                from your own tiles (S3_HD_BODEN=<file>, see s3/README.md; env S3_HD_GROUND)");
                 println!("  --hd-text     sharp|doubled: texts with --hd in twice the resolution (default) or doubled (env S3_HD_TEXT)");
                 std::process::exit(0);
             }

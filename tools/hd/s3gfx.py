@@ -1,15 +1,16 @@
-"""Reads the figures, buildings and shadows in The Settlers III's graphics files (GFX/siedler3_NN.f8007e01f.dat).
+"""Reads the figures, buildings, shadows and ground in The Settlers III's graphics files (GFX/siedler3_NN.f8007e01f.dat).
 
 All numbers are little-endian. File: colour masks for red, green and blue at 0x20, the file's size at 0x30, then the
 offsets of its sections. Section: a 32-bit identifier, 16 bits length, 16 bits count, the offsets of its sequences.
 Sequence: 0x1402 (32 bits), 8 (16 bits), a zero byte, a byte count, the offsets of its graphics from its own start.
 Graphic: 12 (32 bits), width, height, left and top edge (16 bits each), its rows from the next even offset after another
 byte. Row: runs of a byte count and a byte with the gap before them (bits 0-6) and the end of the row (bit 7), then the
-pixels: 16-bit colours in a figure, a byte in the clothes, nothing in a shadow."""
+pixels: 16-bit colours in a figure, a byte in the clothes, nothing in a shadow.
+Ground has no sequences: width, height (16 bits each), 2 more bytes, then all pixels as 16-bit colours."""
 import os
 import struct
 
-FIGURE, CLOTHES, SHADOW = 0x106, 0x3112, 0x5982
+FIGURE, CLOTHES, SHADOW, GROUND = 0x106, 0x3112, 0x5982, 0x2412
 
 
 class FormatError(Exception):
@@ -37,7 +38,7 @@ class GraphicsFile:
             o = struct.unpack_from('<I', data, 0x34 + 4 * i)[0]
             if o + 8 <= len(data):
                 kind, _, n = struct.unpack_from('<IHH', data, o)
-                if kind in (FIGURE, CLOTHES, SHADOW):
+                if kind in (FIGURE, CLOTHES, SHADOW, GROUND):
                     self.sections[kind] = struct.unpack_from(f'<{n}I', data, o + 8)
 
     def count(self, kind):
@@ -83,6 +84,14 @@ class GraphicsFile:
                 if gap & 128:
                     break
         return r
+
+    def ground(self, i):
+        """The colours of a ground picture, row by row."""
+        o = self.sections[GROUND][i]
+        w, h = struct.unpack_from('<HH', self.data, o)
+        if o + 6 + 2 * w * h > len(self.data):
+            raise FormatError(f'ground {i} is not complete')
+        return [self.colour(v) for v in struct.unpack_from(f'<{w * h}H', self.data, o + 6)]
 
     def colour(self, v):
         r = []
