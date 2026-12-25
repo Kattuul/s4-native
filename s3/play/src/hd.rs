@@ -108,6 +108,9 @@ struct Scene {
     pattern: [[u8; 16]; 8],
 }
 
+/// The file of a graphic that lies in none.
+const NO_FILE: u8 = u8::MAX;
+
 #[derive(Default)]
 struct Store {
     /// The start addresses of the graphics files the sprites were found with.
@@ -141,13 +144,15 @@ fn low(v: u32) -> i32 {
 
 /// Reads the graphic at `z`, `offset` bytes into the game's file.
 fn decode(m: Mem, z: u32, file: u8, offset: u32, kind: u8) -> Option<Sprite> {
-    let (w, h) = (m.r16(z + 4) as i32, m.r16(z + 6) as i32);
+    // The game takes the size as signed and draws nothing of a negative one. A figure's
+    // player colour can point into the head of file 03, to 0x48, where the width reads as 0x9630.
+    let (w, h) = (m.r16(z + 4) as i16 as i32, m.r16(z + 6) as i16 as i32);
     let (x, y) = (m.r16(z + 8) as i16 as i32, m.r16(z + 10) as i16 as i32);
     if w > 2048 || h > 2048 {
         return None;
     }
     // There are graphics of no size: nothing to draw.
-    let h = if w == 0 { 0 } else { h };
+    let h = if w <= 0 { 0 } else { h.max(0) };
     let size = [0, 2, 1][kind as usize];
     let mut at = z + 13 + m.r8(z + 12) as u32;
     at += (offset + (at - z)) & 1;
@@ -181,32 +186,39 @@ fn decode(m: Mem, z: u32, file: u8, offset: u32, kind: u8) -> Option<Sprite> {
 }
 
 impl Store {
-    fn sprite(&mut self, c: &Cpu, z: u32, kind: u8) -> Option<u32> {
+    /// The graphic at `z`. A figure without a picture can have a player colour whose address is a leftover value,
+    /// before all the files: the game finds nothing to draw there, so that it is an empty graphic.
+    fn sprite(&mut self, m: Mem, z: u32, kind: u8) -> u32 {
         match self.by_address.entry((z, kind)) {
-            MapEntry::Occupied(e) => Some(*e.get()),
+            MapEntry::Occupied(e) => *e.get(),
             MapEntry::Vacant(e) => {
-                let (file, start) = self.starts.iter().enumerate().filter(|&(_, &a)| a != 0 && a <= z).max_by_key(|&(_, &a)| a)?;
-                let place = (file as u8, z - start, kind);
+                let file = self.starts.iter().enumerate().filter(|&(_, &a)| a != 0 && a <= z).max_by_key(|&(_, &a)| a);
+                let place = file.map_or((NO_FILE, 0, kind), |(file, start)| (file as u8, z - start, kind));
                 let i = match self.by_place.get(&place) {
                     Some(&i) => i,
                     None => {
-                        let Some(sprite) = decode(c.mem, z, place.0, place.1, kind) else {
-                            eprintln!("hd: cannot read graphic {:02} {:#x} kind {kind}", place.0, place.1);
-                            return None;
+                        // One graphic that is left out is hardly seen; a picture without its scene flickers.
+                        let empty = || Sprite { file: place.0, offset: place.1, kind, h: 0, x: 0, y: 0, rows: vec![0], runs: Vec::new(), data: Vec::new() };
+                        let sprite = if file.is_none() {
+                            empty()
+                        } else {
+                            decode(m, z, place.0, place.1, kind).unwrap_or_else(|| {
+                                eprintln!("hd: cannot read graphic {:02} {:#x} kind {kind}", place.0, place.1);
+                                empty()
+                            })
                         };
                         self.sprites.push(Arc::new(sprite));
                         self.by_place.insert(place, self.sprites.len() as u32 - 1);
                         self.sprites.len() as u32 - 1
                     }
                 };
-                e.insert(i);
-                Some(i)
+                *e.insert(i)
             }
         }
     }
 
     /// The lists in drawing order: all shadows, then the figures and buildings, each after its player colour.
-    fn read(&mut self, c: &Cpu, s: &mut Scene) -> Option<()> {
+    fn read(&mut self, c: &Cpu, s: &mut Scene) {
         let (m, o) = (c.mem, c.ebx);
         let table = m.r32(o + 0x5f6b8) + 0x264;
         if (0..70).any(|i| self.starts.get(i as usize) != Some(&m.r32(table + 4 * i))) {
@@ -220,7 +232,7 @@ impl Store {
                 let e = o + 0x20c + 20 * i;
                 let (part, z) = (m.r32(e + 12), m.r32(e + 16));
                 if z != 0 && part != 0 {
-                    let sprite = self.sprite(c, z, SHADOW)?;
+                    let sprite = self.sprite(m, z, SHADOW);
                     s.entries.push(Entry { sprite, kind: SHADOW, x: low(m.r32(e + 4)), y: low(m.r32(e + 8)), light: 255, part, palette: 0 });
                 }
                 i = m.r32(e);
@@ -230,29 +242,31 @@ impl Store {
             let mut i = row;
             for _ in 0..m.r32(o + 0x4b148 + 4 * row).min(8000) {
                 let e = o + 0x14260 + 28 * i;
+                let (part, picture) = (m.r32(e + 16), m.r32(e + 24));
                 let j = m.r32(e + 20);
                 if j != 0 {
                     let t = o + 0x4b534 + 20 * j;
                     let (p, z) = (m.r32(t + 12), m.r32(t + 16));
                     if z != 0 {
-                        let sprite = self.sprite(c, z, COLOUR)?;
-                        let palette = palettes.iter().position(|&q| q == p).unwrap_or_else(|| {
-                            palettes.push(p);
-                            s.palettes.push(std::array::from_fn(|k| m.r16(p + 2 * k as u32) as u16));
-                            palettes.len() - 1
-                        });
-                        s.entries.push(Entry { sprite, kind: COLOUR, x: low(m.r32(t + 4)), y: low(m.r32(t + 8)), light: 255, part: 0x10000, palette: palette as u32 });
+                        let sprite = self.sprite(m, z, COLOUR);
+                        // An empty one without a picture is left out, so that the next figure is not taken for its own.
+                        if self.sprites[sprite as usize].h > 0 || (picture != 0 && part != 0) {
+                            let palette = palettes.iter().position(|&q| q == p).unwrap_or_else(|| {
+                                palettes.push(p);
+                                s.palettes.push(std::array::from_fn(|k| m.r16(p + 2 * k as u32) as u16));
+                                palettes.len() - 1
+                            });
+                            s.entries.push(Entry { sprite, kind: COLOUR, x: low(m.r32(t + 4)), y: low(m.r32(t + 8)), light: 255, part: 0x10000, palette: palette as u32 });
+                        }
                     }
                 }
-                let (part, z) = (m.r32(e + 16), m.r32(e + 24));
-                if z != 0 && part != 0 {
-                    let sprite = self.sprite(c, z, PICTURE)?;
+                if picture != 0 && part != 0 {
+                    let sprite = self.sprite(m, picture, PICTURE);
                     s.entries.push(Entry { sprite, kind: PICTURE, x: low(m.r32(e + 4)), y: low(m.r32(e + 8)), light: m.r32(e + 12), part, palette: 0 });
                 }
                 i = m.r32(e);
             }
         }
-        Some(())
     }
 
     /// A scene nobody uses any more, for its buffers.
@@ -372,10 +386,11 @@ pub fn on_hook(c: &mut Cpu, addr: u32) {
         s.phase = (m.r32(c.edi + 4).wrapping_add(m.r32(c.edi + 8)) & 1) as i32;
         s.pattern = std::array::from_fn(|r| std::array::from_fn(|k| m.r8(PATTERN + 16 * r as u32 + k as u32) as u8));
         let [l, t, r, b] = s.rect;
-        if l < 0 || t < 0 || r > s.stride as i32 || b > height as i32 || l >= r || t >= b || store.read(c, &mut s).is_none() {
-            refused(&format!("rect {:?} of {}x{height}, {} entries read", s.rect, s.stride, s.entries.len()));
+        if l < 0 || t < 0 || r > s.stride as i32 || b > height as i32 || l >= r || t >= b {
+            refused(&format!("rect {:?} of {}x{height}", s.rect, s.stride));
             return;
         }
+        store.read(c, &mut s);
         copy(c, &mut s.ground, pitch * height);
         if CORNERS.load(Relaxed) {
             s.corners.lies(m.view(c.edi, karte::BYTES));
@@ -838,6 +853,8 @@ impl Composer {
                 },
                 // The colour entry before it belongs to something else, a border flag for example, and is drawn by itself.
                 Some(l) if l.clothes.is_none() => plan[i] = Plan::Large,
+                // The game draws no clothes here, as their graphic is empty; the large figure has them all the same.
+                Some(_) if let Some(b) = before.filter(|b| self.sprites[b.sprite as usize].h == 0) => plan[i] = Plan::Dressed(b.palette),
                 _ => {
                     if self.trace && !self.packs.is_empty() && self.missing.insert(e.sprite) {
                         let p = &self.sprites[e.sprite as usize];
@@ -1149,6 +1166,61 @@ mod tests {
     /// More than two bands.
     const H: usize = 60;
     const RECT: [i32; 4] = [4, 3, 36, 57];
+
+    /// The head of a graphic as the game's files have it, one row of one pixel, with this size.
+    fn head(w: i16, h: i16) -> Vec<u8> {
+        let mut b = vec![0; 4];
+        for v in [w, h, 0, 0] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend([1, 0, 1, 128, 7, 0, 0, 0]);
+        b
+    }
+
+    fn decoded(b: &[u8]) -> Option<Sprite> {
+        // At a low address, as the game has them.
+        let m = Mem::IDENTITY;
+        let low = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_32BIT, -1, 0) };
+        assert!(low != libc::MAP_FAILED);
+        unsafe { std::ptr::copy_nonoverlapping(b.as_ptr(), low as *mut u8, b.len()) };
+        let s = decode(m, low as usize as u32, 3, 0x48, COLOUR);
+        unsafe { libc::munmap(low, 4096) };
+        s
+    }
+
+    /// The game draws nothing of a graphic with a negative size, and neither is it an error.
+    #[test]
+    fn a_negative_size_is_an_empty_graphic() {
+        assert_eq!(decoded(&head(1, 1)).unwrap().data, [7]);
+        for (w, h) in [(0x9630u16 as i16, 5), (5, -3), (0, 9)] {
+            let s = decoded(&head(w, h)).unwrap();
+            assert_eq!((s.h, s.rows.len(), s.data.len()), (0, 1, 0), "{w} {h}");
+        }
+        assert!(decoded(&head(2049, 1)).is_none());
+    }
+
+    /// Addresses seen in a real game; the memory there is not read.
+    #[test]
+    fn an_address_before_all_files_is_an_empty_graphic() {
+        let mut s = Store { starts: vec![0, 0x6090_0000], ..Store::default() };
+        let i = s.sprite(Mem::IDENTITY, 0x440e_721f, COLOUR);
+        assert_eq!((s.sprites[i as usize].h, s.sprites[i as usize].file), (0, NO_FILE));
+        assert_eq!(s.sprite(Mem::IDENTITY, 0x2341_915a, COLOUR), i);
+    }
+
+    /// An empty player colour before a figure: the large figure is drawn, with its clothes if it has some.
+    #[test]
+    fn a_figure_with_empty_clothes_stays_large() {
+        let g = |offset, clothes| Graphic { offset, clothes, kind: 1, at: (0, 0), size: (2, 2), pixels: vec![255; if clothes == 0 { 16 } else { 24 }] };
+        let sprites = vec![full(COLOUR, 0x48, (0, 0), (0, 0), 0), full(PICTURE, 5, (4, 4), (0, 0), 1), full(PICTURE, 6, (4, 4), (0, 0), 1)];
+        let packs = Packs::from_bytes(10, &pack(&[g(5, 0), g(6, 9)]));
+        let mut c = composer(Ground::Hard, packs, sprites);
+        let s = scene(vec![entry(0, COLOUR, 9, 9), entry(1, PICTURE, 9, 9), entry(0, COLOUR, 9, 9), entry(2, PICTURE, 9, 9)]);
+        let _ = c.compose(&frame(&c, &s), Some(&s), None);
+        let plan = c.plan(&s, false);
+        assert!(matches!(plan[1], Plan::Large));
+        assert!(matches!(plan[3], Plan::Dressed(0)));
+    }
 
     /// A map with a ground of many colours; the game's picture of it has another colour outside the map.
     fn scene(entries: Vec<Entry>) -> Scene {
