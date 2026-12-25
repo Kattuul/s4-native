@@ -21,7 +21,7 @@ from typing import Mapping, Sequence
 FILTER = ("none", "scale2x", "hq2x")
 SKALIERUNG = ("pixelart", "linear", "nearest", "integer")
 BILDRATE = ("auto", "60")
-HD_BODEN = ("soft", "hard")
+HD_BODEN = ("soft", "hard", "eigen")
 
 # Dateien, die tools/hd/make_packs.py erzeugt.
 HD_DATEIEN = tuple(
@@ -30,6 +30,8 @@ HD_DATEIEN = tuple(
 # Die Fassung der S3.EXE, die s3play kennt (s3/play/src/slotmenu.rs).
 EXE_SHA256 = "00a925cfdcfc3349b5d0f3b8a4c312f01b813e363b4464f6f3d6de17804d950b"
 
+# Kantenlänge in Punkten und Zahl der Geländearten in der Datei mit den Bodenkacheln.
+BODEN_KANTE, BODEN_ARTEN = 256, 11
 STARTMARKE = "=== Spielstart "
 PROTOKOLL_GRENZE = 2 * 1024 * 1024
 PROTOKOLL_REST = 512 * 1024
@@ -73,6 +75,7 @@ class Pfade:
     protokoll: Path
     sperre: Path
     hd_orte: tuple[Path, ...]
+    boden: Path
 
     @classmethod
     def ermitteln(cls, wurzel: Path, env: Mapping[str, str] | None = None) -> "Pfade":
@@ -82,6 +85,7 @@ class Pfade:
         """
         env = os.environ if env is None else env
         zustand = _xdg(env, "XDG_STATE_HOME", ".local/state") / "s3-native"
+        daten = _xdg(env, "XDG_DATA_HOME", ".local/share") / "s3-native/hd"
         spiel, hd = env.get("S3_LAUNCHER_SPIEL"), env.get("S3_HD_DIR")
         return cls(
             skript=Path(env.get("S3_LAUNCHER_STARTSKRIPT") or wurzel / "s3/launcher/s3-starten.sh").absolute(),
@@ -93,8 +97,9 @@ class Pfade:
             sperre=zustand / "s3-launcher.lock",
             hd_orte=(
                 *([Path(hd).absolute()] if hd else []),
-                _xdg(env, "XDG_DATA_HOME", ".local/share") / "s3-native/hd",
+                daten,
             ),
+            boden=Path(env.get("S3_HD_BODEN") or daten / "ground.bin").absolute(),
         )
 
 
@@ -347,9 +352,34 @@ def hd_pruefen(ordner: Path) -> HdPakete | None:
     return HdPakete(ordner, tuple(fehlend), tuple(beschaedigt))
 
 
+def hd_auswahl(orte: Sequence[Path]) -> list[Path]:
+    """Alle Ordner mit Paketen: die Orte selbst und ihre direkten Unterordner."""
+    gefunden = []
+    for ort in orte:
+        try:
+            unterordner = sorted(o for o in ort.iterdir() if o.is_dir())
+        except OSError:
+            unterordner = []
+        gefunden += [o for o in (ort, *unterordner) if hd_pruefen(o)]
+    return list(dict.fromkeys(gefunden))
+
+
 def hd_suchen(gespeichert: str, orte: Sequence[Path]) -> HdPakete | None:
-    kandidaten = ([Path(gespeichert)] if gespeichert else []) + list(orte)
-    return next((p for p in map(hd_pruefen, kandidaten) if p), None)
+    if gespeichert and (pakete := hd_pruefen(Path(gespeichert))):
+        return pakete
+    return next((p for p in map(hd_pruefen, hd_auswahl(orte)) if p), None)
+
+
+def boden_pruefen(datei: Path) -> bool:
+    """Prüft Kopf und Größe der Bodenkacheln (Format: s3/play/src/boden.rs)."""
+    try:
+        with open(datei, "rb") as f:
+            return (
+                f.read(8) == struct.pack("<II", BODEN_KANTE, BODEN_ARTEN)
+                and os.fstat(f.fileno()).st_size == 8 + BODEN_ARTEN * BODEN_KANTE**2 * 4
+            )
+    except OSError:
+        return False
 
 
 def spielordner_gueltig(ordner: Path) -> bool:
@@ -372,6 +402,8 @@ class Lage:
     spiel: Path | None = None
     exe_bekannt: bool = False
     hd: HdPakete | None = None
+    hd_auswahl: tuple[Path, ...] = ()
+    boden: Path | None = None
 
     @property
     def startbereit(self) -> bool:
@@ -388,6 +420,8 @@ def lage_pruefen(e: Einstellungen, p: Pfade) -> Lage:
         spiel=spiel,
         exe_bekannt=spiel is not None and exe_bekannt(spiel),
         hd=hd_suchen(e.hd_ordner, p.hd_orte),
+        hd_auswahl=tuple(hd_auswahl(p.hd_orte)),
+        boden=p.boden if boden_pruefen(p.boden) else None,
     )
 
 
@@ -395,7 +429,7 @@ def lage_pruefen(e: Einstellungen, p: Pfade) -> Lage:
 
 
 def wirksam(
-    e: Einstellungen, hd_da: bool, monitore: Sequence[Monitor] = ()
+    e: Einstellungen, hd_da: bool, monitore: Sequence[Monitor] = (), boden_da: bool = True
 ) -> Einstellungen:
     """Löst Kombinationen auf, die s3play ablehnt; die Auswahl selbst bleibt gespeichert."""
     e = replace(e, hd=e.hd and hd_da)
@@ -404,6 +438,8 @@ def wirksam(
         e = replace(e, filter="none", skalierung=skalierung)
     elif e.skalierung == "integer":
         e = replace(e, filter="none")
+    if e.hd_boden == "eigen" and not boden_da:
+        e = replace(e, hd_boden="soft")
     if not monitor_angeschlossen(e.monitor, monitore):
         e = replace(e, monitor="largest")
     return e
@@ -428,10 +464,12 @@ def argumente(e: Einstellungen) -> list[str]:
     return a
 
 
-def _zusatz(hd_ordner: Path | None) -> dict[str, str]:
+def _zusatz(hd_ordner: Path | None, boden: Path | None) -> dict[str, str]:
     if hd_ordner is None:
         return {}
     return {
+        # Auch bei weichem und hartem Boden: Im Spiel lässt sich zwischen allen wechseln.
+        **({"S3_HD_BODEN": str(boden)} if boden else {}),
         "S3_HD_DIR": str(hd_ordner),
         # Vulkan braucht für das Hochladen der doppelt großen Bilder deutlich länger.
         "SDL_RENDER_DRIVER": "opengl,vulkan,software",
@@ -439,7 +477,8 @@ def _zusatz(hd_ordner: Path | None) -> dict[str, str]:
 
 
 def umgebung(
-    e: Einstellungen, hd_ordner: Path | None, basis: Mapping[str, str] | None = None
+    e: Einstellungen, hd_ordner: Path | None, basis: Mapping[str, str] | None = None,
+    boden: Path | None = None,
 ) -> dict[str, str]:
     """Von S3_*/S4_* bleiben nur Schriftpfade und Programm, der Rest könnte die Auswahl ändern."""
     basis = os.environ if basis is None else basis
@@ -452,7 +491,7 @@ def umgebung(
     env.pop("LD_LIBRARY_PATH", None)
     # Das Spiel startet in einem anderen Ordner, relative Pfade gälten dort nicht.
     env.update({k: os.path.abspath(env[k]) for k in behalten if env.get(k)})
-    env.update(_zusatz(hd_ordner if e.hd else None))
+    env.update(_zusatz(hd_ordner if e.hd else None, boden))
     return env
 
 
@@ -489,12 +528,15 @@ STOERENDE_VARIABLEN = (
 
 def befehl_text(
     e: Einstellungen, p: Pfade, spiel: Path | None, hd_ordner: Path | None,
-    home: str | None = None,
+    home: str | None = None, boden: Path | None = None,
 ) -> str:
     """Startbefehl zum Einfügen ins Terminal; dort gesetzte Variablen ändern die Auswahl nicht."""
     home = home or os.environ.get("HOME") or str(Path.home())
     ohne = ["env", *(teil for v in STOERENDE_VARIABLEN for teil in ("-u", v))]
-    werte = {"S3_LAUNCHER_PROGRAMM": str(p.programm), **_zusatz(hd_ordner if e.hd else None)}
+    werte = {
+        "S3_LAUNCHER_PROGRAMM": str(p.programm),
+        **_zusatz(hd_ordner if e.hd else None, boden),
+    }
     zusatz = [f"{k}={_mit_home(v, home)}" for k, v in werte.items()]
     return " ".join(ohne + zusatz + [_mit_home(t, home) for t in befehl(e, p, spiel)])
 
@@ -623,7 +665,7 @@ def starten(e: Einstellungen, p: Pfade, lage: Lage) -> Lauf:
             p.protokoll.parent.mkdir(parents=True, exist_ok=True)
             protokoll_kuerzen(p.protokoll)
             ausgabe = p.protokoll.open("ab")
-            zeile = befehl_text(e, p, lage.spiel, hd_ordner)
+            zeile = befehl_text(e, p, lage.spiel, hd_ordner, boden=lage.boden)
             ausgabe.write(f"\n{STARTMARKE}{zeile}\n".encode())
             ausgabe.flush()
             mit_protokoll = True
@@ -633,7 +675,10 @@ def starten(e: Einstellungen, p: Pfade, lage: Lage) -> Lauf:
             prozess = subprocess.Popen(
                 b,
                 cwd=p.skript.parent,
-                env={**umgebung(e, hd_ordner), "S3_LAUNCHER_PROGRAMM": str(p.programm)},
+                env={
+                    **umgebung(e, hd_ordner, boden=lage.boden),
+                    "S3_LAUNCHER_PROGRAMM": str(p.programm),
+                },
                 stdin=subprocess.DEVNULL,
                 stdout=ausgabe,
                 stderr=subprocess.STDOUT,

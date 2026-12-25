@@ -11,6 +11,7 @@ German. It does not install, build or change the game.
 - Python 3.10 or newer, PyGObject, GTK 4 and libadwaita. It has been run with GTK 4.24 and libadwaita 1.10 on Bazzite; older
   versions have not been tried.
 - for HD graphics, the packs from `tools/hd/make_packs.py`. Without them the HD choice is disabled.
+- for the redesigned HD ground, a tile file (`ground.bin`, see [../README.md](../README.md)). Without it the soft ground is used.
 
 ## Start
 
@@ -20,7 +21,9 @@ s3/launcher/s3-launcher.sh
 
 At the first start, choose the game folder. The launcher looks for `s3play` in `target/<host triple>/release`, then in
 `target/release`; for HD packs in the folder chosen under "Erweitert", then `S3_HD_DIR`, then
-`~/.local/share/s3-native/hd`. Its settings are in `~/.config/s3-native/s3-launcher.conf`, the output of the game in
+`~/.local/share/s3-native/hd` and its subfolders. If there are several folders with packs, "Grafikpakete" under "Erweitert"
+switches between them. "HD-Boden" there chooses the ground: soft, hard or redesigned. The tiles for the redesigned one are
+read from `~/.local/share/s3-native/hd/ground.bin`. Its settings are in `~/.config/s3-native/s3-launcher.conf`, the output of the game in
 `~/.local/state/s3-native/s3-launcher.log`.
 
 Without the window: `s3/launcher/s3-starten.sh [options of s3play] /path/to/the/game`. That script, which the launcher uses
@@ -31,6 +34,8 @@ too, also looks for the bitmap font for the menus in an installed Proton. If the
 | `S3_LAUNCHER_SPIEL` | Game folder, if none is chosen |
 | `S3_LAUNCHER_PROGRAMM` | Another `s3play` |
 | `S3_LAUNCHER_STARTSKRIPT` | Another start script (for tests) |
+| `S3_HD_DIR` | Another folder with HD packs, if none is chosen |
+| `S3_HD_BODEN` | Another file with ground tiles |
 | `S4_BITMAP_FONT_DIR`, `S4_FONT` | Fonts, instead of the ones found |
 
 Other `S3_*` and `S4_*` variables are not passed on to the game, because they could contradict the choice in the window.
