@@ -5,13 +5,17 @@ so far, and the places where checks are weaker are listed at the end.
 
 ## 1. Instruction conformance (`tools/test_x86.sh`)
 
-For every distinct instruction *form* that occurs in the translated modules (about 7,000: operation,
+For every distinct instruction *form* that occurs in the translated modules (operation,
 operand and addressing shape, immediate class), the test runs the instruction on the processor (under
 Wine, 32-bit) and as translated Rust, from the same random registers, flags, memory and x87 state, and
 requires equal registers, defined flags, memory window and x87 state (registers, tags, TOP, condition
-codes, exception flags). Hundreds of thousands of runs per pass.
+codes, exception flags).
+
+The original project ran it with The Settlers IV (about 7,000 forms, hundreds of thousands of runs per pass). In this fork
+the cases come from `S3.EXE` and `ir50_32.dll`; **that has not been run yet**.
 
 ```sh
+S3_GAME=/path/to/the/s3/game tools/test_x86.sh   # another game folder than extracted/s3
 tools/test_x86.sh                      # regenerate cases from the game's modules if missing, then run
 S4_X86_ITERS=200 tools/test_x86.sh     # more runs per form
 S4_X86_ONLY=fsub tools/test_x86.sh     # one mnemonic
@@ -21,8 +25,7 @@ REGEN=1 tools/test_x86.sh              # regenerate the cases
 Excluded on purpose (see [`s4/docs/lift.md`](../s4/docs/lift.md)): flags the manuals call undefined,
 divide errors, x87 values outside the normal range, forms that do not occur in the game.
 
-**Coverage is per module.** The default case list comes from `S4_Main.exe` and its DLLs. Modules added
-later bring new forms: translating `binkw32.dll` introduced `fsin`, `fcos`, `fpatan` and others the game
+**Coverage is per module.** Modules added later bring new forms: in The Settlers IV, translating `binkw32.dll` introduced `fsin`, `fcos`, `fpatan` and others the game
 itself never executes, and a bug in them (below) went unnoticed until the sound was wrong. To check
 another module: `target/<host>/release/lift cases s4/x86test/src/cases.rs <module.dll>`, then run with
 `S4_X86_FROM`/`S4_X86_TO` around the segment-register push/pop forms, which crash the native side by
@@ -46,38 +49,25 @@ A regression test covers the argument-reduction bug that corrupted Bink's audio.
 - `s4/formats-clean`: its own test suite (`cargo test` inside that directory): specification vectors for every
   format, plus the review and differential-fuzzing record in its `REVIEW.md`.
 
-## 4. Original under Wine versus native
+## 4. The Settlers III
 
-`tools/wine_session.sh` drives the **original** game under Wine through the same click sequence the
-`S4_AUTOCLICK` switch gives the native program, on a private headless display (`tools/headless.sh`),
-and screenshots it; `tools/compare_frames.py` compares frames. Results so far: the main menu differs
-only in GDI text; the start of a match differs in text and in animations driven by the clock
-(swaying grass, butterflies). Scripted camera moves match the original's positions.
+These need no game files, except that the `s3-play` tests need the translated code to be there (`tools/lift_s3.sh`):
 
 ```sh
-tools/headless.sh tools/wine_session.sh logs/wine       # original
-S4_AUTOCLICK="631,219@30;548,419@40;702,547@50;702,547@60;702,547@70" \
-  S4_FRAME_DUMP=logs/native.ppm S4_FRAME_AT=100 target/<host>/release/s4play extracted/s4
+HOST=$(rustc -vV | sed -n 's/host: //p')
+cargo test --release --target "$HOST" -p s3-play            # front end: display, input, slot names, graphics
+cargo test --release --target "$HOST" -p s4-x87 --lib
+cargo test --release --target "$HOST" -p s4-formats-clean
+python3 tools/hd/test_packs.py                              # graphics packs (needs Pillow)
+python3 s3/launcher/tests/test_kern.py                      # launcher
+bash s3/launcher/tests/oberflaechentest.sh                  # launcher window, on a private display
 ```
 
-## 5. Audio and video against a reference decoder
-
-`ffmpeg` is used **only as a test oracle**: decode a `.bik` video's audio with it, run the game with
-`S4_BINK_DUMP=file` to capture what the translated Bink hands to the sound system, and compare sample
-by sample. For `UbiSoft_Logo.bik` the two are identical. This is how the x87 argument-reduction bug was
-found: the output was close to the reference and noisy, which pointed at table generation, not at the
-decoder logic. `S4_AUDIO_DUMP` captures the final mix for level checks without a speaker.
-
-## 6. LAN
-
-`tools/lan_test.sh` creates a virtual network between two network namespaces (no root needed), starts
-two instances, creates a game on one, discovers and joins from the other, readies both and plays the
-start of a match. Used to find the Winsock and `setjmp` problems; run it after changes there.
+CI runs all but the `s3-play` and launcher tests, and checks that everything compiles with placeholders for the translated code.
+`S4_AUTOCLICK`, `S4_FRAME_DUMP` and `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.md)) script the game and capture its picture and
+sound; `tools/headless.sh` runs it on a private display.
 
 ## What is not covered
 
-- Only parts of the game have been *played*; there is no whole-game replay comparison against the
-  original yet.
-- Animations cannot be compared pixel by pixel without a shared clock.
-- Text: Liberation Sans stands in for Arial.
-- Real two-machine LAN, other CPU architectures and operating systems.
+- Only parts of the game have been *played*; there is no whole-game replay comparison against the original.
+- LAN between two real machines, other CPU architectures and operating systems.

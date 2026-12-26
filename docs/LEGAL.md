@@ -8,27 +8,28 @@ advice for your jurisdiction.
 This project owns no rights to *The Settlers III* or *The Settlers IV* and claims none. The project
 exists to preserve the games. This fork is about The Settlers III: its maintainer legally bought *The Settlers III Ultimate
 Collection* from GOG.com and wants to keep playing it on current systems. The maintainer has no copy of The Settlers IV. The
-code for that game comes from the original project, [rengare/s4-native](https://github.com/rengare/s4-native), whose author
-bought both games from GOG.com.
+shared code under `s4/` comes from the original project, [rengare/s4-native](https://github.com/rengare/s4-native), whose author
+bought both games from GOG.com. The program for The Settlers IV is no longer in the tree; earlier versions of it remain in the
+Git history.
 
-The project supplies no game files and works only with an original copy of the supported GOG versions (S3 Ultimate
-Collection 1.60, S4 2.50.1516). Rights holders who object to something in this repository can contact the maintainer,
+The project supplies no game files and works only with an original copy of the supported GOG version (The Settlers III
+Ultimate Collection 1.60). Rights holders who object to something in this repository can contact the maintainer,
 [Kattuul](https://github.com/Kattuul), on GitHub, and it will be looked at promptly.
 
 ## What this project is
 
 A program that runs *The Settlers III Ultimate Collection* from **your own copy of the game** on a modern Linux desktop by
-translating the game's machine code to Rust on your machine and supplying the Windows functions the game expects. The same
-tools can do this for *The Settlers IV Gold*, the game the original project began with. It is **not a clean-room reimplementation**: the original executables were analysed
+translating the game's machine code to Rust on your machine and supplying the Windows functions the game expects. The tools
+were first written for *The Settlers IV Gold*, the game the original project began with. It is **not a clean-room reimplementation**: the original executables were analysed
 (disassembly, decompiler output, run-time observation) and are translated mechanically. A clean-room
 project would have had to avoid exactly that. The consequences are deliberate:
 
 - Anything built from the translation contains code derived from the game. The repository therefore
-  does not contain it, and a built `s3play` or `s4play` should be treated like the game's own files: do not share it.
+  does not contain it, and a built `s3play` should be treated like the game's own files: do not share it.
 - Apart from the single instructions quoted in the analysis notes (see below), the repository contains only code and text written for this project: the lifter, the runtime, the
   host layer, the front end, the tests, the tools and this documentation.
-- `tools/lift/functions/*.tsv` (S4 only; The Settlers III is translated without a function list) list the start addresses of the functions of the supported build (plain
-  numbers, produced with a decompiler's help, no names, no code).
+- The Settlers III is translated without a function list. Lists for The Settlers IV (`tools/lift/functions/*.tsv`: start
+  addresses, plain numbers produced with a decompiler's help, no names, no code) were removed; they remain in the Git history.
 - `tools/lift_s3.sh` names instruction addresses of `S3.EXE` and a few constants, so that the translated game can read screen
   sizes from guest memory and call the host at certain points. They are addresses and numbers, no code.
 - `tools/lift/S3.EXE.patch.tsv` changes one place of `S3.EXE` before it is translated (where a building site shows "0 %
@@ -36,8 +37,8 @@ project would have had to avoid exactly that. The consequences are deliberate:
   replacement bytes, which were written for this project but do the same calls as the original in another order. Up to
   2026-12-24 the file held the original bytes instead of the checksum; they remain in the Git history.
 - The analysis notes in `docs/ziel1-*.md` quote single instructions of `S3.EXE`.
-- `tools/lift_all.sh` (S4) names six instruction addresses whose screen-size values the translated GfxEngine reads from
-  guest memory instead of having them baked in. They are addresses and numbers, no code.
+- `tools/lift_all.sh`, removed with the program for The Settlers IV, named six instruction addresses of its GfxEngine. They
+  are addresses and numbers, no code, and remain in the Git history.
 - It contains one library derived from the *file formats* of The Settlers IV, `s4/formats-clean`, written in a
   **clean-room process**: one side wrote a specification and test vectors from observation of the formats
   (synthetic input files and expected results; no code, names or addresses; the terrain tables are constants taken from the game); a separate implementer (an AI coding agent running in a
@@ -48,14 +49,14 @@ project would have had to avoid exactly that. The consequences are deliberate:
   is evidence of independence, not a guarantee, and the specification side had read the original's code.
 - Earlier versions of the original project contained hand-written ports of single engine functions written from the
   disassembly. They were **removed** from the tree; they remain only in the history of its private repository.
-  The program that runs the game (`s4/play`) uses none of them.
+  The program that runs the game (`s3/play`) uses none of them.
 
 ## What the repository contains and what it does not
 
 | In the repository | Not in the repository (git-ignored, local only) |
 |---|---|
 | Lifter, runtime, host, front end, tests, tools, docs, the clean-room format library | The game's executables, DLLs, data files, installers (`extracted/`) |
-| Cargo manifests of the generated crates | The generated Rust (`s3/lifted/*/src/`, `s4/lifted/*/src/`: for The Settlers III also the Indeo video codec `ir50_32.dll` of the game, translated like the executable) |
+| Cargo manifests of the generated crates | The generated Rust (`s3/lifted/*/src/`: `S3.EXE` and also the Indeo video codec `ir50_32.dll` of the game, translated like the executable) |
 | `tools/hd`, which makes larger graphics for `s3play --hd` from your copy | Those graphics (`*.s3hd`): they are derived from the game's, treat them like the game's own files |
 | `tools/hd/render_grass.py`, `render_ground.py` and `make_ground.py`, which make the tiles of `--hd-ground eigen` | The rendered tiles and `ground.bin`: their colours come from the game's ground, treat them like the packs |
 | | Decompiler output and Ghidra projects (`export/`, `ghidra/`) |

@@ -61,8 +61,8 @@ project must not look like an official product.
 
 - [EVIDENZREGISTER.md](EVIDENZREGISTER.md) (German) records what was tested, how, and where the limits are.
 - [s3/README.md](s3/README.md) describes every option and its known limits.
-- The Settlers IV cannot be tested in this fork: the maintainer has no copy of it. Changes to shared code must therefore
-  keep its behaviour the same by default.
+- The Settlers IV is not part of this fork: the maintainer has no copy of it, and its program has been removed. The shared
+  code under `s4/` stays because `s3play` runs on it; only The Settlers III is tested.
 
 ## Product Principles
 

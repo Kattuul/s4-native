@@ -1,7 +1,6 @@
 # The Settlers III
 
-`s3play` runs the GOG edition of *The Settlers III* (Ultimate Collection 1.60) the same way `s4play` runs
-*The Settlers IV*: `S3.EXE` is translated to Rust on your machine by `tools/lift` and runs on the host layer
+`s3play` runs the GOG edition of *The Settlers III* (Ultimate Collection 1.60) without Wine: `S3.EXE` is translated to Rust on your machine by `tools/lift` and runs on the host layer
 (`s4/host`), with an SDL3 window, mouse, keyboard and sound. You need your own copy of the game; nothing from it
 is in this repository.
 
@@ -28,8 +27,7 @@ parallel; each rustc process needs about 1 GB. Measured on 14 cores (clean build
 Pick `-j` as about the free memory in GB divided by 1.2. (As one crate it took 45 minutes and did not fit in 16 GB.)
 
 macOS (Apple Silicon, experimental): `brew install sdl3`, then the same commands with `--target aarch64-apple-darwin`;
-start the program with `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib` set. An 8 GB M1 builds at `-j3` (S4 11 min,
-then S3 27 min) and plays the intro; window input and sound there have been tried less than on Linux.
+start the program with `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib` set. An 8 GB M1 builds at `-j3` (27 min) and plays the intro; window input and sound there have been tried less than on Linux.
 
 `s3play --resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720` picks one of the game's own three screen modes (default `auto`: the
 biggest that fits the desktop). The game's `Resolution` setting is written to the registry for you.

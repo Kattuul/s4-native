@@ -5,7 +5,7 @@ Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. S
 ## Schutz und Veröffentlichung
 - Ausschließlich eigene, legal erworbene Spieledateien verwenden.
 - Niemals Installer, Spiel-Binaries, DLLs, Spieldaten, Savegames, Screenshots, Logs oder lokal erzeugten Lift-Code committen.
-- Gebaute `s3play`- und `s4play`-Binaries nicht veröffentlichen; siehe `docs/LEGAL.md`.
+- Gebaute `s3play`-Binaries nicht veröffentlichen; siehe `docs/LEGAL.md`.
 - Vor jedem Commit Diff und Dateiliste prüfen; externe Veröffentlichung nur mit ausdrücklichem Auftrag.
 
 ## Architektur erhalten

@@ -5,8 +5,8 @@ Wine or Proton, and adapts it to modern hardware: widescreen, monitors above 60 
 It plays the original game from **your own copy**; the game itself is not in this repository.
 
 *Auf Deutsch: Dieser Fork bringt **Die Siedler III** ohne Wine und Proton auf aktuelle Linux-Systeme und passt das Spiel
-an moderne Hardware an. Eine eigene, legal erworbene Kopie des Spiels (GOG) ist Voraussetzung. Die Siedler IV wird hier
-nicht weiterentwickelt und nicht getestet.*
+an moderne Hardware an. Eine eigene, legal erworbene Kopie des Spiels (GOG) ist Voraussetzung. Die Siedler IV ist nicht
+Teil dieses Forks.*
 
 > **You need your own copy of the game to build or run this.** The program is built *from* your copy's `S3.EXE` and plays
 > *with* its data. The game is sold, for example, [at GOG](https://www.gog.com/en/game/the_settlers_3_ultimate_collection).
@@ -19,9 +19,9 @@ that concentrates on The Settlers III, but keeps the name and the code it is bui
 
 - **The Settlers III needs the shared code.** The directories `s4/host`, `s4/x86` and `s4/x87` are named after the first
   game, but `s3play` runs on them too. They cannot simply be removed.
-- **The Settlers IV itself is not worked on here.** The maintainer of this fork neither plays nor owns it, so nothing in this fork
-  is tested with it. Its program and documentation are still in the tree, as they came from the original project; its launcher has been removed.
-  If you want to play The Settlers IV, use [rengare/s4-native](https://github.com/rengare/s4-native), the original project.
+- **The Settlers IV itself is not part of this fork.** Its maintainer neither plays nor owns it. The program for it, its
+  launcher and its build scripts are no longer in the tree. If you want to play The Settlers IV, use
+  [rengare/s4-native](https://github.com/rengare/s4-native), the original project.
 
 ## Quick start
 
@@ -45,8 +45,6 @@ target/<host triple>/release/s3play /path/to/the/s3/game
 `<host triple>` is usually `x86_64-unknown-linux-gnu`. A clean build takes about 5 to 12 minutes, depending on `-j`.
 After an update, run `tools/lift_s3.sh` again before you build. Back up the game's `Save/` folder before you try things
 out: the game saves into its own folder, and without `--slot-names` a click on a slot overwrites it without asking.
-
-(`tools/setup.sh` and `tools/install_*.sh` are for The Settlers IV only.)
 
 ## What this fork adds
 
@@ -85,21 +83,21 @@ The game is a 32-bit Windows program. A lifter (`tools/lift`) translates its exe
 Rust, on your machine and from your files. A runtime (`s4/x86`, `s4/x87`) gives that code a 32-bit address space and
 exact integer and floating-point arithmetic. A host layer (`s4/host`) supplies what the game expects from Windows, such as
 files, threads, DirectDraw, sound and DirectPlay. A small SDL3 front end (`s3/play`) provides the window, input and audio
-output. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), which uses The Settlers IV as its example.
+output. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Repository map
 
-| Path | What it is | Used by |
-|---|---|---|
-| `s3/play` | `s3play`, the program that runs The Settlers III | S3 |
-| `s3/launcher` | Launcher window for `s3play` (Python, GTK 4) | S3 |
-| `s3/lifted/*` | Crates the lifter fills in locally (sources are git-ignored) | S3 |
-| `tools/lift`, `tools/lift_s3.sh` | The x86 → Rust lifter, and its driver for The Settlers III | S3, S4 (the driver: S3) |
-| `s4/host`, `s4/x86`, `s4/x87` | Windows environment and runtime for the translated code | S3, S4 |
-| `s4/play`, `s4/lifted/*` | Program and crates of The Settlers IV | S4 |
-| `s4/gpu` | GPU drawing for The Settlers IV; `s4/host` needs it to build | S4 |
-| `s4/formats-clean` | Clean-room library for file formats of The Settlers IV; `s4/host` needs it to build | S3, S4 |
-| `s4/difftest`, `s4/x86test` | Tests against the original binaries and the processor | development |
+| Path | What it is |
+|---|---|
+| `s3/play` | `s3play`, the program that runs The Settlers III |
+| `s3/launcher` | Launcher window for `s3play` (Python, GTK 4) |
+| `s3/lifted/*` | Crates the lifter fills in locally (sources are git-ignored) |
+| `tools/lift`, `tools/lift_s3.sh` | The x86 → Rust lifter, and its driver for The Settlers III |
+| `tools/hd` | Makes the larger graphics for `s3play --hd` from your copy |
+| `s4/host`, `s4/x86`, `s4/x87` | Windows environment and runtime for the translated code |
+| `s4/gpu` | GPU drawing, written for The Settlers IV; `s4/host` needs it to build |
+| `s4/formats-clean` | Clean-room library for file formats of The Settlers IV; `s4/host` needs it to build |
+| `s4/difftest`, `s4/x86test` | Development: tests against original binaries and the processor |
 
 ## Documentation
 
@@ -115,16 +113,16 @@ For The Settlers III:
 - [docs/BUILDING.md](docs/BUILDING.md): requirements, building, troubleshooting
 - [docs/LEGAL.md](docs/LEGAL.md): what the repository contains and what it does not
 
-From the original project, written mainly about The Settlers IV: [RUNNING](docs/RUNNING.md),
-[ARCHITECTURE](docs/ARCHITECTURE.md), [TESTING](docs/TESTING.md), [STATUS](docs/STATUS.md),
-[lift.md](s4/docs/lift.md) and [host.md](s4/docs/host.md).
+How it works inside, begun by the original project: [ARCHITECTURE](docs/ARCHITECTURE.md), [RUNNING](docs/RUNNING.md)
+(debugging switches), [TESTING](docs/TESTING.md), [STATUS](docs/STATUS.md), [lift.md](s4/docs/lift.md) and
+[host.md](s4/docs/host.md).
 
 ## Origin and credits
 
 The lifter, the runtime, the host layer and the first version of `s3play` come from
 [rengare/s4-native](https://github.com/rengare/s4-native). This repository was forked from
-[RouHim/s4-native](https://github.com/RouHim/s4-native), itself a fork of rengare's project. Its launcher for The Settlers IV
-is not part of this repository any more. Without this work there would be no fork for The Settlers III.
+[RouHim/s4-native](https://github.com/RouHim/s4-native), itself a fork of rengare's project. Its program and launcher for
+The Settlers IV are not part of this repository any more. Without this work there would be no fork for The Settlers III.
 
 ## Legal status
 

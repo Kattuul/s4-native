@@ -10,8 +10,4 @@ if [[ -z "${WINE:-}" ]]; then
 fi
 export CARGO_TARGET_I686_PC_WINDOWS_GNU_RUNNER="$WINE"
 export WINEPREFIX="${WINEPREFIX:-$PWD/target/wineprefix}" WINEDEBUG="${WINEDEBUG:--all}"
-# Game DLLs the tests load (from the user's extracted copy; target/ is not in git).
-deps=target/i686-pc-windows-gnu/release/deps
-mkdir -p "$deps"
-cp -u extracted/s4/Exe/binkw32.dll "$deps/" 2>/dev/null || echo "note: extracted/s4/Exe/binkw32.dll missing, video tests will fail" >&2
 exec cargo test --release "$@"

@@ -146,7 +146,7 @@ WP4 soll insbesondere den Aktiv-Block `0x730f08–0x730f40`, seine Layout-Metrik
 Konkrete Patch-Hypothesen aus dem SA-Bericht werden hier nicht übernommen. Vor einer minimalen Patchstrategie sind WP4, WP5 und das abschließende Coding-Gate erforderlich. Der S4-Quelltext bleibt Referenzhypothese:
 
 - `s3/play/src/main.rs:895` nennt `(640,480)`, `(800,600)`, `(1024,768)`; `:926` schreibt `Resolution`.
-- `s4/play/src/display.rs:11-14` beschreibt einen S4-Modus-4-Tabelleneintrag; `:24`, `:27` und `:35` enthalten S4-Modi, Widescreen-Slot und `SIZE_TABLE=0x665b48` für `S4_Main.exe`.
+- `s4/play/src/display.rs:11-14` (Stand `6e7a020`, seitdem mit dem Siedler-IV-Programm entfernt) beschreibt einen S4-Modus-4-Tabelleneintrag; `:24`, `:27` und `:35` enthalten S4-Modi, Widescreen-Slot und `SIZE_TABLE=0x665b48` für `S4_Main.exe`.
 - `s4/host/src/ddraw.rs:30` enthält `set_desired_mode`, `:252` eine weitere Modusliste und `:300` eine 60-Hz-Annahme.
 
 Diese Quelltexte beweisen kein Verhalten der S3.EXE.

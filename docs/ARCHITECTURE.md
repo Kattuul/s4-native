@@ -3,17 +3,19 @@
 ```
  your copy of the game                         this repository (hand-written)
  ─────────────────────                         ──────────────────────────────
- S4_Main.exe, *.dll  ──► tools/lift ──► s4/lifted/*  (generated locally, git-ignored)
+ S3.EXE, ir50_32.dll ──► tools/lift ──► s3/lifted/*  (generated locally, git-ignored)
                                               │
                                               ▼  calls into
                               s4/x86  s4/x87     CPU state, memory, MMX, software FPU
                                               │
                                               ▼  imports resolved by
-                                  s4/host        Windows, DirectDraw, GDI, Winsock, Miles, Bink glue
+                                  s4/host        Windows, DirectDraw, GDI, sound, DirectPlay
                                               │
                                               ▼
-                                  s4/play        window, input, audio output
+                                  s3/play        window, input, audio output
 ```
+
+The runtime and the host were first written for The Settlers IV, hence the `s4/` paths and some examples below.
 
 The idea: do not rewrite the game from what it appears to do; translate what it *is*, check the
 translation mechanically, and only then replace parts with readable code where that pays off.
@@ -78,10 +80,10 @@ Imports of the translated modules are bound to *shims*: Rust functions at magic 
 | `ddraw` | DirectDraw surfaces live in guest memory; `Blt` has `memmove` semantics; primary-surface updates are published to the front end |
 | `winsock` | Winsock over host sockets, including Windows' rule that a UDP socket bound to an address still receives broadcasts, and `gethostbyname` of the machine's own name |
 | Miles (`miles.rs`) | the sound system's API as the game uses it: WAV/IMA-ADPCM samples, MP3 music streams (decoded with `symphonia`), double-buffered samples (for video), end-of-sample/buffer callbacks, a mixer thread whose output goes to the front end's SDL audio stream |
-| Bink | the game's own `binkw32.dll` is translated like every other module; the host only supplies its imports |
+| Video codec | the game's own Indeo codec `ir50_32.dll` is translated like the executable; the host only supplies its imports |
 | SEH / `longjmp` | `seh.rs` and the lifter's support, see above |
 
-## 4. The front end (`s4/play`)
+## 4. The front end (`s3/play`)
 
 SDL3 does the platform work: window (resizable; the game's screen is drawn through an SDL renderer with
 a logical size equal to the game's screen mode, letterboxed, with pixel-art scaling), events, cursors
@@ -107,7 +109,6 @@ The program needs a few of the game's file formats itself (WAV sound for the Mil
 screenshots). They come from `s4/formats-clean`, a self-contained crate (with its own specification, vectors and process records) written
 in a clean-room process (specification plus test vectors, no access to the game's code or data).
 
-The earlier approach, hand-written ports of single engine DLLs and a map viewer, was removed from the tree
-(it stays in the git history of the private repository): the game runs entirely on the translated code, and
-the translated code is generated locally from your copy of the game, as in other static-recompilation
-projects. `s4/difftest` remains as the differential-test harness for the runtime.
+The program for The Settlers IV and the hand-written ports of single engine DLLs that came before it are not in the tree.
+The game runs entirely on the translated code, which is generated locally from your copy of the game, as in other
+static-recompilation projects. `s4/difftest` remains as the differential-test harness for the runtime.

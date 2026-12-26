@@ -14,7 +14,7 @@
 | **[T]** getestet | Im Spieltest beobachtet oder im Protokoll dieses Tests gezählt (Abschnitt 6.1). Gilt nur für diesen Lauf. |
 | **[V]** vermutet | Eigene Schlussfolgerung. |
 
-Kurzformen: `main.rs` = `s3/play/src/main.rs`, `keys.rs` = `s4/play/src/keys.rs`, `user32.rs`/`dinput.rs` = `s4/host/src/…`. SDL-Aussagen beziehen sich auf den Quelltext von SDL 3.4.18, der Version der Crate in `Cargo.lock`. Wird gegen eine System-SDL gelinkt, kann deren Version abweichen.
+Kurzformen: `main.rs` = `s3/play/src/main.rs`, `keys.rs` = `s3/play/src/keys.rs`, `user32.rs`/`dinput.rs` = `s4/host/src/…`. SDL-Aussagen beziehen sich auf den Quelltext von SDL 3.4.18, der Version der Crate in `Cargo.lock`. Wird gegen eine System-SDL gelinkt, kann deren Version abweichen.
 
 ## 1. Ergebnis
 
@@ -197,7 +197,7 @@ Alles hier ist ein Vorschlag, nichts davon ist umgesetzt. Laut `ROADMAP.md` und 
 | Vorhaben | Ansatzstelle | Zu beachten |
 |---|---|---|
 | **Tasten umbelegen** | Zwischen `keys::vk` und `set_key` (`main.rs:365-366`) | Zustand, Nachricht und Zeichen gemeinsam umsetzen. Gedrückte Zuordnung bis zum Loslassen merken. Beim Tippen (etwa im Chat) abschalten; wie sich das erkennen lässt, ist offen. |
-| **QWERTZ-Korrektur** | `keys::vk`, ergänzt um den layoutabhängigen SDL-Keycode `ev.key.key` | Beim Statistik-Menü nicht nötig (6.1), daher nachrangig. Erst nach L1. `keys.rs` nutzt auch S4. |
+| **QWERTZ-Korrektur** | `keys::vk`, ergänzt um den layoutabhängigen SDL-Keycode `ev.key.key` | Beim Statistik-Menü nicht nötig (6.1), daher nachrangig. Erst nach L1. |
 | **WASD-Kamera** | Umsetzung auf Pfeiltasten an derselben Stelle | Laut [E] sind W, A, S und D schon mit Menüs belegt. |
 | **Maustasten 4, 5 und Rad** | `main.rs:337` und `353-358` | Auf Tastendrücke abbildbar. Das Rad löste im Test nichts aus, Listen noch prüfen (L4). |
 | **Mausgesten** | `SDL_EVENT_MOUSE_*` (`main.rs:289-352`) | Die rechte Taste ist doppelt belegt (Befehl und Kamera). Die mittlere Taste ist der risikoärmere Kandidat, im Test war sie ohne Funktion. |
