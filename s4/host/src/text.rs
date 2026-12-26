@@ -60,8 +60,11 @@ pub fn decode(bytes: &[u8]) -> String {
 
 fn font() -> Option<&'static FontVec> {
     FONT.get_or_init(|| {
-        let list: &[&str] = if REGULAR_FACE.load(std::sync::atomic::Ordering::Relaxed) { &REGULAR } else { &CANDIDATES };
-        let paths = std::env::var("S4_FONT").into_iter().chain(list.iter().map(|s| s.to_string()));
+        let regular = REGULAR_FACE.load(std::sync::atomic::Ordering::Relaxed);
+        let list: &[&str] = if regular { &REGULAR } else { &CANDIDATES };
+        // Fedora keeps the liberation fonts in their own directory (like `face` below).
+        let fedora = format!("/usr/share/fonts/liberation-sans-fonts/LiberationSans-{}.ttf", if regular { "Regular" } else { "Bold" });
+        let paths = std::env::var("S4_FONT").into_iter().chain(std::iter::once(fedora)).chain(list.iter().map(|s| s.to_string()));
         paths.into_iter().find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
     })
     .as_ref()
