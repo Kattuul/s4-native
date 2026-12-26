@@ -41,6 +41,17 @@ pub fn enable(exe: &[u8]) -> bool {
     true
 }
 
+/// Turns the clock trace on, if `exe` is the S3.EXE the addresses belong to. Returns whether it is on.
+pub fn enable_clock_trace(exe: &[u8]) -> bool {
+    if slotnames::sha256_hex(exe) != slotmenu::EXE_SHA256 {
+        eprintln!("S3_CLOCK_TRACE: another version of S3.EXE; no clock trace");
+        return false;
+    }
+    ON.store(true, Ordering::Release);
+    eprintln!("clock trace: on");
+    true
+}
+
 /// The lifted code is at one of the hooked instructions.
 pub fn on_hook(c: &mut Cpu, addr: u32) {
     if [crate::hd::BEFORE, crate::hd::AFTER, crate::hd::TEXT_CLEAR, crate::hd::TEXT_PAINT, crate::hd::PREVIEW_PAINT, crate::hd::BUTTON_PAINT].contains(&addr) {
@@ -71,6 +82,15 @@ fn look(c: &Cpu) {
     };
     *seen = Some((Instant::now(), game));
     drop(seen);
+    if clock_tracing() {
+        static LAST: Mutex<Option<(Instant, i32)>> = Mutex::new(None);
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        let (dclock, dt_ms) = last.map_or((0, 0), |(t, c)| (game.clock.wrapping_sub(c), now.duration_since(t).as_millis()));
+        *last = Some((now, game.clock));
+        drop(last);
+        eprintln!("clock trace: frames={} clock={} dclock={} dt_ms={} paused={} pressed_at={}", game.frames, game.clock, dclock, dt_ms, game.paused as i32, game.pressed_at);
+    }
     if tracing() {
         static LAST: Mutex<[u32; 6]> = Mutex::new([0; 6]);
         let r = |a| c.mem.r32(data + a);
@@ -97,6 +117,12 @@ pub fn current() -> Game {
 fn tracing() -> bool {
     static T: OnceLock<bool> = OnceLock::new();
     *T.get_or_init(|| std::env::var_os("S3_MOUSE_TRACE").is_some())
+}
+
+/// S3_CLOCK_TRACE=1
+pub fn clock_tracing() -> bool {
+    static T: OnceLock<bool> = OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("S3_CLOCK_TRACE").is_some())
 }
 
 pub fn trace(s: impl FnOnce() -> String) {
