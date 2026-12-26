@@ -89,7 +89,7 @@ Diese Roadmap ist ausdrücklich **LLM- und Harness-agnostisch**. Ziele und Abnah
 | 5. Weitere Völker | Ägypter, Asiaten und Amazonen, jeweils wie Schritt 4. | Je Volk ein vollständiger Stand. |
 | 6. Schiffe und Oberfläche | Schiffe, Leiste, Menüs und Symbole. | Vergleich im Spiel. |
 
-**Regeln für jeden Schritt:**
+**Regeln für jeden Schritt:** Stil, Werkzeuge und Abnahme regelt verbindlich die [Designrichtlinie für die Grafik](docs/designrichtlinie-grafik.md). Zusätzlich gilt:
 - Ein Modell ist an keine Auflösung gebunden. Gerendert wird je Bildschirm in passender Größe, zweifach für WQHD und dreifach für 4K. Bevor größere Mengen entstehen, muss auch das Zusammensetzen im Spiel den Faktor 3 beherrschen.
 - Jedes Motiv durchläuft dieselbe Folge: Original vermessen, modellieren, rendern, Umriss, Schatten und Lage vergleichen, im Spiel ansehen, Urteil des Maintainers.
 - Figuren entstehen aus wenigen Grundkörpern mit gemeinsamem Skelett sowie austauschbarer Kleidung und Werkzeug.
