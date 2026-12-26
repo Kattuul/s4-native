@@ -76,8 +76,6 @@ Screenshots of the game's art are not committed.
   itself, and plays the GOG edition's `Music/TrackNN.ogg` files for the game's CD-audio commands.
 - **ffmpeg** is used only as a test oracle on the developer's machine; no ffmpeg code is part of this
   project.
-- The launcher for The Settlers IV embeds **Cinzel** and **Alegreya Sans** (SIL Open Font License 1.1) under
-  `s4/launcher/assets/fonts/`, with their OFL texts beside them. They are not game assets.
 - Rust crates used by the program (among them `sdl3-sys` (with the SDL3 library, zlib licence), `iced-x86`, `ab_glyph`,
   `symphonia`, `libc`) keep their own licences. Before releasing a binary, check them with
   `cargo license` or similar. Liberation Sans, used for text, is under the SIL Open Font License.

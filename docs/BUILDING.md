@@ -121,33 +121,6 @@ tools/pgo.sh extracted/s4
 target-pgo/$HOST/release/s4play extracted/s4
 ```
 
-### The iced launcher (`s4launch`)
-
-The optional desktop launcher detects the game, runs `tools/setup.sh` with its output shown in the
-window, and starts `s4play` with the chosen resolution and scaling:
-
-```sh
-tools/build_launcher.sh
-target/$HOST/release/s4launch
-```
-
-It needs the same X11/Wayland libraries as any iced/winit program; the binary is dynamically linked to
-the system windowing libraries (winit loads them at run time, so a fully static binary cannot open a
-window). The launcher stores only the last resolution/scaling in `~/.config/s4-native/launcher.conf`;
-game and `s4play` paths are detected on every start and never written. Without a repository it still
-launches an installed `s4play` from `PATH`.
-
-Install it for the desktop (the icon in the repository is an original drawing; the window icon is read
-from the user's own game folder at run time):
-
-```sh
-tools/install_launcher.sh                 # ~/.local, builds first
-PREFIX=/usr/local tools/install_launcher.sh --no-build
-```
-
-The script installs `bin/s4launch`, the original `s4launch.png` icon and the `.desktop` entry under
-`PREFIX` (default `$HOME/.local`).
-
 ### Installing a launcher entry (Lutris)
 
 `tools/install_s4.sh` builds `s4play` and points an existing Lutris entry named *Settlers IV (decomp:

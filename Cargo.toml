@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["s4/dllexport", "s4/difftest", "s4/x87", "s4/x86", "s4/host", "s4/gpu", "s4/x86test", "s4/lifted/*", "s4/play", "s4/launcher", "s3/lifted/*", "s3/play", "tools/gfxdump", "tools/lift", "tools/wsprobe"]
+members = ["s4/dllexport", "s4/difftest", "s4/x87", "s4/x86", "s4/host", "s4/gpu", "s4/x86test", "s4/lifted/*", "s4/play", "s3/lifted/*", "s3/play", "tools/gfxdump", "tools/lift", "tools/wsprobe"]
 # The generated game crates and the front end build for the host; the older hook-phase DLLs target i686 Windows.
 default-members = ["s4/dllexport", "s4/difftest", "s4/x87", "s4/x86", "tools/gfxdump", "tools/wsprobe"]
 

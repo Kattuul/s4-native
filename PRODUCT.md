@@ -2,9 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-This file describes the product of this fork: The Settlers III on Linux. The launcher for *The Settlers IV* in
-`s4/launcher` comes from the original project and is not developed here; [DESIGN.md](DESIGN.md) and `.impeccable/`
-still describe that launcher, not a design for The Settlers III.
+This file describes the product of this fork: The Settlers III on Linux.
 
 ## Platform
 
