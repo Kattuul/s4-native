@@ -5,9 +5,7 @@
 //! keyboard and window events into the window messages the game's message loop reads, shows the cursor
 //! the game selects, and opens the audio device the game's mixer plays into.
 
-#[path = "../../../s4/play/src/audio.rs"]
 mod audio;
-#[path = "../../../s4/play/src/keys.rs"]
 mod keys;
 mod boden;
 mod hd;

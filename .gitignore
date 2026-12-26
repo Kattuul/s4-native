@@ -9,13 +9,10 @@
 /logs/
 /build/
 /target/
-/target-pgo/
 /export/
 __pycache__/
-# Lifted code is generated from the game binaries (tools/lift.sh) and stays local.
-s4/lifted/*/src/
+# Lifted code is generated from the game binaries (tools/lift_s3.sh) and stays local.
 s3/lifted/*/src/
-!s4/lifted/all/src/
 s4/x86test/src/cases.rs*
 *.log
 

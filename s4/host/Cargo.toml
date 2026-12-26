@@ -16,8 +16,3 @@ s4-gpu = { path = "../gpu" }
 bytemuck = "1"
 s4-x86 = { path = "../x86" }
 s4-x87 = { path = "../x87" }
-
-[dev-dependencies]
-s4-x86 = { path = "../x86" }
-lifted-gfxengine = { path = "../lifted/gfxengine" }
-s4-lifted = { path = "../lifted/all" }

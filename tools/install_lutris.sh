@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
-# Point a Lutris entry at the native build of The Settlers IV or III (the entry is made if it does not exist).
+# Point a Lutris entry at the native build of The Settlers III (the entry is made if it does not exist).
 #
-#   tools/install_lutris.sh s4 /path/to/the/s4/game      [--no-build]
 #   tools/install_lutris.sh s3 /path/to/the/s3/game      [--no-build]
 #
-# Builds s4play / s3play for this machine (release), then writes the Lutris game config
+# Builds s3play for this machine (release), then writes the Lutris game config
 # (~/.local/share/lutris/games or $LUTRIS_GAMES_DIR -- on some systems ~/.config/lutris/games) and, for a new entry,
-# its row in Lutris's database (needs sqlite3; close Lutris first). The game folder is the one with S4.exe / S3.EXE.
+# its row in Lutris's database (needs sqlite3; close Lutris first). The game folder is the one with S3.EXE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-which=${1:?usage: install_lutris.sh s3|s4 /path/to/game [--no-build]}
+which=${1:?usage: install_lutris.sh s3 /path/to/game [--no-build]}
 game=$(realpath "${2:?game folder}")
 case "$which" in
-    s4) pkg=s4-play; bin=s4play; slug=settlers-iv-decomp-native; title='Settlers IV (decomp: native Rust)'; year=2002 ;;
     s3) pkg=s3-play; bin=s3play; slug=settlers-iii-native; title='Settlers III (native Rust)'; year=2000 ;;
-    *) echo "s3 or s4" >&2; exit 2 ;;
+    *) echo "only s3 is supported" >&2; exit 2 ;;
 esac
 host=$(rustc -vV | sed -n 's/host: //p')
 [[ "${3:-}" == --no-build ]] || cargo build --release --target "$host" -p "$pkg" -j "${JOBS:-8}"
