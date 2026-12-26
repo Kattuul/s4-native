@@ -15,6 +15,9 @@ Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. S
 - Modernisierte Steuerung bleibt optional; das Originalverhalten bleibt Standard und regressionsgetestet.
 - Vulkan wird als austauschbarer Backend-Pfad geführt; der Softwarepfad bleibt Referenz und Fallback.
 
+## Grafik
+- Für alle neu gestalteten Spielgrafiken gilt die [Designrichtlinie](docs/designrichtlinie-grafik.md); vor jeder Grafikarbeit lesen. Blender ist das bevorzugte Werkzeug.
+
 ## Nachweis und Zusammenarbeit
 - Vor Änderungen Git-Status, vorhandene Diffs und relevante Dokumentation lesen; fremde Arbeit nicht überschreiben.
 - Änderungen klein halten und mit vorhandenen Tests sowie gezielten Regressionstests prüfen.
