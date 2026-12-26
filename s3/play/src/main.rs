@@ -1239,6 +1239,8 @@ fn main() {
                 w.mem().w32(slotmenu::LAYOUT + 4 * i as u32, v);
             }
             let watched = mouse_scroll && gamestate::enable(&bytes);
+            // S3_CLOCK_TRACE alone turns the clock trace on as well; without the env var this changes nothing.
+            let clock_traced = gamestate::clock_tracing() && gamestate::enable_clock_trace(&bytes);
             let large = hd && hd::enable(&bytes);
             #[cfg(target_env = "gnu")]
             if large {
@@ -1250,7 +1252,7 @@ fn main() {
                 // The panel on the left: its frame and the ivy on it reach into the rectangles of the texts.
                 s4_host::text::keep_margin(s4_host::text::Column { sides: (8, 168), margin: 8, least: 0.9 });
             }
-            if named || watched || large {
+            if named || watched || clock_traced || large {
                 s4_x86::set_hook(gamestate::on_hook);
             }
             w.attach_all();
