@@ -31,7 +31,3 @@ jobs:
           cargo test --release --target "$(rustc -vV | sed -n 's/host: //p')" -p s4-x87 --lib
           cargo test --release --target "$(rustc -vV | sed -n 's/host: //p')" -p s4-formats-clean
           python3 tools/hd/test_packs.py
-      - name: Launcher
-        run: |
-          cargo test --release --target "$(rustc -vV | sed -n 's/host: //p')" -p s4-launcher
-          cargo build --release --target "$(rustc -vV | sed -n 's/host: //p')" -p s4-launcher

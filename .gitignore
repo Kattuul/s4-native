@@ -22,9 +22,6 @@ s4/x86test/src/cases.rs*
 # Synthetic clean-room test vectors (generated, no game data)
 !s4/formats-clean/vectors/data/*.bin
 
-# Impeccable review captures are working evidence, not source.
-/.impeccable/review/
-
 # Local working log only; the tracked project status remains docs/STATUS.md.
 /STATUS.md
 
