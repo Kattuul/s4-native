@@ -340,9 +340,13 @@ class Fenster(Adw.ApplicationWindow):
         self.namen = self._schalter(
             "Spielstände be_nennen", "Fragt vor dem Überschreiben nach", "spielstaende"
         )
+        self.tag_nacht = self._schalter(
+            "_Tag und Nacht (experimentell)", "Nachts wird die Karte dunkler und bläulich", "tag_nacht"
+        )
         self.komfort = Adw.PreferencesGroup(title="Komfort")
         self.komfort.add(self.maus)
         self.komfort.add(self.namen)
+        self.komfort.add(self.tag_nacht)
 
         inhalt = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL, spacing=20,
@@ -559,6 +563,7 @@ class Fenster(Adw.ApplicationWindow):
         (self.breitbild if e.breitbild else self.vier_drei).knopf.set_active(True)
         self.maus.set_active(e.maus)
         self.namen.set_active(e.spielstaende)
+        self.tag_nacht.set_active(e.tag_nacht)
         self.vollbild.set_active(e.vollbild)
         moeglich = self._hd_moeglich()
         self.hd.knopf.set_sensitive(moeglich)

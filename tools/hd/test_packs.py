@@ -189,14 +189,16 @@ class Packs(unittest.TestCase):
             f.write(UPSCALER)
         self.command = shlex.join([sys.executable, script])
 
-    def make(self, n, sections, command=None):
+    def make(self, n, sections, command=None, season=None):
         data, at = graphics_file(sections)
         with open(os.path.join(self.dir, 'game', 'Gfx', f'Siedler3_{n}.f8007e01f.dat'), 'wb') as f:
             f.write(data)
+        extra = ['--season', season] if season else []
         with contextlib.redirect_stdout(io.StringIO()) as text:
             make_packs.main([os.path.join(self.dir, 'game'), '--out', self.out, '--files', n, '--jobs', '2',
-                             '--upscayl', command or self.command])
-        return read_pack(os.path.join(self.out, n + '.s3hd')), at, text.getvalue()
+                             '--upscayl', command or self.command] + extra)
+        out = os.path.join(self.out, season) if season else self.out
+        return read_pack(os.path.join(out, n + '.s3hd')), at, text.getvalue()
 
     def test_building(self):
         rows = [[GREEN] * 12 for _ in range(10)]
@@ -234,6 +236,14 @@ class Packs(unittest.TestCase):
         again, _, text = self.make('61', sections, failing)
         self.assertEqual(again, pack)
         self.assertIn('is there already', text)
+
+    def test_a_season_pack_lies_in_its_subfolder(self):
+        rows = [[GREEN] * 12 for _ in range(10)]
+        sections = {FIGURE: [[graphic(rows, -5, -7, '<H')]], SHADOW: [[graphic([[1] * 8] * 6, 3, 4, None)]]}
+        pack, at, _ = self.make('13', sections, season='winter')
+        self.assertEqual(set(pack), {(1, at[FIGURE][0][0]), (0, at[SHADOW][0][0])})
+        # Nothing lands directly in the output folder, where the packs without a season lie.
+        self.assertFalse(os.path.exists(os.path.join(self.out, '13.s3hd')))
 
 
 class Ground(unittest.TestCase):

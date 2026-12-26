@@ -52,6 +52,29 @@ pub fn enable_clock_trace(exe: &[u8]) -> bool {
     true
 }
 
+/// Turns the clock reading for `--day-night` on, if `exe` is the S3.EXE the addresses belong to. Returns whether it is on.
+pub fn enable_day_night(exe: &[u8]) -> bool {
+    if slotnames::sha256_hex(exe) != slotmenu::EXE_SHA256 {
+        eprintln!("--day-night: another version of S3.EXE; no day-night tint");
+        return false;
+    }
+    ON.store(true, Ordering::Release);
+    eprintln!("day-night: on (experimental)");
+    true
+}
+
+/// Turns the clock reading on for the season graphics (`hd.rs`), if `exe` is the S3.EXE the addresses belong to.
+/// Returns whether it is on. Like the clock trace, this only reads; nothing of the game's state changes.
+pub fn enable_seasons(exe: &[u8]) -> bool {
+    if slotnames::sha256_hex(exe) != slotmenu::EXE_SHA256 {
+        eprintln!("season graphics: another version of S3.EXE; no season graphics");
+        return false;
+    }
+    ON.store(true, Ordering::Release);
+    eprintln!("season graphics: on, the season follows the clock");
+    true
+}
+
 /// The lifted code is at one of the hooked instructions.
 pub fn on_hook(c: &mut Cpu, addr: u32) {
     if [crate::hd::BEFORE, crate::hd::AFTER, crate::hd::TEXT_CLEAR, crate::hd::TEXT_PAINT, crate::hd::PREVIEW_PAINT, crate::hd::BUTTON_PAINT].contains(&addr) {
@@ -111,6 +134,13 @@ pub fn current() -> Game {
         Some((at, game)) => Game { live: at.elapsed() < GONE, ..game },
         None => Game::default(),
     }
+}
+
+/// Test-only: puts a state where `current()` reads it, seen `ago` in the past (longer than GONE: no map on the
+/// screen, whatever `game.live` says — `current()` recomputes that from the time).
+#[cfg(test)]
+pub fn set_test_game(game: Game, ago: Duration) {
+    *SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now() - ago, game));
 }
 
 /// S3_MOUSE_TRACE=1

@@ -72,11 +72,11 @@ class Startbefehl(Basis):
     def test_jede_kombination_ist_fuer_s3play_gueltig(self):
         janein = (False, True)
         for w in itertools.product(
-            janein, janein, janein, janein, janein, janein,
+            janein, janein, janein, janein, janein, janein, janein,
             kern.BILDRATE, kern.FILTER, kern.SKALIERUNG, kern.HD_BODEN,
         ):
-            hd_da, hd, breit, maus, namen, voll, rate, filt, skal, boden = w
-            e = Einstellungen(hd, breit, maus, namen, "primary", voll, rate, filt, skal, boden)
+            hd_da, hd, breit, maus, namen, nacht, voll, rate, filt, skal, boden = w
+            e = Einstellungen(hd, breit, maus, namen, "primary", voll, rate, filt, skal, boden, tag_nacht=nacht)
             a = kern.argumente(kern.wirksam(e, hd_da))
             an = hd and hd_da
             self.assertEqual("--hd" in a, an)
@@ -94,6 +94,7 @@ class Startbefehl(Basis):
             self.assertEqual("--windowed" in a, not voll)
             self.assertEqual("--slot-names" in a, namen)
             self.assertEqual("--mouse-scroll" in a, maus)
+            self.assertEqual("--day-night" in a, nacht)
 
     def test_fremde_variablen(self):
         basis = {"S3_HD": "1", "S4_SCALE": "integer", "S3_WINDOWED": "1", "S4_FONT": "/f",
@@ -153,7 +154,7 @@ class Konfiguration(Basis):
         self.assertFalse(self.p.einstellungen.parent.exists())
 
     def test_hin_und_zurueck(self):
-        e = Einstellungen(True, True, True, True, 'Beispiel 27" %x', False, "60", "hq2x", "linear", "hard", "/hd ü", "/s")
+        e = Einstellungen(True, True, True, True, 'Beispiel 27" %x', False, "60", "hq2x", "linear", "hard", "/hd ü", "/s", True)
         kern.speichern(self.p.einstellungen, e)
         self.assertEqual(kern.laden(self.p.einstellungen), (e, []))
         self.assertEqual([x.name for x in self.p.einstellungen.parent.iterdir()], ["s3-launcher.conf"])

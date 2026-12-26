@@ -61,6 +61,15 @@ middle click without a movement does nothing. The wheel sends arrow keys (`KEYS_
 `s3/play/src/mousescroll.rs`), so the game's scroll speed applies to it. With the registry value `ScrollMode` 1 the right button does
 not drag the map, and the middle button is left as it is. Needs the S3.EXE of the GOG edition.
 
+`s3play --day-night` (or `S3_DAY_NIGHT=1`; off by default, experimental) lets night fall on the map along the game's own clock: a
+fixed day of 30000 clock units (about 8 minutes at the measured dummy-driver median of 64 ms per +4 step), brightest at clock 0. At
+midnight the map keeps 31 % of its red, 39 % of its green and 63 % of its blue, so it is dark and bluish. Panel, minimap, texts and all
+else the game draws over the map stay bright (`s3/play/src/daynight.rs`, `hd::Scene::colour`). Works with `--hd` and with the filters.
+Only the finished picture is coloured; the module writes neither game state nor save games. While the game is paused its clock stands,
+so the time of day stands. In the measured loading cases the clock started at 0 again, so it is day again after loading (S3-CLOCK; no
+own time file is kept). Menus, briefings and loading screens without a map stay as the game drew them.
+`S3_DAY_NIGHT_AT=<clock>` holds the time of day, to look at it (15000 is midnight). Needs the S3.EXE of the GOG edition.
+
 `s3play --hd` (or `S3_HD=1`; off by default) shows the map in twice the resolution: buildings, settlers, landscape
 objects and shadows are drawn from larger graphics you make beforehand from your own copy, and the ground is smoothed.
 Texts are drawn with letters of twice the size in the place of the game's (`s4/host/src/sharptext.rs`; `--hd-text doubled`
@@ -85,6 +94,17 @@ again. `--files 10,11,12,13` makes only the ones named: 10 to 13 are the Romans,
 Asians, 40 to 43 the Amazons (the last of each four are the buildings). Without packs, or where one is missing, the
 game's own graphics are doubled, and the terminal says so. The packs are the game's graphics in another form: do not
 share them.
+
+With `--hd-seasons` (or `S3_HD_SEASONS=1`; off by default) the graphics can follow the seasons: the packs of the
+current season are taken first from the subfolders `spring`, `summer`, `autumn`, `winter` of the pack folder
+(`tools/hd/make_packs.py ... --season winter` writes there), then the packs without a season, then the game's own
+graphics, doubled; the terminal says which applies. The season is derived from the game's clock
+(`s3/play/src/season.rs`): a year is 16000 clock units by default (`S3_HD_SEASON_YEAR` changes that), a quarter of it
+per season. `S3_HD_SEASON=winter` fixes one season instead, which is useful for trying it out. This is only graphics:
+the game computes as before, and the savegame is not touched. Known limit: in the G0 loading cases the clock was not restored and started at 0, so the derived season was spring until
+the clock advanced; the dummy-driver median was 64 ms per +4 step, but the game's speed setting and real hardware
+remain unmeasured, so the real time per season is not defined. Which
+motifs a season pack should contain is still open (ROADMAP, goal 6).
 
 With tiles for it, `--hd-ground eigen` draws the ground anew instead of smoothing it: grass, sand, earth, rock, snow, mud,
 desert, swamp, lava, paths and moving water, with soft borders, from the corners the game computes itself

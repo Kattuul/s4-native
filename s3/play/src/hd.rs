@@ -13,10 +13,14 @@
 //! Texts come with the frame ([`s4_host::sharptext`]): each is taken off the game's picture first, as far as it is still
 //! there, and drawn on the finished one with the letters of twice the size. The running game draws its texts into a 1-bit
 //! bitmap and copies the set bits itself; two more hooks follow that.
+//!
+//! `--day-night` uses the same copied picture, with or without `--hd`, to colour the map and nothing else ([`Scene::colour`]).
 
 use crate::boden::Boden;
+use crate::daynight::{self, Tint};
 use crate::hdpack::{Large, Packs};
 use crate::karte::{self, Karte};
+use crate::season::{self, Season};
 use s4_host::present::{self, Frame};
 use crate::room::{self, Moved};
 use s4_host::sharptext::{self, Placed};
@@ -89,10 +93,12 @@ struct Entry {
 
 /// What one picture of the map is made of.
 #[derive(Default)]
-struct Scene {
+pub struct Scene {
     /// The corners of the ground's triangles; empty without tiles for an own ground.
     corners: Karte,
     id: u64,
+    /// Only `drawn` was taken, for the night alone: there is nothing to compose large graphics from.
+    bare: bool,
     stride: usize,
     height: usize,
     /// Left, top, right, bottom of the map.
@@ -126,6 +132,10 @@ struct Store {
 static STORE: OnceLock<Mutex<Store>> = OnceLock::new();
 /// The player's switch (while the program runs).
 static SHARP: AtomicBool = AtomicBool::new(true);
+/// `--hd`: the scenes are taken with everything the large graphics need.
+static LARGE: AtomicBool = AtomicBool::new(false);
+/// `--day-night`: the night needs the map's picture of every scene, with the large graphics switched off too.
+static NIGHT: AtomicBool = AtomicBool::new(false);
 /// There are tiles for an own ground: only then the scenes need its corners.
 static CORNERS: AtomicBool = AtomicBool::new(false);
 
@@ -135,7 +145,75 @@ pub fn enable(exe: &[u8]) -> bool {
         eprintln!("hd: unknown EXE, the picture is only doubled");
         return false;
     }
+    LARGE.store(true, Relaxed);
     STORE.set(Mutex::new(Store::default())).is_ok()
+}
+
+/// Starts the taking of the map's pictures for `--day-night` ([`Scene::colour`]), with or without `--hd` (call [`enable`] first).
+/// The caller has checked the S3.EXE (`gamestate::enable_day_night`).
+pub fn enable_night() {
+    NIGHT.store(true, Relaxed);
+    STORE.get_or_init(Default::default);
+}
+
+/// The map's picture in the scene `id`, if it is still kept: only a few are, so take it before slow work on the frame.
+pub fn map_picture(id: u64) -> Option<Arc<Scene>> {
+    let store = STORE.get()?.lock().unwrap_or_else(|e| e.into_inner());
+    store.done.iter().find(|s| s.id == id).cloned()
+}
+
+/// A 16-bit colour of the game as a pixel of a [`Frame`].
+fn expand(v: u16) -> u32 {
+    let (r, g, b) = (v as u32 >> 11, (v as u32 >> 5) & 63, v as u32 & 31);
+    (r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16 | 0xff00_0000
+}
+
+impl Scene {
+    /// Whether the scene fits a frame of this size, and the frame still shows it. A menu without a new map picture
+    /// leaves too little of it.
+    fn on(&self, src: &[u32], (w, h): (usize, usize)) -> bool {
+        if self.stride < w || self.height < h || self.rect[2] as usize > w || self.rect[3] as usize > h {
+            return false;
+        }
+        let [l, t, r, b] = self.rect.map(|v| v as usize);
+        let (mut same, mut all) = (0, 0);
+        for y in (t..b).step_by(7) {
+            for x in (l + y % 5..r).step_by(5) {
+                all += 1;
+                same += (expand(self.drawn[y * self.stride + x]) == src[y * w + x]) as usize;
+            }
+        }
+        same * 2 >= all
+    }
+
+    /// Colours what `f` shows of the map. What the game drew on it afterwards (panel, minimap, windows, texts, pointer)
+    /// keeps its colours: there the frame differs from the map's picture. `out` shows `f` one or more times as large.
+    pub fn colour(&self, out: &mut Frame, f: &Frame, tint: Tint) {
+        let (src, w) = (pixels(&f.pixels), f.w as usize);
+        if tint == daynight::DAY || !self.on(src, (w, f.h as usize)) {
+            return;
+        }
+        let k = (out.w / f.w) as usize;
+        let [l, t, r, b] = self.rect.map(|v| v as usize);
+        let mut runs: Vec<(usize, usize)> = vec![];
+        for y in t..b {
+            // Neighbouring pixels of the map are coloured together, which is much faster than one by one.
+            runs.clear();
+            for x in l..r {
+                if src[y * w + x] == expand(self.drawn[y * self.stride + x]) {
+                    match runs.last_mut() {
+                        Some(run) if run.1 == x => run.1 = x + 1,
+                        _ => runs.push((x, x + 1)),
+                    }
+                }
+            }
+            for line in out.pixels[4 * k * k * w * y..][..4 * k * k * w].chunks_exact_mut(4 * k * w) {
+                for &(from, to) in &runs {
+                    daynight::colour(&mut line[4 * k * from..4 * k * to], tint);
+                }
+            }
+        }
+    }
 }
 
 fn low(v: u32) -> i32 {
@@ -368,7 +446,8 @@ pub fn on_hook(c: &mut Cpu, addr: u32) {
     let m = c.mem;
     if addr == BEFORE {
         store.building = None;
-        if !SHARP.load(Relaxed) {
+        let bare = !(LARGE.load(Relaxed) && SHARP.load(Relaxed));
+        if bare && !NIGHT.load(Relaxed) {
             return;
         }
         let (pitch, data, height) = (m.r32(c.ebx + 0x90) as usize, m.r32(c.ebx + 0xa4), m.r32(HEIGHT) as usize);
@@ -377,6 +456,7 @@ pub fn on_hook(c: &mut Cpu, addr: u32) {
             return;
         }
         let mut s = store.blank();
+        s.bare = bare;
         s.stride = pitch / 2;
         s.height = height;
         s.rect = std::array::from_fn(|i| m.r32(c.ebp.wrapping_sub(0x94) + 4 * i as u32) as i32);
@@ -390,9 +470,11 @@ pub fn on_hook(c: &mut Cpu, addr: u32) {
             refused(&format!("rect {:?} of {}x{height}", s.rect, s.stride));
             return;
         }
-        store.read(c, &mut s);
-        copy(c, &mut s.ground, pitch * height);
-        if CORNERS.load(Relaxed) {
+        if !bare {
+            store.read(c, &mut s);
+            copy(c, &mut s.ground, pitch * height);
+        }
+        if !bare && CORNERS.load(Relaxed) {
             s.corners.lies(m.view(c.edi, karte::BYTES));
         }
         store.building = Some(s);
@@ -437,8 +519,72 @@ fn own_ground(path: PathBuf) -> Option<Boden> {
         .ok()
 }
 
+/// The season graphics over the HD packs: off by default. The season follows the game's clock (`season.rs`); nothing
+/// of the game's state changes and the savegame is not touched. In the G0 loading measurements the clock was not
+/// restored and started at 0, so the derived season was spring until it advanced (limits: EVIDENZREGISTER.md,
+/// S3-CLOCK and S3-SEASONS); no new persistent time base is introduced here.
+#[derive(Clone, Copy)]
+pub struct Seasons {
+    /// Season graphics on (`S3_HD_SEASONS=1` or `--hd-seasons`).
+    pub on: bool,
+    /// A fixed season instead of the clock's (`S3_HD_SEASON=spring|summer|autumn|winter`); implies `on`.
+    pub fixed: Option<Season>,
+    /// Clock units per year (`S3_HD_SEASON_YEAR`).
+    pub year: i32,
+}
+
+impl Default for Seasons {
+    fn default() -> Seasons {
+        Seasons { on: false, fixed: None, year: season::YEAR }
+    }
+}
+
+impl Seasons {
+    /// The configuration from the environment; off unless `S3_HD_SEASONS=1` or `S3_HD_SEASON` is set.
+    pub fn from_env() -> Seasons {
+        let mut s = Seasons::default();
+        s.on = std::env::var("S3_HD_SEASONS").is_ok_and(|v| v == "1");
+        if let Ok(v) = std::env::var("S3_HD_SEASON") {
+            match Season::parse(&v) {
+                Some(f) => {
+                    s.fixed = Some(f);
+                    s.on = true;
+                }
+                None => eprintln!("hd: S3_HD_SEASON={v:?}: use spring, summer, autumn or winter; no season graphics"),
+            }
+        }
+        if let Ok(v) = std::env::var("S3_HD_SEASON_YEAR") {
+            match v.trim().parse::<i32>() {
+                Ok(y) if y > 0 => s.year = y,
+                _ => eprintln!("hd: S3_HD_SEASON_YEAR={v:?}: a positive number of clock units; keeping {}", season::YEAR),
+            }
+        }
+        s
+    }
+
+    /// The season to use now, from the last state of the game; None: off, or no map on the screen (the current
+    /// season then stays).
+    pub fn now(&self, game: crate::mousescroll::Game) -> Option<Season> {
+        if !self.on {
+            return None;
+        }
+        match self.fixed {
+            Some(s) => Some(s),
+            None if game.live => Some(season::of(game.clock, self.year)),
+            None => None,
+        }
+    }
+
+    /// Whether the game's clock has to be read for this (not with a fixed season).
+    pub fn needs_clock(&self) -> bool {
+        self.on && self.fixed.is_none()
+    }
+}
+
 /// The window's side: puts the pictures together.
 pub struct Composer {
+    /// The colour of the time of day (`--day-night`).
+    pub tint: Tint,
     /// The own ground, if there are tiles for it.
     own: Option<Boden>,
     started: std::time::Instant,
@@ -446,6 +592,8 @@ pub struct Composer {
     waves: bool,
     ground: Ground,
     packs: Packs,
+    /// The season graphics; off by default.
+    seasons: Seasons,
     sprites: Vec<Arc<Sprite>>,
     /// The large graphic of each sprite.
     large: Vec<Option<Arc<Large>>>,
@@ -630,10 +778,18 @@ fn put_on(out: &mut [u32], (w, h): (u32, u32), texts: &[Placed], seen: &[Vec<boo
 
 impl Composer {
     /// `ground`: none for the smoothed one if there are large graphics; without them the picture is the game's, doubled.
-    pub fn new(ground: Option<Ground>, dir: PathBuf) -> Composer {
+    pub fn new(ground: Option<Ground>, dir: PathBuf, seasons: Seasons) -> Composer {
         let on = |n| std::env::var(n).is_ok_and(|v| v == "1");
         let check = on("S3_HD_CHECK");
-        let packs = if check { Packs::default() } else { Packs::open(dir) };
+        // S3_HD_CHECK compares every picture with the game's, doubled: no packs and no season packs.
+        let seasons = if check { Seasons::default() } else { seasons };
+        let packs = if check {
+            Packs::default()
+        } else if seasons.on {
+            Packs::open_seasons(dir, seasons.fixed)
+        } else {
+            Packs::open(dir)
+        };
         let own = if check { None } else { std::env::var_os("S3_HD_BODEN").and_then(|p| own_ground(p.into())) };
         CORNERS.store(own.is_some(), Relaxed);
         let ground = match ground {
@@ -646,23 +802,20 @@ impl Composer {
             None if packs.is_empty() => Ground::Hard,
             None => Ground::Soft,
         };
-        Composer { check, own, waves: on("S3_HD_WELLEN"), trace: on("S3_HD_TRACE"), ..Composer::with(ground, packs) }
+        Composer { check, own, seasons, waves: on("S3_HD_WELLEN"), trace: on("S3_HD_TRACE"), ..Composer::with(ground, packs) }
     }
 
     fn with(ground: Ground, packs: Packs) -> Composer {
-        let expand = (0..65536u32)
-            .map(|v| {
-                let (r, g, b) = (v >> 11, (v >> 5) & 63, v & 31);
-                (r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16 | 0xff00_0000
-            })
-            .collect();
+        let expand = (0..=u16::MAX).map(expand).collect();
         let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(1, 8));
         Composer {
             own: None,
             started: std::time::Instant::now(),
             waves: false,
+            tint: daynight::DAY,
             ground,
             packs,
+            seasons: Seasons::default(),
             sprites: Vec::new(),
             large: Vec::new(),
             expand,
@@ -705,14 +858,34 @@ impl Composer {
         s
     }
 
+    /// Switches to the season the clock says, if season graphics are on; the large graphics already found are
+    /// resolved again under the new season. With the graphics off, or no map on the screen, nothing happens.
+    fn follow_season(&mut self) {
+        if !self.seasons.on {
+            return;
+        }
+        let Some(want) = self.seasons.now(crate::gamestate::current()) else { return };
+        if self.packs.season() == Some(want) {
+            return;
+        }
+        self.packs.set_season(want);
+        self.large.clear();
+    }
+
     /// The game's frame `f`, which shows the scene `id` (0: none) and `texts`, in twice the size; `out` is a frame to reuse.
     pub fn apply(&mut self, f: &Frame, id: u64, texts: &[Placed], out: Option<Frame>) -> Frame {
+        self.follow_season();
         let t = std::time::Instant::now();
         let scene = if self.sharp() && id != 0 { self.scene(id) } else { None };
+        let scene = scene.filter(|s| !s.bare);
         let out = if texts.is_empty() || !self.sharp() {
-            self.compose(f, scene.as_deref(), out)
+            let mut out = self.compose(f, scene.as_deref(), out);
+            if let Some(map) = self.night(id) {
+                map.colour(&mut out, f, self.tint);
+            }
+            out
         } else {
-            self.with_texts(f, scene.as_deref(), texts, out)
+            self.with_texts(f, id, scene.as_deref(), texts, out)
         };
         self.stats.ms.push(t.elapsed().as_secs_f32() * 1e3);
         if self.stats.ms.len() == 500 {
@@ -732,7 +905,12 @@ impl Composer {
         out
     }
 
-    fn with_texts(&mut self, f: &Frame, scene: Option<&Scene>, texts: &[Placed], out: Option<Frame>) -> Frame {
+    /// The map's picture in the scene `id`, if there is something to colour.
+    fn night(&self, id: u64) -> Option<Arc<Scene>> {
+        if self.tint == daynight::DAY { None } else { map_picture(id) }
+    }
+
+    fn with_texts(&mut self, f: &Frame, id: u64, scene: Option<&Scene>, texts: &[Placed], out: Option<Frame>) -> Frame {
         if self.trace {
             for p in texts.iter().filter(|p| self.measured.insert((Arc::as_ptr(&p.text) as usize, p.x, p.y))) {
                 if let Some(d) = p.beyond() {
@@ -748,6 +926,10 @@ impl Composer {
         self.panel.update(texts, whole(pixels(&f.pixels), size, texts, &seen, &self.expand), &self.expand);
         self.panel.take_off(pixels_mut(&mut plain.pixels), size, &self.expand);
         let mut out = self.compose(&plain, scene, out);
+        // Before the letters: they stay bright, and the map under them does not.
+        if let Some(map) = self.night(id) {
+            map.colour(&mut out, &plain, self.tint);
+        }
         self.panel.put_on(pixels_mut(&mut out.pixels), pixels(&plain.pixels), size, &self.expand);
         put_on(pixels_mut(&mut out.pixels), size, texts, &seen, &self.panel.found.moved, &self.expand);
         self.plain = Some(plain);
@@ -762,20 +944,8 @@ impl Composer {
             _ => Frame { w: 0, h: 0, pixels: vec![0; bytes] },
         };
         (out.w, out.h) = (2 * f.w, 2 * f.h);
-        let scene = scene.filter(|s| s.stride >= w && s.height >= h && s.rect[2] as usize <= w && s.rect[3] as usize <= h);
         let src = pixels(&f.pixels);
-        // The scene's picture may be gone already (a menu without a new map picture): then too little of it is left.
-        let scene = scene.filter(|s| {
-            let [l, t, r, b] = s.rect.map(|v| v as usize);
-            let (mut same, mut all) = (0, 0);
-            for y in (t..b).step_by(7) {
-                for x in (l + y % 5..r).step_by(5) {
-                    all += 1;
-                    same += (self.expand[s.drawn[y * s.stride + x] as usize] == src[y * w + x]) as usize;
-                }
-            }
-            same * 2 >= all
-        });
+        let scene = scene.filter(|s| s.on(src, (w, h)));
         for i in self.large.len()..self.sprites.len() {
             let s = &self.sprites[i];
             self.large.push(self.packs.find(s.file, s.kind, s.offset));
@@ -1222,6 +1392,41 @@ mod tests {
         assert!(matches!(plan[3], Plan::Dressed(0)));
     }
 
+    /// The season graphics follow the clock: spring at 0 (as after loading), winter three quarters of a year later;
+    /// a season without a pack falls back to the pack without a season, and with the graphics off nothing changes.
+    #[test]
+    fn the_season_graphics_follow_the_clock() {
+        let g = |colour: [u8; 4]| Graphic { offset: 5, clothes: 0, kind: 1, at: (0, 0), size: (1, 1), pixels: colour.to_vec() };
+        let packs = || Packs::from_bytes(10, &pack(&[g([9, 9, 9, 255])])).with_pack(10, Some(Season::Winter), &pack(&[g([1, 2, 3, 255])]));
+        let sprites = || vec![full(PICTURE, 5, (1, 1), (0, 0), 0xffff)];
+        let s = scene(vec![entry(0, PICTURE, 9, 9)]);
+        let game = |clock: i32| crate::mousescroll::Game { clock, ..Default::default() };
+        let mut c = Composer { sprites: sprites(), threads: 3, seasons: Seasons { on: true, fixed: None, year: season::YEAR }, ..Composer::with(Ground::Hard, packs()) };
+        let f = frame(&c, &s);
+        // At clock 0 (as after loading) it is spring: no spring pack, so the pack without a season applies.
+        crate::gamestate::set_test_game(game(0), std::time::Duration::ZERO);
+        let _ = c.apply(&f, 1, &[], None);
+        assert_eq!(c.packs.season(), Some(Season::Spring));
+        assert_eq!(c.large[0].as_ref().unwrap().colour(), &[0xff09_0909]);
+        // Three quarters of a year later it is winter, and the winter pack applies.
+        crate::gamestate::set_test_game(game(3 * season::YEAR / 4), std::time::Duration::ZERO);
+        let _ = c.apply(&f, 1, &[], None);
+        assert_eq!(c.packs.season(), Some(Season::Winter));
+        assert_eq!(c.large[0].as_ref().unwrap().colour(), &[0xff03_0201]);
+        // No map on the screen (the state is older than gamestate::GONE): the season stays, whatever the clock says.
+        crate::gamestate::set_test_game(game(0), std::time::Duration::from_secs(1));
+        let _ = c.apply(&f, 1, &[], None);
+        assert_eq!(c.packs.season(), Some(Season::Winter));
+        assert_eq!(c.large[0].as_ref().unwrap().colour(), &[0xff03_0201]);
+        // With the graphics off (the default) the clock changes nothing.
+        let mut d = Composer { sprites: sprites(), threads: 3, ..Composer::with(Ground::Hard, packs()) };
+        let f2 = frame(&d, &s);
+        crate::gamestate::set_test_game(game(3 * season::YEAR / 4), std::time::Duration::ZERO);
+        let _ = d.apply(&f2, 1, &[], None);
+        assert_eq!(d.packs.season(), None);
+        assert_eq!(d.large[0].as_ref().unwrap().colour(), &[0xff09_0909]);
+    }
+
     /// A map with a ground of many colours; the game's picture of it has another colour outside the map.
     fn scene(entries: Vec<Entry>) -> Scene {
         let ground: Vec<u16> = (0..W * H).map(|i| (i * 2654435 >> 5) as u16).collect();
@@ -1279,6 +1484,45 @@ mod tests {
                 let p = &mut s.drawn[yy as usize * W + xx as usize];
                 *p = colour(*p);
             }
+        }
+    }
+
+    /// The night colours what is left of the map's picture; the panel and what was drawn on the map later stay.
+    #[test]
+    fn the_night_colours_the_map_alone() {
+        let c = composer(Ground::Hard, Packs::default(), vec![]);
+        let s = scene(vec![]);
+        let mut f = frame(&c, &s);
+        let (x, y) = (10usize, 20usize);
+        pixels_mut(&mut f.pixels)[y * W + x] = 0xffff_ffff;
+        for k in 1..=3usize {
+            let big: Vec<u32> = (0..k * k * W * H).map(|i| pixels(&f.pixels)[i / (k * W) / k * W + i % (k * W) / k]).collect();
+            let mut out = Frame { w: (k * W) as u32, h: (k * H) as u32, pixels: big.iter().flat_map(|p| p.to_ne_bytes()).collect() };
+            s.colour(&mut out, &f, daynight::NIGHT);
+            for (i, (&new, &old)) in pixels(&out.pixels).iter().zip(&big).enumerate() {
+                let (px, py) = (i % (k * W) / k, i / (k * W) / k);
+                let map = (RECT[0]..RECT[2]).contains(&(px as i32)) && (RECT[1]..RECT[3]).contains(&(py as i32)) && (px, py) != (x, y);
+                let mut want = old.to_ne_bytes();
+                if map {
+                    daynight::colour(&mut want, daynight::NIGHT);
+                }
+                assert_eq!(new.to_ne_bytes(), want, "{k} times, {px},{py}");
+            }
+        }
+    }
+
+    /// A menu that covers most of the map is not the map; neither is a frame the scene does not fit.
+    #[test]
+    fn the_night_leaves_a_menu_alone() {
+        let c = composer(Ground::Hard, Packs::default(), vec![]);
+        let s = scene(vec![]);
+        let mut menu = frame(&c, &s);
+        pixels_mut(&mut menu.pixels)[..W * 45].fill(0xff40_5060);
+        let small = Frame { w: 20, h: 60, pixels: vec![90; 20 * 60 * 4] };
+        for f in [menu, small] {
+            let mut out = f.clone();
+            s.colour(&mut out, &f, daynight::NIGHT);
+            assert!(out.pixels == f.pixels);
         }
     }
 
@@ -1410,7 +1654,7 @@ mod tests {
         let (white, back) = (0xffff_ffff, c.expand[0x4208]);
         let mut f = even(&c, 0x4208);
         let t = write(&c, &mut f, 10, 10, 0xffff);
-        let out = c.with_texts(&f, None, &[t], None);
+        let out = c.with_texts(&f, 0, None, &[t], None);
         let changed: Vec<_> = (0..4 * W * H).filter(|&i| pixels(&out.pixels)[i] != back).map(|i| (i % (2 * W), i / (2 * W))).collect();
         assert_eq!(changed, [(20, 20), (21, 20), (22, 22), (23, 22)]);
         assert_eq!([at(&out, 20, 20), at(&out, 21, 20), at(&out, 22, 22), at(&out, 23, 22)], [white, mix(back, white, 129), 0xff00_0000, mix(back, 0, 129)]);
@@ -1437,12 +1681,12 @@ mod tests {
         // The shadow's pixel is painted over: the letter is still large, the shadow is not there.
         let red = 0xff00_00ff;
         pixels_mut(&mut f.pixels)[11 * W + 11] = red;
-        let out = c.with_texts(&f, None, std::slice::from_ref(&t), None);
+        let out = c.with_texts(&f, 0, None, std::slice::from_ref(&t), None);
         assert_eq!((at(&out, 20, 20), at(&out, 21, 21), at(&out, 22, 22), at(&out, 23, 23)), (0xffff_ffff, c.expand[0x4208], red, red));
         // The letter too: only the shadow's black would be left, which may be anything.
         pixels_mut(&mut f.pixels)[10 * W + 10] = red;
         pixels_mut(&mut f.pixels)[11 * W + 11] = 0xff00_0000;
-        let out = c.with_texts(&f, None, &[t], None);
+        let out = c.with_texts(&f, 0, None, &[t], None);
         assert!(pixels(&out.pixels) == doubled(&f));
     }
 
@@ -1452,7 +1696,7 @@ mod tests {
         let mut f = even(&c, 0x4208);
         let a = write(&c, &mut f, 10, 10, 0xf800);
         let b = write(&c, &mut f, 10, 10, 0xffff);
-        let out = c.with_texts(&f, None, &[a, b], None);
+        let out = c.with_texts(&f, 0, None, &[a, b], None);
         assert_eq!((at(&out, 20, 20), at(&out, 20, 21), at(&out, 22, 22)), (0xffff_ffff, c.expand[0x4208], 0xff00_0000));
     }
 
@@ -1465,7 +1709,7 @@ mod tests {
         let mut c = composer(Ground::Hard, Packs::from_bytes(10, &pack(&[g])), vec![full(PICTURE, 5, (8, 8), (0, 0), 0x1234)]);
         let mut f = frame(&c, &s);
         let t = write(&c, &mut f, 12, 12, 0xffff);
-        let out = c.with_texts(&f, Some(&s), &[t], None);
+        let out = c.with_texts(&f, 0, Some(&s), &[t], None);
         assert_eq!((at(&out, 24, 24), at(&out, 24, 25), at(&out, 27, 27), at(&out, 26, 26)), (0xffff_ffff, 0xff07_0809, 0xff07_0809, 0xff00_0000));
     }
 

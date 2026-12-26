@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Makes the large graphics for `s3play --hd` (<file>.s3hd, twice the size) from your own copy of The Settlers III.
-   tools/hd/make_packs.py <game folder> [--out folder] [--files 10,13] [--jobs n] [--upscayl command]
+   tools/hd/make_packs.py <game folder> [--out folder] [--files 10,13] [--jobs n] [--upscayl command] [--season name]
 The game's files are only read. The packs contain the game's graphics: keep them to yourself.
+
+With --season spring|summer|autumn|winter the packs go into the subfolder <out>/<name>, from where `s3play --hd-seasons`
+takes them before the packs without a season (a graphic without a season pack comes from the pack without a season,
+then from the game's own graphic, doubled). The graphics themselves still come from your copy of the game.
 
 Needs Pillow and upscayl-bin with the models realesr-animevideov3-x2 and realesrgan-x4plus; by default the one in the
 Flatpak io.gitlab.theevilskeleton.Upscaler is run, without network access. Another one: --upscayl 'upscayl-bin -m models'.
@@ -318,11 +322,15 @@ def main(args=None):
     a.add_argument('--files', default=','.join(FILES), help='numbers of the graphics files (all: %(default)s)')
     a.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='processes (%(default)s)')
     a.add_argument('--upscayl', metavar='COMMAND', help='upscayl-bin with its options (default: the one in the Flatpak)')
+    a.add_argument('--season', choices='spring summer autumn winter'.split(),
+                   help='write the packs into the subfolder of that name, for season graphics (s3play --hd-seasons)')
     a = a.parse_args(args)
     files = a.files.split(',')
     if unknown := set(files) - set(FILES):
         sys.exit(f'no such graphics file: {", ".join(sorted(unknown))}')
     out = os.path.abspath(a.out)
+    if a.season:
+        out = os.path.join(out, a.season)
     os.makedirs(out, exist_ok=True)
     command = shlex.split(a.upscayl) if a.upscayl else [p.format(work=os.path.join(out, 'work')) for p in FLATPAK.split()]
     for n in files:

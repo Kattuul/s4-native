@@ -45,7 +45,7 @@ taste alt+o; taste alt+4; gewaehlt "Original, 4:3"
 # Alt+Buchstabe verschiebt den Fokus nicht, er steht noch auf „Original“.
 taste Right; taste space; gewaehlt "HD, 4:3"
 taste Left; taste space; gewaehlt "Original, 4:3"
-taste alt+h; taste alt+b; taste alt+k; taste alt+n
+taste alt+h; taste alt+b; taste alt+k; taste alt+n; taste alt+t
 # Boden unter „Erweitert“ umstellen: Liste öffnen, zum letzten Eintrag, bestätigen.
 taste alt+e; sleep 0.5; taste alt+o; sleep 0.3; taste End; taste Return; taste Escape; sleep 0.5
 cat "$T/.config/s3-native/s3-launcher.conf" || fehler "keine Einstellungen gespeichert"
@@ -54,7 +54,7 @@ sleep 0.2
 if wait "$PID"; then echo "Launcher beendet: 0"; else fehler "Launcher beendet mit Code $?"; fi
 ARGUMENTE="$(tr '\n' ' ' < "$T/ziel")" || ARGUMENTE=""
 echo "Argumente: $ARGUMENTE"
-for option in "--resolution 1280x720" --mouse-scroll --slot-names --hd "--hd-ground eigen"; do
+for option in "--resolution 1280x720" --mouse-scroll --slot-names --day-night --hd "--hd-ground eigen"; do
     case " $ARGUMENTE" in *" $option "*) ;; *) fehler "Option $option fehlt" ;; esac
 done
 echo "Meldungen:"; cat "$T/fehler"

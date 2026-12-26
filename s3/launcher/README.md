@@ -1,7 +1,7 @@
 # Launcher for The Settlers III
 
 A small window for choosing the options of `s3play` and starting the game: original or HD graphics, 4:3 or widescreen,
-mouse scrolling, named save slots, and under "Erweitert" the monitor, drawing rate, filter and folders. Its texts are in
+mouse scrolling, named save slots, day and night (experimental), and under "Erweitert" the monitor, drawing rate, filter and folders. Its texts are in
 German. It does not install, build or change the game.
 
 ## Requirements

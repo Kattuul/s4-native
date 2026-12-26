@@ -1,12 +1,18 @@
 //! The graphics of twice the size for `--hd`: one pack file per graphics file of the game, `<file>.s3hd` with two digits.
 //! `tools/hd/make_packs.py` makes them from the player's own copy.
 //!
+//! With season graphics on (off by default, see `hd.rs`), the packs of the current season are tried first; they lie in
+//! the subfolder `<season>/` (spring, summer, autumn, winter) of the same directory, in the same `S3HD0001` format, so
+//! packs made before seasons existed keep working unchanged. A graphic the season's pack does not have comes from the
+//! pack without a season, and without that from the game's own graphic, doubled.
+//!
 //! `S3HD0001`, a count, 4 bytes nothing, then 40 bytes per graphic: the graphic's offset in the game's file, the offset
 //! of the clothes it contains (0: none), kind (0 shadow, 1 picture), sequence and picture number (16 bits each), 2 bytes
 //! nothing, left and top edge (16 bits, in the game's pixels from the object's position), width and height (16 bits, in
 //! output pixels), where its pixels start (64 bits, a multiple of 4), 8 bytes nothing. Pixels: RGBA for a picture,
 //! followed by brightness and share of the clothes (a byte each) if there are any; the coverage (a byte) for a shadow.
 
+use crate::season::Season;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -70,11 +76,12 @@ impl Large {
 type Pack = HashMap<(u8, u32), Arc<Large>>;
 
 /// Reads a pack; `b` starts at a multiple of 4. A graphic whose pixels are not in the file is left out.
-fn parse(b: &'static [u8], name: &str) -> Option<Pack> {
+/// `or` says what applies instead when the file is no pack.
+fn parse(b: &'static [u8], name: &str, or: &str) -> Option<Pack> {
     let u16 = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
     let u32 = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
     if b.len() < 16 || &b[..8] != b"S3HD0001" || b.len() < 16 + 40 * u32(8) as usize || b.as_ptr() as usize % 4 != 0 {
-        eprintln!("hd: {name} is not a pack of large graphics; the game's own are doubled instead");
+        eprintln!("hd: {name} is not a pack of large graphics; {or}");
         return None;
     }
     let n = u32(8) as usize;
@@ -101,39 +108,119 @@ fn parse(b: &'static [u8], name: &str) -> Option<Pack> {
 pub struct Packs {
     /// None: there are no packs.
     dir: Option<PathBuf>,
-    files: HashMap<u8, Pack>,
+    /// The season whose packs are tried first; None: season graphics are off (the default).
+    season: Option<Season>,
+    /// By file and season (None: the pack directly in the folder).
+    files: HashMap<(u8, Option<Season>), Pack>,
+}
+
+/// Whether `dir` holds any pack file.
+fn any_packs(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|d| d.flatten().any(|f| f.path().extension().is_some_and(|e| e == "s3hd")))
 }
 
 impl Packs {
+    /// The packs directly in `dir`; season graphics are off.
     pub fn open(dir: PathBuf) -> Packs {
-        let any = std::fs::read_dir(&dir).is_ok_and(|d| d.flatten().any(|f| f.path().extension().is_some_and(|e| e == "s3hd")));
+        Packs::open_with(dir, false, None)
+    }
+
+    /// The packs in `dir`, with the packs of `season` from its `<season>/` subfolder tried first; None: off.
+    pub fn open_seasons(dir: PathBuf, season: Option<Season>) -> Packs {
+        Packs::open_with(dir, true, season)
+    }
+
+    fn open_with(dir: PathBuf, seasons: bool, season: Option<Season>) -> Packs {
+        let any = any_packs(&dir) || seasons && Season::ALL.iter().any(|s| any_packs(&dir.join(s.name())));
         if any {
             eprintln!("hd: large graphics from {}", dir.display());
-            return Packs { dir: Some(dir), files: HashMap::new() };
+            return Packs { dir: Some(dir), season, files: HashMap::new() };
         }
         eprintln!("hd: no large graphics in {}; the game's own are doubled instead.", dir.display());
         eprintln!("hd: make them from your copy of the game: tools/hd/make_packs.py <game folder> (see s3/README.md)");
+        if seasons {
+            eprintln!("hd: season packs lie in its subfolders spring, summer, autumn, winter (tools/hd/make_packs.py --season)");
+        }
         Packs::default()
     }
 
     #[cfg(test)]
     pub fn from_bytes(file: u8, b: &[u8]) -> Packs {
-        Packs { dir: Some(PathBuf::from("/nonexistent")), files: HashMap::from([(file, parse(tests::keep(b), "test").unwrap())]) }
+        Packs::from_bytes_at(file, None, b)
+    }
+
+    #[cfg(test)]
+    pub fn from_bytes_at(file: u8, season: Option<Season>, b: &[u8]) -> Packs {
+        Packs {
+            dir: Some(PathBuf::from("/nonexistent")),
+            season,
+            files: HashMap::from([((file, season), parse(tests::keep(b), "test", "the game's own graphics are doubled instead").unwrap())]),
+        }
+    }
+
+    /// Adds a pack read from `b` under `file` and `season` (test-only; the folder stays nonexistent).
+    #[cfg(test)]
+    pub fn with_pack(mut self, file: u8, season: Option<Season>, b: &[u8]) -> Packs {
+        self.files.insert((file, season), parse(tests::keep(b), "test", "the game's own graphics are doubled instead").unwrap());
+        self
     }
 
     pub fn is_empty(&self) -> bool {
         self.dir.is_none()
     }
 
-    /// The large graphic for the one of `kind` at `offset` in the game's graphics file `file`.
+    /// The season whose packs are tried first; None: season graphics are off.
+    pub fn season(&self) -> Option<Season> {
+        self.season
+    }
+
+    /// Switches the season whose packs are tried first. Packs already read stay in memory (a mapped file stays
+    /// mapped until the program ends), so switching back and forth does not read them again.
+    pub fn set_season(&mut self, season: Season) {
+        if self.season == Some(season) {
+            return;
+        }
+        self.season = Some(season);
+        if let Some(dir) = &self.dir {
+            let sub = dir.join(season.name());
+            if any_packs(&sub) {
+                eprintln!("hd: season {}: large graphics from {}", season.name(), sub.display());
+            } else {
+                eprintln!("hd: season {}: no packs in {}; the packs without a season apply", season.name(), sub.display());
+            }
+        }
+    }
+
+    /// The large graphic for the one of `kind` at `offset` in the game's graphics file `file`: with a season set,
+    /// from its pack first, then from the pack without a season, then None (the game's own graphic, doubled).
     pub fn find(&mut self, file: u8, kind: u8, offset: u32) -> Option<Arc<Large>> {
+        self.dir.as_ref()?;
+        if let Some(season) = self.season {
+            if let Some(g) = self.graphic(file, kind, offset, Some(season)) {
+                return Some(g);
+            }
+        }
+        self.graphic(file, kind, offset, None)
+    }
+
+    /// The graphic from one pack file, read on first use. A season pack that is not there is no error: that is the
+    /// fallback, and `set_season` has already said so.
+    fn graphic(&mut self, file: u8, kind: u8, offset: u32, season: Option<Season>) -> Option<Arc<Large>> {
         let dir = self.dir.as_ref()?;
-        let pack = self.files.entry(file).or_insert_with(|| {
-            let path = dir.join(format!("{file:02}.s3hd"));
+        let pack = self.files.entry((file, season)).or_insert_with(|| {
+            let path = match season {
+                Some(s) => dir.join(s.name()).join(format!("{file:02}.s3hd")),
+                None => dir.join(format!("{file:02}.s3hd")),
+            };
+            let or = match season {
+                Some(_) => "the pack without a season applies instead",
+                None => "the game's own graphics are doubled instead",
+            };
             match map(&path) {
-                Ok(b) => parse(b, &path.display().to_string()).unwrap_or_default(),
+                Ok(b) => parse(b, &path.display().to_string(), or).unwrap_or_default(),
+                Err(e) if season.is_some() && e.kind() == std::io::ErrorKind::NotFound => Pack::new(),
                 Err(e) => {
-                    eprintln!("hd: {}: {e}; the game's own graphics are doubled instead", path.display());
+                    eprintln!("hd: {}: {e}; {or}", path.display());
                     Pack::new()
                 }
             }
@@ -196,7 +283,7 @@ pub mod tests {
 
     #[test]
     fn reads_a_pack() {
-        let p = parse(keep(&two()), "test").unwrap();
+        let p = parse(keep(&two()), "test", "the game's own graphics are doubled instead").unwrap();
         let s = &p[&(0, 100)];
         assert_eq!((s.x, s.y, s.w, s.h, s.clothes), (-3, 4, 3, 2, None));
         assert_eq!((s.shadow(), s.span(0), s.span(1)), (&[0, 9, 0, 0, 0, 0][..], (1, 2), (0, 0)));
@@ -213,19 +300,19 @@ pub mod tests {
         let mut count = two();
         count[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
         for b in [&[][..], b"S3HD0001", &other, &count, &two()[..90]] {
-            assert!(parse(keep(b), "test").is_none());
+            assert!(parse(keep(b), "test", "the game's own graphics are doubled instead").is_none());
         }
     }
 
     #[test]
     fn leaves_out_a_damaged_graphic() {
         let b = two();
-        let p = parse(keep(&b[..b.len() - 4]), "test").unwrap();
+        let p = parse(keep(&b[..b.len() - 4]), "test", "the game's own graphics are doubled instead").unwrap();
         assert!(p.contains_key(&(0, 100)) && !p.contains_key(&(1, 200)));
         for at in [u64::MAX, 97] {
             let mut b = two();
             b[40..48].copy_from_slice(&at.to_le_bytes());
-            assert!(!parse(keep(&b), "test").unwrap().contains_key(&(0, 100)));
+            assert!(!parse(keep(&b), "test", "the game's own graphics are doubled instead").unwrap().contains_key(&(0, 100)));
         }
     }
 
@@ -233,5 +320,59 @@ pub mod tests {
     fn no_folder_means_no_packs() {
         let mut p = Packs::open(PathBuf::from("/nonexistent/hd"));
         assert!(p.is_empty() && p.find(10, 1, 100).is_none());
+    }
+
+    /// A pack with one picture of one pixel of this colour, at offset 200 (the tests use it with file 10).
+    fn figure(colour: [u8; 4]) -> Vec<u8> {
+        pack(&[Graphic { offset: 200, clothes: 0, kind: 1, at: (0, 0), size: (1, 1), pixels: colour.to_vec() }])
+    }
+
+    #[test]
+    fn the_season_pack_comes_first() {
+        let mut p = Packs::from_bytes_at(10, Some(Season::Winter), &figure([1, 2, 3, 255])).with_pack(10, None, &figure([9, 9, 9, 255]));
+        assert_eq!(p.find(10, 1, 200).unwrap().colour(), &[0xff03_0201]);
+    }
+
+    #[test]
+    fn a_missing_season_pack_falls_back_to_the_pack_without_a_season() {
+        // Only the pack without a season exists; the season's folder is not there at all.
+        let mut p = Packs::from_bytes(10, &figure([9, 9, 9, 255]));
+        p.set_season(Season::Winter);
+        assert_eq!(p.find(10, 1, 200).unwrap().colour(), &[0xff09_0909]);
+    }
+
+    #[test]
+    fn a_graphic_the_season_pack_lacks_comes_from_the_pack_without_a_season() {
+        let shadow = pack(&[Graphic { offset: 100, clothes: 0, kind: 0, at: (0, 0), size: (1, 1), pixels: vec![7] }]);
+        let mut p = Packs::from_bytes_at(10, Some(Season::Summer), &shadow).with_pack(10, None, &figure([9, 9, 9, 255]));
+        assert_eq!(p.find(10, 0, 100).unwrap().shadow(), &[7]);
+        assert_eq!(p.find(10, 1, 200).unwrap().colour(), &[0xff09_0909]);
+    }
+
+    #[test]
+    fn without_a_season_only_the_pack_without_a_season_applies() {
+        let mut p = Packs::from_bytes(10, &figure([9, 9, 9, 255])).with_pack(10, Some(Season::Winter), &figure([1, 2, 3, 255]));
+        // Season graphics are off: the winter pack is not consulted.
+        assert_eq!(p.season(), None);
+        assert_eq!(p.find(10, 1, 200).unwrap().colour(), &[0xff09_0909]);
+        // Switching them on changes the answer.
+        p.set_season(Season::Winter);
+        assert_eq!(p.find(10, 1, 200).unwrap().colour(), &[0xff03_0201]);
+    }
+
+    #[test]
+    fn season_packs_in_a_subfolder_are_found() {
+        let dir = std::env::temp_dir().join(format!("s3hd-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(dir.join("winter")).unwrap();
+        std::fs::write(dir.join("winter").join("10.s3hd"), figure([1, 2, 3, 255])).unwrap();
+        // Without season graphics the folder looks empty; with them the winter pack is found.
+        assert!(Packs::open(dir.clone()).is_empty());
+        let mut p = Packs::open_seasons(dir.clone(), Some(Season::Winter));
+        assert!(!p.is_empty());
+        assert_eq!(p.find(10, 1, 200).unwrap().colour(), &[0xff03_0201]);
+        // A season without a pack, and no pack without a season either: the game's own graphic (None here).
+        p.set_season(Season::Summer);
+        assert!(p.find(10, 1, 200).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
