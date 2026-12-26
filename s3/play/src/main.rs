@@ -14,7 +14,9 @@ mod hd;
 mod karte;
 mod room;
 mod hdpack;
+mod season;
 mod autotype;
+mod daynight;
 mod filter;
 mod gamestate;
 mod mousescroll;
@@ -52,6 +54,10 @@ struct App {
     scale: Scale,
     /// Optional pixel-art pre-upscale (`--filter`, `S4_FILTER`).
     filter: Filter,
+    /// `--day-night`: darkens the presented frame along the game's clock (presentation only).
+    day_night: bool,
+    /// The brightness factor `filtered` was composed with (`--day-night`); 255: untinted.
+    tinted_with: u8,
     /// `--refresh`: the rate the game draws at; `None` follows the display the window is on.
     refresh: Option<f32>,
     /// The unmodified guest frame (also used by the frame-dump test hooks).
@@ -194,6 +200,8 @@ impl App {
             shown: (800, 600),
             scale,
             filter,
+            day_night: false,
+            tinted_with: 255,
             refresh: None,
             frame: None,
             filtered: None,
@@ -876,10 +884,24 @@ impl App {
                 return;
             };
             // Filter only when a new guest frame arrived; exposes and redraws reuse the cache.
-            if self.filtered.is_none() {
+            // --day-night also composes anew when the clock has moved the brightness to another step.
+            let tint = if self.day_night { daynight::factor(&gamestate::current()) } else { 255 };
+            if self.filtered.is_none() || tint != self.tinted_with {
+                self.tinted_with = tint;
                 self.filtered = match &mut self.hd {
-                    Some(hd) => Some(hd.apply(source.as_ref(), self.scene, &self.texts, self.spare.take())),
-                    None => self.filter.apply(source.as_ref()),
+                    Some(hd) => {
+                        // The option parser rejects --hd together with --day-night; keep that invariant explicit.
+                        debug_assert_eq!(tint, 255, "--hd and --day-night are mutually exclusive");
+                        Some(hd.apply(source.as_ref(), self.scene, &self.texts, self.spare.take()))
+                    }
+                    None => {
+                        let filtered = self.filter.apply(source.as_ref());
+                        if tint == 255 {
+                            filtered
+                        } else {
+                            Some(daynight::tint(filtered.as_ref().unwrap_or(source.as_ref()), tint))
+                        }
+                    }
                 };
             }
             let frame = self.filtered.as_ref().unwrap_or(source.as_ref());
@@ -1036,10 +1058,12 @@ fn main() {
     let mut display_sel = std::env::var("S3_DISPLAY").ok();
     let mut slot_names = std::env::var("S3_SLOT_NAMES").is_ok_and(|v| v == "1");
     let mut mouse_scroll = std::env::var("S3_MOUSE_SCROLL").is_ok_and(|v| v == "1");
+    let mut day_night = std::env::var("S3_DAY_NIGHT").is_ok_and(|v| v == "1");
     let mut refresh = std::env::var("S3_REFRESH").ok();
     let mut hd = std::env::var("S3_HD").is_ok_and(|v| v == "1");
     let mut hd_ground = std::env::var("S3_HD_GROUND").ok();
     let mut hd_text = std::env::var("S3_HD_TEXT").ok();
+    let mut hd_seasons = hd::Seasons::from_env();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -1051,11 +1075,13 @@ fn main() {
             "--hd" => hd = true,
             "--hd-ground" => hd_ground = args.next(),
             "--hd-text" => hd_text = args.next(),
+            "--hd-seasons" => hd_seasons.on = true,
             "--windowed" => windowed = true,
             "--slot-names" => slot_names = true,
             "--mouse-scroll" => mouse_scroll = true,
+            "--day-night" => day_night = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled]");
+                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons]");
                 println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
                 println!("                1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
                 println!("  --scale       final SDL scaling mode (default pixelart)");
@@ -1065,12 +1091,18 @@ fn main() {
                 println!("  --windowed    start in a window (default full screen; Alt+Enter switches)");
                 println!("  --slot-names  type a name for a save slot in the save menu; asks before overwriting (env S3_SLOT_NAMES=1)");
                 println!("  --mouse-scroll  drag the map with the middle button, scroll it with the wheel (Shift: sideways; env S3_MOUSE_SCROLL=1)");
+                println!("  --day-night   darken the picture along the game's own clock (default off; env S3_DAY_NIGHT=1);");
+                println!("                presentation only, menus without a live map stay untinted, cannot be combined with --hd yet");
                 println!("  --hd          objects on the map in twice the resolution, from packs made with tools/hd/make_packs.py (S3_HD_DIR, default");
                 println!("                ~/.local/share/s3-native/hd); without packs the game's own, doubled (default off; env S3_HD=1).");
                 println!("                Scroll Lock or the menu key switches it off and on, with Shift the ground");
                 println!("  --hd-ground   soft|hard|eigen: the map's ground with --hd, smoothed (default with packs), doubled, or drawn anew");
                 println!("                from your own tiles (S3_HD_BODEN=<file>, see s3/README.md; env S3_HD_GROUND)");
                 println!("  --hd-text     sharp|doubled: texts with --hd in twice the resolution (default) or doubled (env S3_HD_TEXT)");
+                println!("  --hd-seasons  with --hd: season graphics; the packs in S3_HD_DIR/<season>/ (spring, summer, autumn, winter)");
+                println!("                come first, then the packs without a season, then the game's own, doubled (default off; env S3_HD_SEASONS=1).");
+                println!("                The season follows the game's clock (S3_HD_SEASON_YEAR: clock units per year) or is fixed");
+                println!("                (S3_HD_SEASON=<season>). In the G0 loading cases the clock starts at 0, so spring; see S3-CLOCK for limits.");
                 std::process::exit(0);
             }
             _ if a.starts_with("--") => {
@@ -1079,6 +1111,9 @@ fn main() {
             }
             _ => game = Some(a),
         }
+    }
+    if hd_seasons.on && !hd {
+        eprintln!("hd: season graphics need --hd; --hd-seasons is ignored");
     }
     let scale = Scale::parse(scale.as_deref().unwrap_or("")).unwrap_or_else(|e| {
         eprintln!("{e}");
@@ -1113,6 +1148,10 @@ fn main() {
     }
     if hd && filter != Filter::None {
         eprintln!("--hd cannot be combined with --filter scale2x/hq2x");
+        std::process::exit(2);
+    }
+    if hd && day_night {
+        eprintln!("--day-night cannot be combined with --hd yet; the HD path is a separate step");
         std::process::exit(2);
     }
     if scale == Scale::Integer && filter != Filter::None {
@@ -1190,10 +1229,13 @@ fn main() {
     app.refresh = refresh;
     app.follow_refresh();
     if hd {
-        app.hd = Some(hd::Composer::new(hd_ground, std::env::var_os("S3_HD_DIR").map_or_else(|| data_dir().join("hd"), Into::into)));
+        app.hd = Some(hd::Composer::new(hd_ground, std::env::var_os("S3_HD_DIR").map_or_else(|| data_dir().join("hd"), Into::into), hd_seasons));
     }
     if mouse_scroll {
         app.scroll = Some((mousescroll::Drag::new(), mousescroll::Wheel::default()));
+    }
+    if day_night {
+        app.day_night = true;
     }
     s4_host::kernel32::exit_in_front_end();
     std::thread::Builder::new()
@@ -1241,7 +1283,12 @@ fn main() {
             let watched = mouse_scroll && gamestate::enable(&bytes);
             // S3_CLOCK_TRACE alone turns the clock trace on as well; without the env var this changes nothing.
             let clock_traced = gamestate::clock_tracing() && gamestate::enable_clock_trace(&bytes);
+            let day_night_on = day_night && gamestate::enable_day_night(&bytes);
             let large = hd && hd::enable(&bytes);
+            // The season graphics need the clock, which look() reads only while gamestate is on (a fixed season needs none).
+            if large && hd_seasons.needs_clock() && !gamestate::enable_seasons(&bytes) {
+                eprintln!("hd: season graphics clock could not be enabled");
+            }
             #[cfg(target_env = "gnu")]
             if large {
                 // Whole pictures come and go all the time; from the heap, small blocks between them would keep their memory for good.
@@ -1252,7 +1299,7 @@ fn main() {
                 // The panel on the left: its frame and the ivy on it reach into the rectangles of the texts.
                 s4_host::text::keep_margin(s4_host::text::Column { sides: (8, 168), margin: 8, least: 0.9 });
             }
-            if named || watched || clock_traced || large {
+            if named || watched || clock_traced || large || day_night_on {
                 s4_x86::set_hook(gamestate::on_hook);
             }
             w.attach_all();

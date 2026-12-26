@@ -17,6 +17,7 @@
 use crate::boden::Boden;
 use crate::hdpack::{Large, Packs};
 use crate::karte::{self, Karte};
+use crate::season::{self, Season};
 use s4_host::present::{self, Frame};
 use crate::room::{self, Moved};
 use s4_host::sharptext::{self, Placed};
@@ -437,6 +438,68 @@ fn own_ground(path: PathBuf) -> Option<Boden> {
         .ok()
 }
 
+/// The season graphics over the HD packs: off by default. The season follows the game's clock (`season.rs`); nothing
+/// of the game's state changes and the savegame is not touched. In the G0 loading measurements the clock was not
+/// restored and started at 0, so the derived season was spring until it advanced (limits: EVIDENZREGISTER.md,
+/// S3-CLOCK and S3-SEASONS); no new persistent time base is introduced here.
+#[derive(Clone, Copy)]
+pub struct Seasons {
+    /// Season graphics on (`S3_HD_SEASONS=1` or `--hd-seasons`).
+    pub on: bool,
+    /// A fixed season instead of the clock's (`S3_HD_SEASON=spring|summer|autumn|winter`); implies `on`.
+    pub fixed: Option<Season>,
+    /// Clock units per year (`S3_HD_SEASON_YEAR`).
+    pub year: i32,
+}
+
+impl Default for Seasons {
+    fn default() -> Seasons {
+        Seasons { on: false, fixed: None, year: season::YEAR }
+    }
+}
+
+impl Seasons {
+    /// The configuration from the environment; off unless `S3_HD_SEASONS=1` or `S3_HD_SEASON` is set.
+    pub fn from_env() -> Seasons {
+        let mut s = Seasons::default();
+        s.on = std::env::var("S3_HD_SEASONS").is_ok_and(|v| v == "1");
+        if let Ok(v) = std::env::var("S3_HD_SEASON") {
+            match Season::parse(&v) {
+                Some(f) => {
+                    s.fixed = Some(f);
+                    s.on = true;
+                }
+                None => eprintln!("hd: S3_HD_SEASON={v:?}: use spring, summer, autumn or winter; no season graphics"),
+            }
+        }
+        if let Ok(v) = std::env::var("S3_HD_SEASON_YEAR") {
+            match v.trim().parse::<i32>() {
+                Ok(y) if y > 0 => s.year = y,
+                _ => eprintln!("hd: S3_HD_SEASON_YEAR={v:?}: a positive number of clock units; keeping {}", season::YEAR),
+            }
+        }
+        s
+    }
+
+    /// The season to use now, from the last state of the game; None: off, or no map on the screen (the current
+    /// season then stays).
+    pub fn now(&self, game: crate::mousescroll::Game) -> Option<Season> {
+        if !self.on {
+            return None;
+        }
+        match self.fixed {
+            Some(s) => Some(s),
+            None if game.live => Some(season::of(game.clock, self.year)),
+            None => None,
+        }
+    }
+
+    /// Whether the game's clock has to be read for this (not with a fixed season).
+    pub fn needs_clock(&self) -> bool {
+        self.on && self.fixed.is_none()
+    }
+}
+
 /// The window's side: puts the pictures together.
 pub struct Composer {
     /// The own ground, if there are tiles for it.
@@ -446,6 +509,8 @@ pub struct Composer {
     waves: bool,
     ground: Ground,
     packs: Packs,
+    /// The season graphics; off by default.
+    seasons: Seasons,
     sprites: Vec<Arc<Sprite>>,
     /// The large graphic of each sprite.
     large: Vec<Option<Arc<Large>>>,
@@ -630,10 +695,18 @@ fn put_on(out: &mut [u32], (w, h): (u32, u32), texts: &[Placed], seen: &[Vec<boo
 
 impl Composer {
     /// `ground`: none for the smoothed one if there are large graphics; without them the picture is the game's, doubled.
-    pub fn new(ground: Option<Ground>, dir: PathBuf) -> Composer {
+    pub fn new(ground: Option<Ground>, dir: PathBuf, seasons: Seasons) -> Composer {
         let on = |n| std::env::var(n).is_ok_and(|v| v == "1");
         let check = on("S3_HD_CHECK");
-        let packs = if check { Packs::default() } else { Packs::open(dir) };
+        // S3_HD_CHECK compares every picture with the game's, doubled: no packs and no season packs.
+        let seasons = if check { Seasons::default() } else { seasons };
+        let packs = if check {
+            Packs::default()
+        } else if seasons.on {
+            Packs::open_seasons(dir, seasons.fixed)
+        } else {
+            Packs::open(dir)
+        };
         let own = if check { None } else { std::env::var_os("S3_HD_BODEN").and_then(|p| own_ground(p.into())) };
         CORNERS.store(own.is_some(), Relaxed);
         let ground = match ground {
@@ -646,7 +719,7 @@ impl Composer {
             None if packs.is_empty() => Ground::Hard,
             None => Ground::Soft,
         };
-        Composer { check, own, waves: on("S3_HD_WELLEN"), trace: on("S3_HD_TRACE"), ..Composer::with(ground, packs) }
+        Composer { check, own, seasons, waves: on("S3_HD_WELLEN"), trace: on("S3_HD_TRACE"), ..Composer::with(ground, packs) }
     }
 
     fn with(ground: Ground, packs: Packs) -> Composer {
@@ -663,6 +736,7 @@ impl Composer {
             waves: false,
             ground,
             packs,
+            seasons: Seasons::default(),
             sprites: Vec::new(),
             large: Vec::new(),
             expand,
@@ -705,8 +779,23 @@ impl Composer {
         s
     }
 
+    /// Switches to the season the clock says, if season graphics are on; the large graphics already found are
+    /// resolved again under the new season. With the graphics off, or no map on the screen, nothing happens.
+    fn follow_season(&mut self) {
+        if !self.seasons.on {
+            return;
+        }
+        let Some(want) = self.seasons.now(crate::gamestate::current()) else { return };
+        if self.packs.season() == Some(want) {
+            return;
+        }
+        self.packs.set_season(want);
+        self.large.clear();
+    }
+
     /// The game's frame `f`, which shows the scene `id` (0: none) and `texts`, in twice the size; `out` is a frame to reuse.
     pub fn apply(&mut self, f: &Frame, id: u64, texts: &[Placed], out: Option<Frame>) -> Frame {
+        self.follow_season();
         let t = std::time::Instant::now();
         let scene = if self.sharp() && id != 0 { self.scene(id) } else { None };
         let out = if texts.is_empty() || !self.sharp() {
@@ -1220,6 +1309,41 @@ mod tests {
         let plan = c.plan(&s, false);
         assert!(matches!(plan[1], Plan::Large));
         assert!(matches!(plan[3], Plan::Dressed(0)));
+    }
+
+    /// The season graphics follow the clock: spring at 0 (as after loading), winter three quarters of a year later;
+    /// a season without a pack falls back to the pack without a season, and with the graphics off nothing changes.
+    #[test]
+    fn the_season_graphics_follow_the_clock() {
+        let g = |colour: [u8; 4]| Graphic { offset: 5, clothes: 0, kind: 1, at: (0, 0), size: (1, 1), pixels: colour.to_vec() };
+        let packs = || Packs::from_bytes(10, &pack(&[g([9, 9, 9, 255])])).with_pack(10, Some(Season::Winter), &pack(&[g([1, 2, 3, 255])]));
+        let sprites = || vec![full(PICTURE, 5, (1, 1), (0, 0), 0xffff)];
+        let s = scene(vec![entry(0, PICTURE, 9, 9)]);
+        let game = |clock: i32| crate::mousescroll::Game { clock, ..Default::default() };
+        let mut c = Composer { sprites: sprites(), threads: 3, seasons: Seasons { on: true, fixed: None, year: season::YEAR }, ..Composer::with(Ground::Hard, packs()) };
+        let f = frame(&c, &s);
+        // At clock 0 (as after loading) it is spring: no spring pack, so the pack without a season applies.
+        crate::gamestate::set_test_game(game(0), std::time::Duration::ZERO);
+        let _ = c.apply(&f, 1, &[], None);
+        assert_eq!(c.packs.season(), Some(Season::Spring));
+        assert_eq!(c.large[0].as_ref().unwrap().colour(), &[0xff09_0909]);
+        // Three quarters of a year later it is winter, and the winter pack applies.
+        crate::gamestate::set_test_game(game(3 * season::YEAR / 4), std::time::Duration::ZERO);
+        let _ = c.apply(&f, 1, &[], None);
+        assert_eq!(c.packs.season(), Some(Season::Winter));
+        assert_eq!(c.large[0].as_ref().unwrap().colour(), &[0xff03_0201]);
+        // No map on the screen (the state is older than gamestate::GONE): the season stays, whatever the clock says.
+        crate::gamestate::set_test_game(game(0), std::time::Duration::from_secs(1));
+        let _ = c.apply(&f, 1, &[], None);
+        assert_eq!(c.packs.season(), Some(Season::Winter));
+        assert_eq!(c.large[0].as_ref().unwrap().colour(), &[0xff03_0201]);
+        // With the graphics off (the default) the clock changes nothing.
+        let mut d = Composer { sprites: sprites(), threads: 3, ..Composer::with(Ground::Hard, packs()) };
+        let f2 = frame(&d, &s);
+        crate::gamestate::set_test_game(game(3 * season::YEAR / 4), std::time::Duration::ZERO);
+        let _ = d.apply(&f2, 1, &[], None);
+        assert_eq!(d.packs.season(), None);
+        assert_eq!(d.large[0].as_ref().unwrap().colour(), &[0xff09_0909]);
     }
 
     /// A map with a ground of many colours; the game's picture of it has another colour outside the map.
