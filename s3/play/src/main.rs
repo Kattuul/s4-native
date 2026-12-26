@@ -54,10 +54,10 @@ struct App {
     scale: Scale,
     /// Optional pixel-art pre-upscale (`--filter`, `S4_FILTER`).
     filter: Filter,
-    /// `--day-night`: darkens the presented frame along the game's clock (presentation only).
+    /// `--day-night` (experimental): colours the map in the presented frame along the game's clock (presentation only).
     day_night: bool,
-    /// The brightness factor `filtered` was composed with (`--day-night`); 255: untinted.
-    tinted_with: u8,
+    /// The colour of the time of day `filtered` was composed with (`--day-night`).
+    tinted_with: daynight::Tint,
     /// `--refresh`: the rate the game draws at; `None` follows the display the window is on.
     refresh: Option<f32>,
     /// The unmodified guest frame (also used by the frame-dump test hooks).
@@ -201,7 +201,7 @@ impl App {
             scale,
             filter,
             day_night: false,
-            tinted_with: 255,
+            tinted_with: daynight::DAY,
             refresh: None,
             frame: None,
             filtered: None,
@@ -884,23 +884,22 @@ impl App {
                 return;
             };
             // Filter only when a new guest frame arrived; exposes and redraws reuse the cache.
-            // --day-night also composes anew when the clock has moved the brightness to another step.
-            let tint = if self.day_night { daynight::factor(&gamestate::current()) } else { 255 };
+            // --day-night also composes anew when the clock has moved the time of day to another colour.
+            let tint = if self.day_night { daynight::now(&gamestate::current()) } else { daynight::DAY };
             if self.filtered.is_none() || tint != self.tinted_with {
                 self.tinted_with = tint;
                 self.filtered = match &mut self.hd {
                     Some(hd) => {
-                        // The option parser rejects --hd together with --day-night; keep that invariant explicit.
-                        debug_assert_eq!(tint, 255, "--hd and --day-night are mutually exclusive");
+                        hd.tint = tint;
                         Some(hd.apply(source.as_ref(), self.scene, &self.texts, self.spare.take()))
                     }
                     None => {
-                        let filtered = self.filter.apply(source.as_ref());
-                        if tint == 255 {
-                            filtered
-                        } else {
-                            Some(daynight::tint(filtered.as_ref().unwrap_or(source.as_ref()), tint))
+                        let map = if tint != daynight::DAY { hd::map_picture(self.scene) } else { None };
+                        let mut filtered = self.filter.apply(source.as_ref());
+                        if let Some(map) = map {
+                            map.colour(filtered.get_or_insert_with(|| (*source).clone()), &source, tint);
                         }
+                        filtered
                     }
                 };
             }
@@ -1091,8 +1090,8 @@ fn main() {
                 println!("  --windowed    start in a window (default full screen; Alt+Enter switches)");
                 println!("  --slot-names  type a name for a save slot in the save menu; asks before overwriting (env S3_SLOT_NAMES=1)");
                 println!("  --mouse-scroll  drag the map with the middle button, scroll it with the wheel (Shift: sideways; env S3_MOUSE_SCROLL=1)");
-                println!("  --day-night   darken the picture along the game's own clock (default off; env S3_DAY_NIGHT=1);");
-                println!("                presentation only, menus without a live map stay untinted, cannot be combined with --hd yet");
+                println!("  --day-night   experimental: night falls on the map along the game's own clock, a day takes about 8 minutes;");
+                println!("                panel and texts stay bright (default off; env S3_DAY_NIGHT=1; S3_DAY_NIGHT_AT=15000 keeps it midnight)");
                 println!("  --hd          objects on the map in twice the resolution, from packs made with tools/hd/make_packs.py (S3_HD_DIR, default");
                 println!("                ~/.local/share/s3-native/hd); without packs the game's own, doubled (default off; env S3_HD=1).");
                 println!("                Scroll Lock or the menu key switches it off and on, with Shift the ground");
@@ -1148,10 +1147,6 @@ fn main() {
     }
     if hd && filter != Filter::None {
         eprintln!("--hd cannot be combined with --filter scale2x/hq2x");
-        std::process::exit(2);
-    }
-    if hd && day_night {
-        eprintln!("--day-night cannot be combined with --hd yet; the HD path is a separate step");
         std::process::exit(2);
     }
     if scale == Scale::Integer && filter != Filter::None {
@@ -1285,6 +1280,9 @@ fn main() {
             let clock_traced = gamestate::clock_tracing() && gamestate::enable_clock_trace(&bytes);
             let day_night_on = day_night && gamestate::enable_day_night(&bytes);
             let large = hd && hd::enable(&bytes);
+            if day_night_on {
+                hd::enable_night();
+            }
             // The season graphics need the clock, which look() reads only while gamestate is on (a fixed season needs none).
             if large && hd_seasons.needs_clock() && !gamestate::enable_seasons(&bytes) {
                 eprintln!("hd: season graphics clock could not be enabled");

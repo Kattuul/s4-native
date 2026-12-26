@@ -59,7 +59,7 @@ pub fn enable_day_night(exe: &[u8]) -> bool {
         return false;
     }
     ON.store(true, Ordering::Release);
-    eprintln!("day-night: on");
+    eprintln!("day-night: on (experimental)");
     true
 }
 

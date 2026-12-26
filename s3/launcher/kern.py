@@ -122,6 +122,7 @@ class Einstellungen:
     hd_boden: str = "soft"
     hd_ordner: str = ""
     spielordner: str = ""
+    tag_nacht: bool = False
 
 
 ORIGINAL = Einstellungen()
@@ -459,6 +460,8 @@ def argumente(e: Einstellungen) -> list[str]:
         a.append("--slot-names")
     if e.maus:
         a.append("--mouse-scroll")
+    if e.tag_nacht:
+        a.append("--day-night")
     if e.hd:
         a += ["--hd", "--hd-ground", e.hd_boden]
     return a
@@ -523,6 +526,7 @@ def _mit_home(text: str, home: str) -> str:
 # Variablen, die s3play etwas einschalten oder ändern, ohne dass eine Option es zurücknimmt.
 STOERENDE_VARIABLEN = (
     "S3_HD", "S3_HD_TEXT", "S3_HD_CHECK", "S3_SLOT_NAMES", "S3_MOUSE_SCROLL", "S3_WINDOWED", "S4_VSYNC",
+    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT",
 )
 
 

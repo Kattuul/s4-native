@@ -61,14 +61,14 @@ middle click without a movement does nothing. The wheel sends arrow keys (`KEYS_
 `s3/play/src/mousescroll.rs`), so the game's scroll speed applies to it. With the registry value `ScrollMode` 1 the right button does
 not drag the map, and the middle button is left as it is. Needs the S3.EXE of the GOG edition.
 
-`s3play --day-night` (or `S3_DAY_NIGHT=1`; off by default) darkens the picture along the game's own clock: a fixed day of
-30000 clock units (about 8 minutes at the measured dummy-driver median of 64 ms per +4 step) dims the presented frame in a cosine curve between full brightness and
-55 %, brightest at clock 0. The tint is applied only to the finished presentation frame; the module writes neither game state nor save games.
-Without the flag the previous composition path is kept with factor 255 and no additional frame copy. While the game is paused its clock stands, so the tint stands.
-In the G0 loading cases the clock was not restored and started at 0 again, so the tint jumped back to the brightest phase (a
-documented boundary with the limits in S3-CLOCK; no own time file is kept). Menus without a live map, briefings and loading screens, where no map is running, stay as the
-game drew them; a menu opened over a live map is tinted with it. On the map the whole frame is tinted alike, panel, selection marks and fog of war included. Cannot be
-combined with `--hd` yet. Needs the S3.EXE of the GOG edition.
+`s3play --day-night` (or `S3_DAY_NIGHT=1`; off by default, experimental) lets night fall on the map along the game's own clock: a
+fixed day of 30000 clock units (about 8 minutes at the measured dummy-driver median of 64 ms per +4 step), brightest at clock 0. At
+midnight the map keeps 31 % of its red, 39 % of its green and 63 % of its blue, so it is dark and bluish. Panel, minimap, texts and all
+else the game draws over the map stay bright (`s3/play/src/daynight.rs`, `hd::Scene::colour`). Works with `--hd` and with the filters.
+Only the finished picture is coloured; the module writes neither game state nor save games. While the game is paused its clock stands,
+so the time of day stands. In the measured loading cases the clock started at 0 again, so it is day again after loading (S3-CLOCK; no
+own time file is kept). Menus, briefings and loading screens without a map stay as the game drew them.
+`S3_DAY_NIGHT_AT=<clock>` holds the time of day, to look at it (15000 is midnight). Needs the S3.EXE of the GOG edition.
 
 `s3play --hd` (or `S3_HD=1`; off by default) shows the map in twice the resolution: buildings, settlers, landscape
 objects and shadows are drawn from larger graphics you make beforehand from your own copy, and the ground is smoothed.
