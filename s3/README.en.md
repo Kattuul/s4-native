@@ -109,10 +109,11 @@ with the factor in the header; `S3HD0001` still means 2 and keeps working unchan
 the setting is not used — a 2× pack is never silently read as a native 3× one — and the game's own graphic applies
 instead, enlarged by the factor; the terminal says so once per pack. The fallback chain per graphic is: the season's pack
 with matching factor, the pack without a season with matching factor, then the game's own graphic enlarged
-(`s3/play/src/hdpack.rs`). Ground, texts, mouse coordinates and pack loading follow the factor as well. So far no 3×
-motif packs exist except a small local proof set (sawmill, carrier, own ground); the general 3× export pipeline is a
-later work package (ROADMAP, goal 4). The launcher does not offer the factor choice yet and filters out `S3_HD_FACTOR`;
-start 3× from the command line for now.
+(`s3/play/src/hdpack.rs`). Ground, texts, mouse coordinates and pack loading follow the factor as well. A partial pack
+(only some motifs) lets each remaining graphic fall back through the chain on its own, not all together. 3× packs are
+made by `tools/hd/make_packs.py --factor 3` (upscaled) and `tools/hd/blender_pack.py --factor 3` (own renderings, see
+`docs/blender-export.md`); first native 3× motif packs exist locally (AP 4K-04). The launcher does not offer the factor
+choice yet and filters out `S3_HD_FACTOR`; start 3× from the command line for now.
 
 The large graphics are made once, on your computer:
 
@@ -127,6 +128,13 @@ again. `--files 10,11,12,13` makes only the ones named: 10 to 13 are the Romans,
 Asians, 40 to 43 the Amazons (the last of each four are the buildings). Without packs, or where one is missing, the
 game's own graphics are enlarged, and the terminal says so. The packs are the game's graphics in another form: do not
 share them.
+
+`--factor 3` writes 3× packs in the format `S3HD0002` instead (factor in the header); `--factor 2` is the default and
+stays bit-compatible. Since the game reads only one pack per file and checks the factor inside, 2× and 3× packs need
+separate `--out` folders; an existing pack of another factor is refused with a message. For own graphics rendered
+outside (for example Blender), `tools/hd/blender_pack.py` takes them into a pack — pipeline, plan schema, fallback
+rules and the duty to state each motif's origin (natively rendered / AI-upscaled / resampled) are in
+`docs/blender-export.md`.
 
 With `--hd-seasons` (or `S3_HD_SEASONS=1`; off by default) the graphics can follow the seasons: the packs of the
 current season are taken first from the subfolders `spring`, `summer`, `autumn`, `winter` of the pack folder

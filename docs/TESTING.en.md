@@ -59,7 +59,7 @@ These need no game files, except that the `s3-play` tests need the translated co
 cargo test --release -p s3-play            # front end: display, input, slot names, graphics
 cargo test --release -p s4-x87 --lib
 cargo test --release -p s4-formats-clean
-python3 tools/hd/test_packs.py                              # graphics packs (needs Pillow)
+python3 tools/hd/test_packs.py                              # graphics packs incl. factor 2/3 and Blender export (needs Pillow)
 python3 tools/renderer-probe/test_analyze_game.py           # measurement-CSV analyzer (synthetic rows)
 python3 s3/launcher/tests/test_kern.py                      # launcher
 bash s3/launcher/tests/oberflaechentest.sh                  # launcher window, on a private display
@@ -68,6 +68,12 @@ bash s3/launcher/tests/oberflaechentest.sh                  # launcher window, o
 CI runs all but the `s3-play` and launcher tests, and checks that everything compiles with placeholders for the translated code.
 `S4_AUTOCLICK`, `S4_FRAME_DUMP` and `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.en.md)) script the game and capture its picture and
 sound; `tools/headless.sh` runs it on a private display.
+
+**Graphics packs (AP 4K-02/04):** `tools/hd/test_packs.py` checks with synthetic pictures and an upscaler stand-in, among other
+things, the pack headers (`S3HD0001` with factor 2 bit-compatible, `S3HD0002` with the little-endian factor field), the image
+dimensions per factor, clear errors on invalid factors, wrong upscaler size and an existing pack of another factor, repeatability,
+and the Blender export (`blender_pack.py`): anchor math `crop // factor - anchor`, clothes channels, plan error cases and the file
+check. The fallback chain of partial packs is tested in `s3/play/src/hdpack.rs` (`a_partial_pack_falls_back_per_graphic`).
 
 **Renderer probe (AP 3.6, extended in AP 4K-01):** `tools/renderer-probe/run.sh [result-dir]` builds the probe tool against the system SDL3 and runs the
 synthetic image-comparison and runtime matrix on the real display session (one process per case, bounded by `timeout`, cleaned

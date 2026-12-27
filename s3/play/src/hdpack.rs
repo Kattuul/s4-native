@@ -1,5 +1,6 @@
 //! The graphics of twice or three times the size for `--hd`: one pack file per graphics file of the game, `<file>.s3hd` with two digits.
-//! `tools/hd/make_packs.py` makes the 2× packs from the player's own copy.
+//! `tools/hd/make_packs.py` makes the packs from the player's own copy (factor 2 or 3); `tools/hd/blender_pack.py`
+//! writes a pack from own renderings (for example modelled in Blender) at factor 2 or 3, see `docs/blender-export.md`.
 //!
 //! With season graphics on (off by default, see `hd.rs`), the packs of the current season are tried first; they lie in
 //! the subfolder `<season>/` (spring, summer, autumn, winter) of the same directory, in the same pack format, so
@@ -484,6 +485,24 @@ pub mod tests {
         let three = pack_factor(3, &[Graphic { offset: 200, clothes: 0, kind: 1, at: (0, 0), size: (1, 1), pixels: vec![1, 2, 3, 255] }]);
         let mut p = Packs::from_bytes_at(10, Some(Season::Winter), 3, &figure([9, 9, 9, 255])).with_pack(10, None, &three);
         assert_eq!(p.find(10, 1, 200).unwrap().colour(), &[0xff03_0201]);
+    }
+
+    /// A partial pack (AP 4K-04): the graphics it contains are used, and each graphic it does not contain falls
+    /// back on its own — to the next pack of matching factor or to the game's own graphic, enlarged. A partial 3×
+    /// pack therefore never pulls the pack's intact graphics back to the original, and no graphic of another
+    /// factor is silently read as native.
+    #[test]
+    fn a_partial_pack_falls_back_per_graphic() {
+        let three = pack_factor(3, &[Graphic { offset: 200, clothes: 0, kind: 1, at: (0, 0), size: (1, 1), pixels: vec![1, 2, 3, 255] }]);
+        let mut p = Packs::from_bytes(10, 3, &three);
+        // The contained graphic comes from the pack …
+        assert_eq!(p.find(10, 1, 200).unwrap().colour(), &[0xff03_0201]);
+        // … and each graphic the pack does not contain falls back (None: the game's own graphic, enlarged).
+        assert!(p.find(10, 1, 201).is_none());
+        assert!(p.find(10, 0, 200).is_none());
+        // The same partial pack at a 2× composer counts as empty altogether (factor rule), fallback holds.
+        let mut q = Packs::from_bytes(10, 2, &three);
+        assert!(q.find(10, 1, 200).is_none());
     }
 
     #[test]

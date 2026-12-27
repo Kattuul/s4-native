@@ -59,7 +59,7 @@ Diese Tests brauchen keine Spieldateien; nur für die Tests von `s3-play` muss d
 cargo test --release -p s3-play            # Frontend: Anzeige, Eingabe, Slotnamen, Grafik
 cargo test --release -p s4-x87 --lib
 cargo test --release -p s4-formats-clean
-python3 tools/hd/test_packs.py                              # Grafikpakete (braucht Pillow)
+python3 tools/hd/test_packs.py                              # Grafikpakete inkl. Faktor 2/3 und Blender-Export (braucht Pillow)
 python3 tools/renderer-probe/test_analyze_game.py           # Mess-CSV-Analyzer (synthetische Zeilen)
 python3 s3/launcher/tests/test_kern.py                      # Launcher
 bash s3/launcher/tests/oberflaechentest.sh                  # Launcher-Fenster, auf einer eigenen Anzeige
@@ -68,6 +68,12 @@ bash s3/launcher/tests/oberflaechentest.sh                  # Launcher-Fenster, 
 Die CI führt alle außer den Tests von `s3-play` und des Launchers aus und prüft, dass alles mit Platzhaltern für den übersetzten Code
 kompiliert. `S4_AUTOCLICK`, `S4_FRAME_DUMP` und `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.md)) steuern das Spiel per Skript und zeichnen
 Bild und Ton auf; `tools/headless.sh` führt es auf einer eigenen Anzeige aus.
+
+**Grafikpakete (AP 4K-02/04):** `tools/hd/test_packs.py` prüft mit synthetischen Bildern und einem Upscaler-Ersatz unter anderem die
+Paketheader (`S3HD0001` mit Faktor 2 bitkompatibel, `S3HD0002` mit Little-Endian-Faktorfeld), die Bilddimensionen je Faktor, klare
+Fehler bei ungültigen Faktoren, falscher Upscaler-Größe und vorhandenem Paket anderen Faktors, die Wiederholbarkeit sowie den
+Blender-Export (`blender_pack.py`): Ankerrechnung `crop // factor - anchor`, Kleiderkanäle, Plan-Fehlerfälle und die Dateiprüfung.
+Die Rückgriffskette partieller Pakete ist in `s3/play/src/hdpack.rs` getestet (`a_partial_pack_falls_back_per_graphic`).
 
 **Renderer-Probe (AP 3.6, erweitert in AP 4K-01):** `tools/renderer-probe/run.sh [ergebnis-ordner]` baut das Probe-Werkzeug gegen das System-SDL3 und fährt die
 synthetische Bildvergleichs- und Laufzeitmatrix auf der realen Display-Session (ein Prozess je Fall, `timeout`-begrenzt, bereinigte

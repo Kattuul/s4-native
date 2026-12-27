@@ -115,9 +115,11 @@ Faktor nicht zum eingestellten passt, wird nicht benutzt — ein 2×-Paket wird 
 und stattdessen gilt die Grafik des Spiels, um den Faktor vergrößert; das Terminal meldet das je Paket einmal. Die
 Fallback-Kette je Grafik ist: Paket der Jahreszeit mit passendem Faktor, Paket ohne Jahreszeit mit passendem Faktor,
 dann die Grafik des Spiels vergrößert (`s3/play/src/hdpack.rs`). Boden, Texte, Mauskoordinaten und Packloading folgen
-dem Faktor ebenfalls. Bisher gibt es keine 3×-Motivpakete außer einem kleinen lokalen Beweisdatensatz (Sägewerk,
-Träger, eigener Boden); die allgemeine 3×-Exportpipeline ist ein späteres Arbeitspaket (ROADMAP, Ziel 4). Der Launcher
-bietet die Faktorwahl noch nicht an und filtert `S3_HD_FACTOR` heraus; 3× startest du bisher über die Befehlszeile.
+dem Faktor ebenfalls. Ein partielles Paket (nur einige Motive) lässt die übrigen Grafiken je einzeln auf die Kette
+zurückfallen, nicht alle gemeinsam. 3×-Pakete erzeugt `tools/hd/make_packs.py --factor 3` (hochgerechnet) und
+`tools/hd/blender_pack.py --factor 3` (eigene Renderings, siehe `docs/blender-export.md`); lokal liegen erste
+native 3×-Motivpakete (AP 4K-04). Der Launcher bietet die Faktorwahl noch nicht an und filtert `S3_HD_FACTOR` heraus;
+3× startest du bisher über die Befehlszeile.
 
 Die großen Grafiken entstehen einmalig auf deinem Rechner:
 
@@ -132,6 +134,13 @@ wieder starten. `--files 10,11,12,13` erzeugt nur die genannten: 10 bis 13 sind 
 Asiaten, 40 bis 43 die Amazonen (die jeweils letzte der vier enthält die Gebäude). Ohne Pakete, oder wo eines fehlt, werden die
 Grafiken des Spiels vergrößert, und das Terminal meldet das. Die Pakete sind die Grafiken des Spiels in anderer Form: Gib sie
 nicht weiter.
+
+`--factor 3` schreibt stattdessen 3×-Pakete im Format `S3HD0002` (Faktor im Kopf); `--factor 2` ist die Vorgabe und bleibt
+bitkompatibel. Da das Spiel je Datei nur ein Paket liest und den Faktor darin prüft, brauchen 2×- und 3×-Pakete getrennte
+`--out`-Ordner; ein vorhandenes Paket anderen Faktors wird mit Meldung abgelehnt. Für eigene, außerhalb gerenderte Grafiken
+(z. B. Blender) übernimmt `tools/hd/blender_pack.py` sie in ein Paket — Ablauf, Plan-Schema, Fallback-Regeln und die
+Pflicht, die Herkunft je Motiv auszuweisen (nativ gerendert / KI-hochgerechnet / resampled), steht in
+`docs/blender-export.md`.
 
 Mit `--hd-seasons` (oder `S3_HD_SEASONS=1`; standardmäßig aus) können die Grafiken den Jahreszeiten folgen: Die Pakete der
 aktuellen Jahreszeit werden zuerst aus den Unterordnern `spring`, `summer`, `autumn`, `winter` des Paketordners genommen

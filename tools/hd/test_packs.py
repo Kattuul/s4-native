@@ -3,6 +3,7 @@
    tools/hd/test_packs.py"""
 import contextlib
 import io
+import json
 import os
 import shlex
 import struct
@@ -14,6 +15,7 @@ from PIL import Image
 
 import make_ground
 import make_packs
+import blender_pack
 import s3gfx
 import superxbr
 from s3gfx import CLOTHES, FIGURE, GROUND, SHADOW
@@ -27,6 +29,17 @@ open(a['-o'] + '.model', 'w').write(a['-n'])
 for n in os.listdir(a['-i']):
     im = Image.open(os.path.join(a['-i'], n))
     im.resize((im.width * int(a['-s']), im.height * int(a['-s'])), Image.NEAREST).save(os.path.join(a['-o'], n))
+'''
+
+# Writes the pictures at half the requested size: the pack maker must refuse them, not crop blindly.
+WRONG_SIZE_UPSCALER = '''
+import os, sys
+from PIL import Image
+a = dict(zip(sys.argv[1::2], sys.argv[2::2]))
+for n in os.listdir(a['-i']):
+    im = Image.open(os.path.join(a['-i'], n))
+    s = max(1, int(a['-s']) // 2)
+    im.resize((im.width * s, im.height * s), Image.NEAREST).save(os.path.join(a['-o'], n))
 '''
 
 
@@ -75,11 +88,11 @@ def graphics_file(sections):
 
 
 def read_pack(path):
-    """{(kind, offset): (clothes, sequence, picture, x, y, w, h, pixels)}"""
+    """{(kind, offset): (clothes, sequence, picture, x, y, w, h, pixels)}; accepts both pack formats."""
     with open(path, 'rb') as f:
         b = f.read()
-    n, zero = struct.unpack_from('<II', b, 8)
-    assert b[:8] == b'S3HD0001' and zero == 0
+    n = struct.unpack_from('<I', b, 8)[0]
+    assert b[:8] in (b'S3HD0001', b'S3HD0002'), b[:8]
     r = {}
     for i in range(n):
         o, clothes, kind, s, j, _, x, y, w, h, at, _ = struct.unpack_from('<IIHHHHhhHHQQ', b, 16 + 40 * i)
@@ -88,6 +101,17 @@ def read_pack(path):
         assert at + size <= len(b)
         r[kind, o] = clothes, s, j, x, y, w, h, b[at:at + size]
     return r
+
+
+def pack_factor(path):
+    """The factor a pack declares: S3HD0001 means 2 (and its fourth header word is 0), S3HD0002 carries it as u32."""
+    with open(path, 'rb') as f:
+        b = f.read(16)
+    if b[:8] == b'S3HD0001':
+        assert struct.unpack_from('<I', b, 12)[0] == 0
+        return 2
+    assert b[:8] == b'S3HD0002', b[:8]
+    return struct.unpack_from('<I', b, 12)[0]
 
 
 RED, GREEN = 0xf800, 0x07e0
@@ -177,7 +201,9 @@ class SuperXbr(unittest.TestCase):
         self.assertEqual((row, row[0], row[-1]), (sorted(row), 40, 200))
 
 
-class Packs(unittest.TestCase):
+class PackMaker(unittest.TestCase):
+    """Builds a synthetic game folder and lets the pack maker run on it with the stand-in upscaler."""
+
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
@@ -189,17 +215,22 @@ class Packs(unittest.TestCase):
             f.write(UPSCALER)
         self.command = shlex.join([sys.executable, script])
 
-    def make(self, n, sections, command=None, season=None):
+    def make(self, n, sections, command=None, season=None, factor=None, out=None):
         data, at = graphics_file(sections)
         with open(os.path.join(self.dir, 'game', 'Gfx', f'Siedler3_{n}.f8007e01f.dat'), 'wb') as f:
             f.write(data)
         extra = ['--season', season] if season else []
+        if factor is not None:
+            extra += ['--factor', str(factor)]
+        out = out or self.out
         with contextlib.redirect_stdout(io.StringIO()) as text:
-            make_packs.main([os.path.join(self.dir, 'game'), '--out', self.out, '--files', n, '--jobs', '2',
+            make_packs.main([os.path.join(self.dir, 'game'), '--out', out, '--files', n, '--jobs', '2',
                              '--upscayl', command or self.command] + extra)
-        out = os.path.join(self.out, season) if season else self.out
+        out = os.path.join(out, season) if season else out
         return read_pack(os.path.join(out, n + '.s3hd')), at, text.getvalue()
 
+
+class Packs(PackMaker):
     def test_building(self):
         rows = [[GREEN] * 12 for _ in range(10)]
         pack, at, _ = self.make('13', {FIGURE: [[graphic(rows, -5, -7, '<H'), graphic([[None]], 0, 0, '<H')]],
@@ -244,6 +275,285 @@ class Packs(unittest.TestCase):
         self.assertEqual(set(pack), {(1, at[FIGURE][0][0]), (0, at[SHADOW][0][0])})
         # Nothing lands directly in the output folder, where the packs without a season lie.
         self.assertFalse(os.path.exists(os.path.join(self.out, '13.s3hd')))
+
+
+class Factors(PackMaker):
+    """The --factor option: headers, dimensions, clear failures and repeatability (AP 4K-04)."""
+
+    def setUp(self):
+        super().setUp()
+        self.sections = {FIGURE: [[graphic([[GREEN] * 12 for _ in range(10)], -5, -7, '<H')]],
+                         SHADOW: [[graphic([[1] * 8] * 6, 3, 4, None)]]}
+
+    def path(self, n='13', out=None):
+        return os.path.join(out or self.out, n + '.s3hd')
+
+    def test_factor_2_is_the_default_and_bit_compatible(self):
+        self.make('13', self.sections)
+        other = os.path.join(self.dir, 'hd-explicit')
+        self.make('13', self.sections, factor=2, out=other)
+        with open(self.path(), 'rb') as f:
+            a = f.read()
+        with open(self.path(out=other), 'rb') as f:
+            b = f.read()
+        self.assertEqual(a, b, 'default and explicit --factor 2 must write the same bytes')
+        self.assertEqual(a[:8], b'S3HD0001')
+        self.assertEqual(struct.unpack_from('<I', a, 12)[0], 0, 'S3HD0001 keeps its fourth header word at 0')
+        self.assertEqual(pack_factor(self.path()), 2)
+
+    def test_factor_3_writes_s3hd0002_with_the_factor(self):
+        self.make('13', self.sections, factor=3)
+        with open(self.path(), 'rb') as f:
+            b = f.read(16)
+        self.assertEqual(b[:8], b'S3HD0002')
+        self.assertEqual(struct.unpack_from('<I', b, 8)[0], 2, 'two graphics in the pack')
+        self.assertEqual(struct.unpack_from('<I', b, 12)[0], 3, 'the factor as little-endian u32')
+        self.assertEqual(pack_factor(self.path()), 3)
+
+    def test_factor_3_dimensions_and_position(self):
+        pack, at, _ = self.make('13', self.sections, factor=3)
+        clothes, s, j, x, y, w, h, px = pack[1, at[FIGURE][0][0]]
+        self.assertEqual((x, y, w, h), (-5, -7, 36, 30), 'three times the game graphic of 12 x 10 at (-5, -7)')
+        self.assertEqual(px, bytes([0, 255, 0, 255]) * (36 * 30))
+        self.assertEqual(pack[0, at[SHADOW][0][0]][3:], (3, 4, 24, 18, b'\xff' * (24 * 18)))
+
+    def test_invalid_factors_are_refused(self):
+        for bad in (0, 1, 4, 5):
+            with self.assertRaises(SystemExit, msg=f'factor {bad}'):
+                self.make('13', self.sections, factor=bad)
+        make_packs.factor = 5
+        try:
+            with self.assertRaisesRegex(SystemExit, 'invalid factor'):
+                make_packs.make('13', os.path.join(self.dir, 'game'), self.out, 1, [])
+        finally:
+            make_packs.factor = 2
+
+    def test_a_wrong_sized_upscaler_output_fails_clearly(self):
+        wrong = os.path.join(self.dir, 'wrong.py')
+        with open(wrong, 'w') as f:
+            f.write(WRONG_SIZE_UPSCALER)
+        with self.assertRaisesRegex(SystemExit, 'expected'):
+            self.make('13', self.sections, command=shlex.join([sys.executable, wrong]))
+        self.assertFalse(os.path.exists(self.path()), 'no pack may be written from wrong-sized pictures')
+
+    def test_an_existing_pack_of_another_factor_is_refused(self):
+        self.make('13', self.sections)                  # a 2x pack lies in the output folder
+        with open(self.path(), 'rb') as f:
+            old = f.read()
+        with self.assertRaisesRegex(SystemExit, 'factor'):
+            self.make('13', self.sections, factor=3)     # must not skip or overwrite it silently
+        with open(self.path(), 'rb') as f:
+            self.assertEqual(f.read(), old, 'the existing pack stays untouched')
+        other = os.path.join(self.dir, 'hd3')
+        self.make('13', self.sections, factor=3, out=other)
+        with self.assertRaisesRegex(SystemExit, 'factor'):
+            self.make('13', self.sections, factor=2, out=other)
+
+    def test_factor_3_is_repeatable(self):
+        self.make('13', self.sections, factor=3)
+        with open(self.path(), 'rb') as f:
+            first = f.read()
+        _, _, text = self.make('13', self.sections, factor=3)
+        self.assertIn('is there already', text)
+        with open(self.path(), 'rb') as f:
+            self.assertEqual(f.read(), first, 'a finished pack is kept')
+        other = os.path.join(self.dir, 'hd3b')
+        self.make('13', self.sections, factor=3, out=other)
+        with open(self.path(out=other), 'rb') as f:
+            self.assertEqual(f.read(), first, 'the same input gives the same pack')
+
+
+def write_base_pack(path, entries, factor=2):
+    """A synthetic pack: entries are (offset, clothes, kind, sequence, picture, x, y, w, h, pixels)."""
+    with open(path, 'wb') as f:
+        if factor == 2:
+            f.write(b'S3HD0001' + struct.pack('<II', len(entries), 0))
+        else:
+            f.write(b'S3HD0002' + struct.pack('<II', len(entries), factor))
+        at = 16 + 40 * len(entries)
+        body = b''
+        for offset, clothes, kind, seq, pic, x, y, w, h, px in entries:
+            body += bytes((-(at + len(body))) % 4)
+            f.write(struct.pack('<IIHHHHhhHHQQ', offset, clothes, kind, seq, pic, 0, x, y, w, h, at + len(body), 0))
+            body += px
+        f.write(body)
+
+
+class BlenderPack(unittest.TestCase):
+    """The export of own renderings into a pack at factor 2 or 3 (AP 4K-04), with synthetic pictures."""
+
+    CANVAS, ANCHOR, SCALE = (20, 10), (5, 4), 6
+    RECT = 12, 12, 60, 42       # in rendered pixels: the game's (2, 2) to (10, 7)
+    COLOUR = 10, 20, 30, 255
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = d.name
+        self.base = os.path.join(d.name, 'base.s3hd')
+        self.out = os.path.join(d.name, 'out.s3hd')
+        # One picture and one shadow; the picture of sequence 13 carries clothes (player colour).
+        write_base_pack(self.base, [
+            (100, 0, 1, 13, 0, 1, 2, 3, 4, bytes(3 * 4 * 4)),
+            (200, 0, 0, 16, 0, 5, 6, 7, 8, bytes(7 * 8)),
+            (300, 300, 1, 10, 0, 0, 0, 2, 2, bytes(2 * 2 * 6)),
+        ])
+        self.picture('figur.png', self.COLOUR)
+        self.picture('schatten.png', (0, 0, 0, 255))
+        self.picture('licht.png', None, 100)
+        self.picture('anteil.png', None, 200)
+
+    def picture(self, name, colour, grey=None):
+        """A rendered PNG of canvas * scale: a transparent plane with an opaque rectangle, or a grey plane."""
+        size = self.CANVAS[0] * self.SCALE, self.CANVAS[1] * self.SCALE
+        if colour:
+            im = Image.new('RGBA', size, (0, 0, 0, 0))
+            im.paste(colour, self.RECT)
+        else:
+            im = Image.new('L', size, grey)
+        im.save(os.path.join(self.dir, name))
+
+    def plan(self, entries, scale=None):
+        path = os.path.join(self.dir, 'plan.json')
+        with open(path, 'w') as f:
+            json.dump({'render_scale': self.SCALE if scale is None else scale, 'entries': entries}, f)
+        return path
+
+    def export(self, entries, factor, keep=False, scale=None, base=None):
+        args = [base or self.base, self.plan(entries, scale), '--factor', str(factor), '--out', self.out]
+        if keep:
+            args.append('--keep-unplanned')
+        with contextlib.redirect_stdout(io.StringIO()):
+            blender_pack.main(args)
+        return self.out
+
+    def entry(self, kind, seq, pic=0):
+        return {'kind': kind, 'sequence': seq, 'picture': pic, 'image': 'figur.png' if kind else 'schatten.png',
+                'canvas': list(self.CANVAS), 'anchor': list(self.ANCHOR)}
+
+    def test_factor_3_header_anchor_and_pixels(self):
+        out = self.export([self.entry(1, 13), self.entry(0, 16)], 3)
+        self.assertEqual(pack_factor(out), 3)
+        with open(out, 'rb') as f:
+            self.assertEqual(f.read(8), b'S3HD0002')
+        pack = read_pack(out)
+        self.assertEqual(len(pack), 2, 'a partial pack: only the planned entries')
+        clothes, s, j, x, y, w, h, px = pack[1, 100]
+        self.assertEqual((clothes, s, j), (0, 13, 0))
+        self.assertEqual((x, y, w, h), (-3, -2, 24, 15), 'crop // 3 - anchor, three times the game rectangle')
+        self.assertEqual(px, bytes(self.COLOUR) * (24 * 15))
+        self.assertEqual(pack[0, 200][3:], (-3, -2, 24, 15, b'\xff' * (24 * 15)), 'a shadow keeps only its coverage')
+
+    def test_factor_2_writes_s3hd0001_as_before(self):
+        out = self.export([self.entry(1, 13)], 2)
+        self.assertEqual(pack_factor(out), 2)
+        with open(out, 'rb') as f:
+            b = f.read(16)
+        self.assertEqual(b[:8], b'S3HD0001')
+        self.assertEqual(struct.unpack_from('<I', b, 12)[0], 0)
+        pack = read_pack(out)
+        self.assertEqual(pack[1, 100][3:7], (-3, -2, 16, 10), 'crop // 2 - anchor at factor 2')
+        self.assertEqual(pack[1, 100][7], bytes(self.COLOUR) * (16 * 10))
+
+    def test_clothes_need_light_and_share(self):
+        entry = self.entry(1, 10)
+        with self.assertRaisesRegex(SystemExit, 'clothes'):
+            self.export([entry], 3)
+        entry.update(light='licht.png', share='anteil.png')
+        out = self.export([entry], 3)
+        pack = read_pack(out)
+        clothes, s, j, x, y, w, h, px = pack[1, 300]
+        self.assertEqual(clothes, 300, 'the clothes offset stays the key of the player-coloured graphic')
+        self.assertEqual(len(px), w * h * 6)
+        self.assertEqual(px[4 * w * h:], bytes([100, 200]) * (w * h), 'brightness and share interleaved behind RGBA')
+
+    def test_light_without_clothes_is_refused(self):
+        entry = self.entry(1, 13)
+        entry.update(light='licht.png', share='anteil.png')
+        with self.assertRaisesRegex(SystemExit, 'clothes'):
+            self.export([entry], 3)
+
+    def test_wrong_picture_size_fails(self):
+        im = Image.new('RGBA', (10, 10), self.COLOUR)
+        im.save(os.path.join(self.dir, 'figur.png'))
+        with self.assertRaisesRegex(SystemExit, 'expected'):
+            self.export([self.entry(1, 13)], 3)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_unknown_and_duplicate_keys_fail(self):
+        with self.assertRaisesRegex(SystemExit, 'no entry'):
+            self.export([self.entry(1, 99)], 3)
+        with self.assertRaisesRegex(SystemExit, 'twice'):
+            self.export([self.entry(1, 13), self.entry(1, 13)], 3)
+
+    def test_an_empty_picture_fails(self):
+        Image.new('RGBA', (self.CANVAS[0] * self.SCALE, self.CANVAS[1] * self.SCALE), (0, 0, 0, 0)).save(
+            os.path.join(self.dir, 'figur.png'))
+        with self.assertRaisesRegex(SystemExit, 'no pixel'):
+            self.export([self.entry(1, 13)], 3)
+
+    def test_render_scale_must_be_a_multiple_of_the_factor(self):
+        for scale, factor in ((4, 3), (5, 2), (0, 2)):
+            with self.subTest(scale=scale, factor=factor):
+                with self.assertRaisesRegex(SystemExit, 'render_scale'):
+                    self.export([self.entry(1, 13)], factor, scale=scale)
+
+    def test_keep_unplanned_copies_the_rest_only_at_the_same_factor(self):
+        out = self.export([self.entry(1, 13)], 2, keep=True)
+        pack = read_pack(out)
+        self.assertEqual(len(pack), 3, 'the planned entry plus the two unplanned ones')
+        self.assertEqual(pack[0, 200][3:7], (5, 6, 7, 8), 'an unplanned entry keeps its place and size')
+        self.assertEqual(pack[0, 200][7], bytes(7 * 8), 'and its pixels')
+        with self.assertRaisesRegex(SystemExit, 'keep-unplanned'):
+            self.export([self.entry(1, 13)], 3, keep=True)
+
+    def test_the_same_input_gives_the_same_pack(self):
+        self.export([self.entry(1, 13), self.entry(0, 16)], 3)
+        with open(self.out, 'rb') as f:
+            first = f.read()
+        other = os.path.join(self.dir, 'out2.s3hd')
+        with contextlib.redirect_stdout(io.StringIO()):
+            blender_pack.main([self.base, self.plan([self.entry(1, 13), self.entry(0, 16)]),
+                               '--factor', '3', '--out', other])
+        with open(other, 'rb') as f:
+            self.assertEqual(f.read(), first)
+
+    def test_an_entry_may_override_render_scale(self):
+        # A pipeline that pre-reduced its channel pictures to the target size plans render_scale = factor.
+        size = self.CANVAS[0] * 3, self.CANVAS[1] * 3
+        im = Image.new('RGBA', size, (0, 0, 0, 0))
+        im.paste(self.COLOUR, (6, 6, 30, 21))      # dasselbe Rechteck wie in 6×-Pixeln (12, 12, 60, 42)
+        im.save(os.path.join(self.dir, 'klein.png'))
+        Image.new('L', size, 100).save(os.path.join(self.dir, 'licht3.png'))
+        Image.new('L', size, 200).save(os.path.join(self.dir, 'anteil3.png'))
+        entry = {'kind': 1, 'sequence': 10, 'picture': 0, 'image': 'klein.png', 'canvas': list(self.CANVAS),
+                 'anchor': list(self.ANCHOR), 'light': 'licht3.png', 'share': 'anteil3.png', 'render_scale': 3}
+        out = self.export([entry], 3)
+        clothes, s, j, x, y, w, h, px = read_pack(out)[1, 300]
+        self.assertEqual((x, y, w, h), (-3, -2, 24, 15), 'wie der 6×-Plan, nur ohne Verkleinerung')
+        self.assertEqual(px[:4 * w * h], bytes(self.COLOUR) * (w * h))
+        self.assertEqual(px[4 * w * h:], bytes([100, 200]) * (w * h))
+        with self.assertRaisesRegex(SystemExit, 'render_scale'):
+            self.export([dict(entry, render_scale=4)], 3)
+
+    def test_a_plan_for_another_file_is_refused(self):
+        base13 = os.path.join(self.dir, '13.s3hd')
+        write_base_pack(base13, [(100, 0, 1, 13, 0, 1, 2, 3, 4, bytes(3 * 4 * 4))])
+        plan = self.plan([self.entry(1, 13)])
+        with open(plan) as f:
+            p = json.load(f)
+        p['file'] = '23'
+        with open(plan, 'w') as f:
+            json.dump(p, f)
+        with self.assertRaisesRegex(SystemExit, 'file 23'):
+            blender_pack.main([base13, plan, '--factor', '3', '--out', self.out])
+        self.assertFalse(os.path.exists(self.out))
+        p['file'] = '13'
+        with open(plan, 'w') as f:
+            json.dump(p, f)
+        with contextlib.redirect_stdout(io.StringIO()):
+            blender_pack.main([base13, plan, '--factor', '3', '--out', self.out])
+        self.assertEqual(pack_factor(self.out), 3)
 
 
 class Ground(unittest.TestCase):
