@@ -1,40 +1,48 @@
-# Provenance of the vectors
+# Herkunft der Vektoren
 
-Written by the specification side of the process; the implementation side only reads the results.
+**Deutsch** · [English](PROVENANCE.en.md)
 
-- **Cipher vectors** (`cipher.tsv`, `data/long-*.keystream`): outputs of the reference implementation for
-  synthetic keys and synthetic inputs (zeros, pseudo-random bytes).
-- **Codec vectors** (`compress.tsv`, `data/*.stream`, `data/*.plain`): the compressed streams were
-  produced by an encoder written by the specification side (the original program contains only a decoder);
-  each stream was decoded again by the reference implementation and had to give back exactly the plain data
-  it was made from. The plain data is synthetic (pseudo-text, random bytes, byte-value sweeps). The error
-  vectors come from the reference implementation's behaviour on deliberately broken inputs.
-- **Reference implementation:** checked against all of the original program's real data files (every
-  compressed archive entry and every compressed map chunk decodes to its recorded size; encrypted headers
-  decode to valid values). No file of the original program or its data is part of this repository.
-- **Batch 2 vectors** (`header.tsv`, `texts*.tsv`, `archive-*.tsv`): synthetic files built by the
-  specification side (headers, index tables, string tables, archives with folders, odd names, compressed and
-  stored entries, damaged directories); the expected values are the reference implementation's results on them
-  (the archive builder's own contents were asserted to match for the well-formed ones).
-- **Batch 3 vectors** (`palette.tsv`, `png.tsv`, `wav.tsv`, `sound-bank.tsv`): synthetic pixel data, images
-  and sound files built by the specification side; PNG outputs were also opened with an independent PNG
-  library and the pixels compared; expected values are the reference implementation's results.
-- **Batch 4 vectors** (`gui-set.tsv`, `landscape.tsv`): synthetic dialog-set and landscape-texture files
-  built by the specification side (random head values and control bytes, damaged and truncated variants); the
-  expected values are the reference implementation's results.
-- **Batch 5 vectors** (`map.tsv`, `map-checksum.tsv`): synthetic map files built by the specification side
-  (chunk headers encrypted with the cipher, payloads compressed with the specification side's encoder, framing
-  errors, damaged payloads, every chunk kind); the expected values are the reference implementation's results.
-- **Batch 6 vectors** (`gfx.tsv`): synthetic sprite files (both header forms, raw and run-length images, every
-  kind of damage), indexed access and animation tables; expected values are the reference implementation's results.
-- **Batch 7 vectors** (`terrain.tsv`, `data/terrain-*.bin`): the constant tables of the reference implementation
-  (derived by the specification side from the original program's data, as numbers only) and its results for
-  every pair of classes and every tile type / light / fog combination.
-- **Generator:** a program of the specification side (fixed random seed `0x5eed1234abcdef01`); it ran against the
-  reference implementation and is not part of this repository.
-- **Generated:** 2026-10-20.
+> Übersetzung. Maßgeblich ist das englische Original. Die Liste der Prüfsummen ist in beiden Fassungen gleich.
 
-## File hashes (SHA-256)
+Geschrieben von der Spezifikationsseite des Verfahrens; die Implementierungsseite liest nur die Ergebnisse.
+
+- **Vektoren der Chiffre** (`cipher.tsv`, `data/long-*.keystream`): Ausgaben der Referenzimplementierung für
+  synthetische Schlüssel und synthetische Eingaben (Nullen, pseudozufällige Bytes).
+- **Vektoren der Kompression** (`compress.tsv`, `data/*.stream`, `data/*.plain`): Die gepackten Ströme erzeugte ein
+  Kodierer der Spezifikationsseite (das Originalprogramm enthält nur einen Dekoder); jeder Strom wurde von der
+  Referenzimplementierung wieder entpackt und musste genau die Klardaten ergeben, aus denen er entstanden war. Die
+  Klardaten sind synthetisch (Pseudotext, Zufallsbytes, Durchläufe aller Bytewerte). Die Fehlervektoren geben das
+  Verhalten der Referenzimplementierung bei absichtlich beschädigten Eingaben wieder.
+- **Referenzimplementierung:** geprüft an allen echten Datendateien des Originalprogramms (jeder gepackte
+  Archiveintrag und jeder gepackte Kartenblock ergibt seine verzeichnete Größe; verschlüsselte Köpfe ergeben gültige
+  Werte). Keine Datei des Originalprogramms oder seiner Daten ist Teil dieses Repositorys.
+- **Vektoren von Paket 2** (`header.tsv`, `texts*.tsv`, `archive-*.tsv`): synthetische Dateien der
+  Spezifikationsseite (Köpfe, Indextabellen, Texttabellen, Archive mit Ordnern, ungewöhnlichen Namen, gepackten und
+  ungepackten Einträgen, beschädigten Verzeichnissen); die erwarteten Werte sind die Ergebnisse der
+  Referenzimplementierung dazu (bei den wohlgeformten wurde geprüft, dass sie mit den Inhalten des Archivbauers
+  übereinstimmen).
+- **Vektoren von Paket 3** (`palette.tsv`, `png.tsv`, `wav.tsv`, `sound-bank.tsv`): synthetische Pixeldaten, Bilder
+  und Klangdateien der Spezifikationsseite; die PNG-Ausgaben wurden zusätzlich mit einer unabhängigen
+  PNG-Bibliothek geöffnet und die Pixel verglichen; die erwarteten Werte sind die Ergebnisse der
+  Referenzimplementierung.
+- **Vektoren von Paket 4** (`gui-set.tsv`, `landscape.tsv`): synthetische Dialogsatz- und Landschaftsdateien der
+  Spezifikationsseite (zufällige Kopfwerte und Steuerelement-Bytes, beschädigte und gekürzte Varianten); die
+  erwarteten Werte sind die Ergebnisse der Referenzimplementierung.
+- **Vektoren von Paket 5** (`map.tsv`, `map-checksum.tsv`): synthetische Kartendateien der Spezifikationsseite (mit
+  der Chiffre verschlüsselte Blockköpfe, mit dem Kodierer der Spezifikationsseite gepackte Nutzdaten, Fehler im
+  Rahmenaufbau, beschädigte Nutzdaten, jede Blockart); die erwarteten Werte sind die Ergebnisse der
+  Referenzimplementierung.
+- **Vektoren von Paket 6** (`gfx.tsv`): synthetische Sprite-Dateien (beide Kopfformen, rohe und lauflängenkodierte
+  Bilder, jede Art von Beschädigung), Zugriff über Index und Animationstabellen; die erwarteten Werte sind die
+  Ergebnisse der Referenzimplementierung.
+- **Vektoren von Paket 7** (`terrain.tsv`, `data/terrain-*.bin`): die Konstantentabellen der Referenzimplementierung
+  (von der Spezifikationsseite aus den Daten des Originalprogramms abgeleitet, nur als Zahlen) und ihre Ergebnisse
+  für jedes Klassenpaar und jede Kombination aus Kacheltyp, Licht und Nebel.
+- **Generator:** ein Programm der Spezifikationsseite (fester Startwert `0x5eed1234abcdef01`); es lief gegen die
+  Referenzimplementierung und ist nicht Teil dieses Repositorys.
+- **Erzeugt:** 2026-10-20.
+
+## Prüfsummen der Dateien (SHA-256)
 
 ```
 0109b5da3cbc74d8bc0ab9cae5811d04fae8904ab45f503dfceee5afa244132b archive-find.tsv

@@ -1,38 +1,42 @@
-# Process (read before writing any code)
+# Verfahren (vor dem Schreiben von Code lesen)
 
-This repository is the **implementation side** of a clean-room process. The point of the process is that the
-code written here is independent of any original program's code. These rules are the process.
+**Deutsch** · [English](PROCESS.en.md)
 
-## You may use
+> Übersetzung. Maßgeblich ist das englische Original, weil danach gearbeitet wurde.
 
-- The files in this repository: `SPEC.md`, `vectors/`, `tests/`, `src/lib.rs`, this file.
-- General knowledge and the Rust standard library documentation.
-- General algorithms in their textbook form (LFSRs, Huffman coding, LZ77).
+Dieses Repository ist die **Implementierungsseite** eines Clean-Room-Verfahrens. Sinn des Verfahrens ist, dass der
+hier geschriebene Code unabhängig vom Code jedes Originalprogramms ist. Diese Regeln sind das Verfahren.
 
-## You must not use
+## Du darfst verwenden
 
-- Any decompiled, disassembled or otherwise recovered code of the original program or of its libraries, or
-  any text derived from it (function names, addresses, pseudo-code).
-- Any other implementation of these two primitives *for this game's data*: public reimplementation or
-  modding projects of the game, their repositories, forks or snippets of them. Do not search for them.
-- The original program or its data files. You are not given them and must not look for them.
-- Network access, except to read Rust documentation. Do not add dependencies; none are needed.
+- Die Dateien in diesem Repository: `SPEC.md`, `vectors/`, `tests/`, `src/lib.rs`, diese Datei.
+- Allgemeinwissen und die Dokumentation der Rust-Standardbibliothek.
+- Allgemeine Algorithmen in ihrer Lehrbuchform (LFSRs, Huffman-Kodierung, LZ77).
 
-If you recognise a piece of the specification as something you have seen elsewhere in connection with this
-game, say so in `QUESTIONS.md` and do not use that memory.
+## Du darfst nicht verwenden
 
-## When something is unclear or a vector fails
+- Dekompilierten, disassemblierten oder anderweitig zurückgewonnenen Code des Originalprogramms oder seiner
+  Bibliotheken sowie jeden daraus abgeleiteten Text (Funktionsnamen, Adressen, Pseudocode).
+- Jede andere Implementierung dieser beiden Grundbausteine *für die Daten dieses Spiels*: öffentliche
+  Nachbau- oder Modding-Projekte zum Spiel, ihre Repositorys, Forks oder Ausschnitte daraus. Suche nicht danach.
+- Das Originalprogramm oder seine Datendateien. Du bekommst sie nicht und darfst nicht danach suchen.
+- Netzwerkzugriff, außer um Rust-Dokumentation zu lesen. Füge keine Abhängigkeiten hinzu; es werden keine gebraucht.
 
-Do not guess from outside sources. Write the question (and the failing vector name) in `QUESTIONS.md` and stop
-on that point. The specification side answers by correcting `SPEC.md` or adding vectors; commits that do so
-start with `spec:`. Your commits start with `impl:`.
+Wenn du einen Teil der Spezifikation als etwas wiedererkennst, das du anderswo im Zusammenhang mit diesem Spiel
+gesehen hast, schreibe das in `QUESTIONS.md` und nutze diese Erinnerung nicht.
 
-## Log
+## Wenn etwas unklar ist oder ein Vektor fehlschlägt
 
-Keep `PROCESS-LOG.md`: for each working session the date, which files of this repository you read, and one
-line confirming that you used nothing from the "must not use" list (or what you did instead). This log is the
-evidence that the process was followed.
+Rate nicht anhand fremder Quellen. Schreibe die Frage (und den Namen des fehlschlagenden Vektors) in
+`QUESTIONS.md` und halte an dieser Stelle an. Die Spezifikationsseite antwortet, indem sie `SPEC.md` berichtigt
+oder Vektoren ergänzt; solche Commits beginnen mit `spec:`. Deine Commits beginnen mit `impl:`.
 
-## Done when
+## Protokoll
 
-`cargo test` passes, with no unsafe code and no `unimplemented!` left.
+Führe `PROCESS-LOG.md`: für jede Arbeitssitzung das Datum, welche Dateien dieses Repositorys du gelesen hast, und
+eine Zeile, die bestätigt, dass du nichts aus der Liste „Du darfst nicht verwenden“ benutzt hast (oder was du
+stattdessen getan hast). Dieses Protokoll ist der Nachweis, dass das Verfahren eingehalten wurde.
+
+## Fertig, wenn
+
+`cargo test` besteht und weder unsicherer Code noch `unimplemented!` übrig ist.

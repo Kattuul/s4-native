@@ -1,31 +1,33 @@
-# Architecture of Terra Renovata
+# Architektur von Terra Renovata
+
+**Deutsch** · [English](ARCHITECTURE.en.md)
 
 ```
- your copy of the game                         this repository (hand-written)
- ─────────────────────                         ──────────────────────────────
- S3.EXE, ir50_32.dll ──► tools/lift ──► s3/lifted/*  (generated locally, git-ignored)
+ deine Kopie des Spiels                        dieses Repository (von Hand geschrieben)
+ ──────────────────────                        ────────────────────────────────────────
+ S3.EXE, ir50_32.dll ──► tools/lift ──► s3/lifted/*  (lokal erzeugt, von Git ignoriert)
                                               │
-                                              ▼  calls into
-                              s4/x86  s4/x87     CPU state, memory, MMX, software FPU
+                                              ▼  ruft auf
+                              s4/x86  s4/x87     CPU-Zustand, Speicher, MMX, Software-FPU
                                               │
-                                              ▼  imports resolved by
-                                  s4/host        Windows, DirectDraw, GDI, sound, DirectPlay
+                                              ▼  Importe aufgelöst durch
+                                  s4/host        Windows, DirectDraw, GDI, Ton, DirectPlay
                                               │
                                               ▼
-                                  s3/play        window, input, audio output
+                                  s3/play        Fenster, Eingabe, Tonausgabe
 ```
 
-The runtime and the host were first written for The Settlers IV, hence the `s4/` paths and some examples below.
+Laufzeit und Host wurden zuerst für Die Siedler IV geschrieben, daher die Pfade unter `s4/` und einige Beispiele unten.
 
-The idea: do not rewrite the game from what it appears to do; translate what it *is*, check the
-translation mechanically, and only then replace parts with readable code where that pays off.
+Der Grundgedanke: das Spiel nicht nach dem neu schreiben, was es zu tun scheint, sondern übersetzen, was es *ist*, die
+Übersetzung mechanisch prüfen und erst danach Teile durch lesbaren Code ersetzen, wo sich das lohnt.
 
-## 1. The lifter (`tools/lift`)
+## 1. Der Lifter (`tools/lift`)
 
-Input: a PE file (executable or DLL). It decodes the code with the `iced-x86` decoder, discovers
-functions (exports, entry point, relocations, direct calls, code addresses in data, jump-table targets,
-optional Ghidra list), builds each function's control-flow graph and writes one Rust function per
-original function:
+Eingabe: eine PE-Datei (ausführbare Datei oder DLL). Er dekodiert den Code mit dem Decoder `iced-x86`, findet
+Funktionen (Exporte, Einstiegspunkt, Relokationen, direkte Aufrufe, Codeadressen in Daten, Ziele von Sprungtabellen,
+wahlweise eine Liste aus Ghidra), baut den Kontrollflussgraphen jeder Funktion auf und schreibt je Originalfunktion eine
+Rust-Funktion:
 
 ```rust
 pub fn f_18c2be80(c: &mut Cpu) {
@@ -39,76 +41,76 @@ pub fn f_18c2be80(c: &mut Cpu) {
 }
 ```
 
-Registers and flags are locals; memory, the stack and the FPU go through the runtime. Things that needed
-special care, each with its own notes in [`s4/docs/lift.md`](../s4/docs/lift.md):
+Register und Flags sind lokale Variablen; Speicher, Stack und FPU laufen über die Laufzeit. Folgendes brauchte besondere
+Sorgfalt, jeweils mit eigenen Notizen in [`s4/docs/lift.md`](../s4/docs/lift.md):
 
-- **Jump tables** (over-wide tables decode garbage past their end; harmless, the real entries are exact).
-- **Structured exceptions** (MSVC `__try`/C++ `throw`): functions with exception frames run under
-  `catch_unwind`; the runtime raises a `GuestJump` carrying the target address; catch continuations
-  are discovered as extra block starts.
-- **`setjmp`/`longjmp`**: callers of `_setjmp3` get a re-entry block after the call.
-- **Overlapping decodings**: a block that falls into code another instruction stream already decoded
-  continues there (needed by a `memcpy` jump table).
-- Segment registers are not modelled (flat memory); pushes of them use the Win32 user selectors.
-- Instructions the game never executes (privileged ones, port I/O) become traps that fire only if run.
+- **Sprungtabellen** (zu breit gelesene Tabellen dekodieren hinter ihrem Ende Unsinn; harmlos, die echten Einträge sind exakt).
+- **Strukturierte Ausnahmen** (MSVC `__try`/C++ `throw`): Funktionen mit Exception-Frames laufen unter
+  `catch_unwind`; die Laufzeit löst einen `GuestJump` mit der Zieladresse aus; Fortsetzungen nach `catch`
+  werden als zusätzliche Blockanfänge gefunden.
+- **`setjmp`/`longjmp`**: Aufrufer von `_setjmp3` erhalten einen Wiedereinstiegsblock nach dem Aufruf.
+- **Überlappende Dekodierungen**: Ein Block, der in Code läuft, den ein anderer Befehlsstrom schon dekodiert hat,
+  wird dort fortgesetzt (nötig für eine Sprungtabelle in `memcpy`).
+- Segmentregister werden nicht nachgebildet (flacher Speicher); beim Ablegen auf dem Stack stehen dort die User-Selektoren von Win32.
+- Befehle, die das Spiel nie ausführt (privilegierte Befehle, Port-Ein-/Ausgabe), werden zu Fallen, die nur beim Ausführen auslösen.
 
-Calls from lifted code first try the lifted dispatchers (one per module) and then the host's shim table.
+Aufrufe aus geliftetem Code versuchen zuerst die gelifteten Dispatcher (einen je Modul) und dann die Shim-Tabelle des Hosts.
 
-## 2. The runtime (`s4/x86`, `s4/x87`)
+## 2. Die Laufzeit (`s4/x86`, `s4/x87`)
 
-- `Mem`: a flat 32-bit address space inside one reserved 4 GiB host region; every module is mapped at
-  its preferred base, as Windows would.
-- `alu`: integer operations with every flag exact (the instruction tests compare all defined flags).
-- `Fpu`: the x87 register stack with TOP, tags, status/control words and exception flags; MMX registers
-  alias the same storage as on hardware. Arithmetic is done in software (`s4/x87`): 64-bit significand,
-  every rounding and precision mode, correctly rounded transcendental functions. The game changes
-  the control word at run time (a graphics call leaves rounding toward zero), so this is not optional.
-- `string`: `rep movs/stos/cmps/scas` with the direction flag; `mmx`: packed integer instructions.
-- `cpuid` reports an MMX-capable Pentium (the game refuses to start without MMX).
+- `Mem`: ein flacher 32-Bit-Adressraum innerhalb eines reservierten 4-GiB-Bereichs des Hosts; jedes Modul liegt an seiner
+  bevorzugten Basisadresse, wie unter Windows.
+- `alu`: Ganzzahloperationen mit exakten Flags (die Befehlstests vergleichen alle definierten Flags).
+- `Fpu`: der x87-Registerstapel mit TOP, Tags, Status- und Steuerwort und Ausnahme-Flags; MMX-Register liegen
+  wie in der Hardware auf demselben Speicher. Gerechnet wird in Software (`s4/x87`): 64-Bit-Mantisse, alle Rundungs-
+  und Genauigkeitsmodi, korrekt gerundete transzendente Funktionen. Das Spiel ändert das Steuerwort zur
+  Laufzeit (ein Grafikaufruf hinterlässt Runden gegen null), deshalb ist das nicht optional.
+- `string`: `rep movs/stos/cmps/scas` mit dem Richtungs-Flag; `mmx`: gepackte Ganzzahlbefehle.
+- `cpuid` meldet einen Pentium mit MMX (ohne MMX verweigert das Spiel den Start).
 
-## 3. The host (`s4/host`)
+## 3. Der Host (`s4/host`)
 
-Imports of the translated modules are bound to *shims*: Rust functions at magic addresses
-(`0xfe000000 + 16·n`) that read their arguments from the guest stack and honour stdcall/cdecl.
+Importe der übersetzten Module werden an *Shims* gebunden: Rust-Funktionen an magischen Adressen
+(`0xfe000000 + 16·n`), die ihre Argumente vom Gast-Stack lesen und stdcall/cdecl einhalten.
 
-| Area | Notes |
+| Bereich | Anmerkungen |
 |---|---|
-| `kernel32` | files (mapped to host paths, case-insensitively), heap, virtual memory, threads, events, mutexes (owned, recursive), critical sections, TLS, time (one clock for all threads), `GetLocalTime` in the host's time zone |
-| threads | each guest thread is a host thread with its own CPU state; `CREATE_SUSPENDED` waits for `ResumeThread` |
-| `user32`, `gdi32` | window and message queue, cursors (decoded from the game's resources), GDI bitmaps and text |
-| text | GDI text through `ab_glyph` and Liberation Sans (Arial's metric-compatible stand-in); see [host.md](../s4/docs/host.md) |
-| `ddraw` | DirectDraw surfaces live in guest memory; `Blt` has `memmove` semantics; primary-surface updates are published to the front end |
-| `winsock` | Winsock over host sockets, including Windows' rule that a UDP socket bound to an address still receives broadcasts, and `gethostbyname` of the machine's own name |
-| Miles (`miles.rs`) | the sound system's API as the game uses it: WAV/IMA-ADPCM samples, MP3 music streams (decoded with `symphonia`), double-buffered samples (for video), end-of-sample/buffer callbacks, a mixer thread whose output goes to the front end's SDL audio stream |
-| Video codec | the game's own Indeo codec `ir50_32.dll` is translated like the executable; the host only supplies its imports |
-| SEH / `longjmp` | `seh.rs` and the lifter's support, see above |
+| `kernel32` | Dateien (auf Host-Pfade abgebildet, ohne Beachtung der Groß-/Kleinschreibung), Heap, virtueller Speicher, Threads, Events, Mutexe (mit Besitzer, rekursiv), Critical Sections, TLS, Zeit (eine Uhr für alle Threads), `GetLocalTime` in der Zeitzone des Hosts |
+| Threads | jeder Gast-Thread ist ein Host-Thread mit eigenem CPU-Zustand; `CREATE_SUSPENDED` wartet auf `ResumeThread` |
+| `user32`, `gdi32` | Fenster und Nachrichtenwarteschlange, Cursor (aus den Ressourcen des Spiels dekodiert), GDI-Bitmaps und Text |
+| Text | GDI-Text über `ab_glyph` und Liberation Sans (Ersatz für Arial mit gleichen Maßen); siehe [host.md](../s4/docs/host.md) |
+| `ddraw` | DirectDraw-Surfaces liegen im Gastspeicher; `Blt` verhält sich wie `memmove`; Änderungen an der primären Surface werden an das Frontend weitergegeben |
+| `winsock` | Winsock über Host-Sockets, einschließlich der Windows-Regel, dass ein an eine Adresse gebundener UDP-Socket trotzdem Broadcasts empfängt, und `gethostbyname` für den Namen des eigenen Rechners |
+| Miles (`miles.rs`) | die API des Tonsystems, wie das Spiel sie nutzt: WAV-/IMA-ADPCM-Samples, MP3-Musikströme (mit `symphonia` dekodiert), Samples mit Doppelpuffer (für Video), Rückrufe am Ende von Sample oder Puffer, ein Mixer-Thread, dessen Ausgabe in den SDL-Audiostrom des Frontends geht |
+| Video-Codec | der eigene Indeo-Codec des Spiels, `ir50_32.dll`, wird wie die ausführbare Datei übersetzt; der Host liefert nur seine Importe |
+| SEH / `longjmp` | `seh.rs` und die Unterstützung im Lifter, siehe oben |
 
-## 4. The front end (`s3/play`)
+## 4. Das Frontend (`s3/play`)
 
-SDL3 does the platform work: window (resizable; the game's screen is drawn through an SDL renderer with
-a logical size equal to the game's screen mode, letterboxed, with pixel-art scaling), events, cursors
-(the images the game selects, as SDL colour cursors), text input and the audio device. The program
-turns SDL events into the `WM_*` messages the game's message loop reads (mouse buttons, wheel, keys and
-characters; losing focus releases held buttons), and the game's mixer thread plays into an SDL audio
-stream (`audio.rs`), which also paces it: the stream is kept about 40 ms full so a click is heard when it
-happens. SDL's automatic mouse capture keeps drags working outside the window.
+SDL3 übernimmt die Arbeit mit der Plattform: Fenster (in der Größe veränderbar; das Bild des Spiels wird über einen SDL-Renderer
+gezeichnet, dessen logische Größe dem Bildmodus des Spiels entspricht, mit Rändern und Pixel-Art-Skalierung), Ereignisse, Cursor
+(die vom Spiel gewählten Bilder als farbige SDL-Cursor), Texteingabe und Audiogerät. Das Programm
+übersetzt SDL-Ereignisse in die `WM_*`-Nachrichten, die die Nachrichtenschleife des Spiels liest (Maustasten, Rad, Tasten und
+Zeichen; bei Fokusverlust werden gehaltene Tasten losgelassen), und der Mixer-Thread des Spiels spielt in einen SDL-Audiostrom
+(`audio.rs`), der ihm auch den Takt gibt: Der Strom bleibt etwa 40 ms gefüllt, damit ein Klick zu hören ist, wenn er
+geschieht. Die automatische Mausbindung von SDL sorgt dafür, dass Ziehen auch außerhalb des Fensters weitergeht.
 
-The game moves the cursor itself while the right button is held (the camera drag puts the cursor at the
-screen centre every step and reads how far it was moved), which a desktop pointer cannot do. The front
-end applies real pointer motion relative to the last warp target, and when the button is released it
-moves the real pointer to where the game's cursor is (`SDL_WarpMouseInWindow`; on Wayland SDL emulates
-the warp through pointer constraints). A placeholder frame is drawn until the game produces one
-(Wayland maps a window only after its first buffer).
+Das Spiel bewegt den Cursor selbst, während die rechte Taste gehalten wird (das Kameraziehen setzt den Cursor bei jedem Schritt in
+die Bildschirmmitte und liest, wie weit er bewegt wurde), was ein Desktop-Zeiger nicht kann. Das Frontend
+wendet die echte Zeigerbewegung relativ zum letzten Sprungziel an, und wenn die Taste losgelassen wird, setzt es
+den echten Zeiger dorthin, wo der Cursor des Spiels steht (`SDL_WarpMouseInWindow`; unter Wayland bildet SDL
+den Sprung über Pointer Constraints nach). Ein Platzhalterbild wird gezeichnet, bis das Spiel ein eigenes liefert
+(Wayland zeigt ein Fenster erst nach seinem ersten Puffer).
 
-Because everything platform-specific in the front end is SDL, a port to another operating system only has
-to port the host layer (`s4/host`: address-space reservation, file paths, sockets, threads).
+Weil alles Plattformabhängige im Frontend SDL ist, muss eine Portierung auf ein anderes Betriebssystem nur
+die Host-Schicht portieren (`s4/host`: Reservierung des Adressraums, Dateipfade, Sockets, Threads).
 
-## 5. File formats
+## 5. Dateiformate
 
-The program needs a few of the game's file formats itself (WAV sound for the Miles shim, PNG for
-screenshots). They come from `s4/formats-clean`, a self-contained crate (with its own specification, vectors and process records) written
-in a clean-room process (specification plus test vectors, no access to the game's code or data).
+Das Programm braucht einige Dateiformate des Spiels selbst (WAV-Ton für den Miles-Shim, PNG für
+Screenshots). Sie kommen aus `s4/formats-clean`, einer eigenständigen Crate (mit eigener Spezifikation, Testvektoren und
+Prozessprotokollen), geschrieben in einem Clean-Room-Prozess (Spezifikation und Testvektoren, kein Zugang zu Code oder Daten des Spiels).
 
-The program for The Settlers IV and the hand-written ports of single engine DLLs that came before it are not in the tree.
-The game runs entirely on the translated code, which is generated locally from your copy of the game, as in other
-static-recompilation projects. `s4/difftest` remains as the differential-test harness for the runtime.
+Das Programm für Die Siedler IV und die ihm vorausgegangenen, von Hand geschriebenen Portierungen einzelner Engine-DLLs liegen
+nicht im Verzeichnisbaum. Das Spiel läuft vollständig auf dem übersetzten Code, der lokal aus deiner Kopie des Spiels entsteht,
+wie bei anderen Projekten mit statischer Rekompilierung. `s4/difftest` bleibt als Testumgebung für Vergleichstests der Laufzeit.

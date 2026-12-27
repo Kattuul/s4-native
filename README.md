@@ -1,42 +1,42 @@
 # Terra Renovata
 
-**The Settlers III on Linux, natively.** Terra Renovata (Latin for "the renewed land") makes *The Settlers III Ultimate
-Collection* (GOG edition, version 1.60) run on current Linux systems without Wine or Proton, and adapts it to modern
-hardware: widescreen, larger graphics, monitors above 60 Hz, more comfortable mouse control. It plays the original game from **your own
-copy**; the game itself is not in this repository. Terra Renovata is an unofficial project, see
-[Legal status](#legal-status).
+**Deutsch** · [English](README.en.md)
 
-*Auf Deutsch: Terra Renovata („das erneuerte Land“) bringt **Die Siedler III** ohne Wine und Proton auf aktuelle
-Linux-Systeme und passt das Spiel an moderne Hardware an. Eine eigene, legal erworbene Kopie des Spiels (GOG) ist
-Voraussetzung. Die Siedler IV ist nicht Teil dieses Projekts.*
+**Die Siedler III nativ unter Linux.** Terra Renovata (lateinisch für „das erneuerte Land“) bringt *Die Siedler III
+Ultimate Collection* (GOG-Ausgabe, Version 1.60) ohne Wine und Proton auf aktuellen Linux-Systemen zum Laufen und passt
+das Spiel an moderne Hardware an: Breitbild, größere Grafiken, Monitore mit mehr als 60 Hz und eine bequemere
+Maussteuerung. Gespielt wird das Originalspiel aus **deiner eigenen Kopie**; das Spiel selbst liegt nicht in diesem
+Repository. Terra Renovata ist ein inoffizielles Projekt, siehe [Rechtliches](#rechtliches).
 
-> **You need your own copy of the game to build or run this.** The program is built *from* your copy's `S3.EXE` and plays
-> *with* its data. The game is sold, for example, [at GOG](https://www.gog.com/en/game/the_settlers_3_ultimate_collection).
-> See [Legal status](#legal-status).
+*Die Siedler IV* ist nicht Teil dieses Projekts.
 
-## Why does "s4" still appear?
+> **Zum Bauen und Spielen brauchst du eine eigene Kopie des Spiels.** Das Programm entsteht *aus* der `S3.EXE` deiner
+> Kopie und spielt *mit* deren Daten. Das Spiel gibt es zum Beispiel
+> [bei GOG](https://www.gog.com/en/game/the_settlers_3_ultimate_collection). Siehe [Rechtliches](#rechtliches).
 
-Terra Renovata grew out of `s4-native`, a port of *The Settlers IV* to which The Settlers III was added later. It
-concentrates on The Settlers III, but keeps the code it is built on. The repository was itself called `s4-native` until
-December 2026; old links to it are redirected.
+## Warum kommt „s4“ noch vor?
 
-- **The Settlers III needs the shared code.** The directories `s4/host`, `s4/x86` and `s4/x87` are named after the first
-  game, but `s3play` runs on them too. They cannot simply be removed.
-- **The Settlers IV itself is not part of Terra Renovata.** Its maintainer neither plays nor owns it. The program for it, its
-  launcher and its build scripts are no longer in the tree. If you want to play The Settlers IV, use
-  [rengare/s4-native](https://github.com/rengare/s4-native), the original project.
+Terra Renovata ist aus `s4-native` hervorgegangen, einer Portierung von *Die Siedler IV*, zu der später Die Siedler III
+hinzukam. Das Projekt konzentriert sich auf Die Siedler III, behält aber den Code, auf dem es aufbaut. Das Repository
+hieß bis Dezember 2026 selbst `s4-native`; alte Links dorthin werden weitergeleitet.
 
-## Quick start
+- **Die Siedler III braucht den gemeinsamen Code.** Die Verzeichnisse `s4/host`, `s4/x86` und `s4/x87` sind nach dem
+  ersten Spiel benannt, aber auch `s3play` läuft darauf. Sie lassen sich nicht einfach entfernen.
+- **Die Siedler IV selbst gehört nicht zu Terra Renovata.** Der Maintainer spielt und besitzt es nicht. Das Programm dafür,
+  sein Launcher und seine Build-Skripte liegen nicht mehr im Verzeichnisbaum. Wer Die Siedler IV spielen möchte, nutzt
+  das ursprüngliche Projekt [rengare/s4-native](https://github.com/rengare/s4-native).
 
-You need:
+## Schnellstart
 
-- Linux on x86-64 with Wayland or X11. The targets are Fedora Workstation and Bazzite DX; other
-  distributions may work.
-- Rust stable, through [rustup](https://rustup.rs)
+Du brauchst:
+
+- Linux auf x86-64 mit Wayland oder X11. Zielsysteme sind Fedora Workstation und Bazzite DX; andere Distributionen
+  können funktionieren.
+- Rust stable, über [rustup](https://rustup.rs)
 - SDL3 (Fedora: `sudo dnf install SDL3-devel`, Ubuntu/Debian: `sudo apt install libsdl3-0`)
-- about 1 GB of free memory per parallel build job (`-j`)
-- your copy of the game, installed or unpacked: the folder that contains `S3.EXE`. Files that the installer put into an
-  `app/` subfolder must be moved next to `S3.EXE`.
+- etwa 1 GB freien Arbeitsspeicher je parallelem Build-Auftrag (`-j`)
+- deine Kopie des Spiels, installiert oder entpackt: der Ordner, in dem `S3.EXE` liegt. Dateien, die der Installer in
+  einen Unterordner `app/` gelegt hat, müssen neben `S3.EXE` verschoben werden.
 
 ```sh
 git clone https://github.com/Kattuul/terra-renovata && cd terra-renovata
@@ -45,105 +45,112 @@ cargo build --release -j8
 target/release/s3play /path/to/the/s3/game
 ```
 
-A clean build takes about 5 to 12 minutes, depending on `-j`.
-After an update, run `tools/lift_s3.sh` again before you build. Back up the game's `Save/` folder before you try things
-out: the game saves into its own folder, and without `--slot-names` a click on a slot overwrites it without asking.
+Ein vollständiger Build dauert je nach `-j` etwa 5 bis 12 Minuten.
+Führe nach einer Aktualisierung `tools/lift_s3.sh` erneut aus, bevor du baust. Sichere den Ordner `Save/` des Spiels, bevor
+du etwas ausprobierst: Das Spiel speichert in seinen eigenen Ordner, und ohne `--slot-names` überschreibt ein Klick auf
+einen Slot diesen ohne Rückfrage.
 
-## What Terra Renovata adds
+## Was Terra Renovata ergänzt
 
-| Option of `s3play` | What it does |
+| Option von `s3play` | Wirkung |
 |---|---|
-| `--resolution 1072x600` or `1280x720` | 16:9 widescreen that shows more of the map instead of stretching the picture. The menus stay at 800×600 |
-| `--refresh auto\|<Hz>` | Draws as often as the monitor refreshes (the default). The game's speed does not change; `60` is the earlier behaviour |
-| `--slot-names` | Name the save slots in the game's own save menu, and be asked before one is overwritten |
-| `--mouse-scroll` | Move the map with the middle mouse button or the wheel |
-| `--hd` | Show the map at twice the resolution, with larger graphics you make from your own copy (`tools/hd`); without them the original graphics are doubled |
-| `--hd-seasons`, `--hd-ground eigen` | With `--hd`: season graphics, and a redrawn ground. Both need files you make yourself |
-| `--day-night` | Experimental: night falls on the map along the game's own clock |
-| `--display list\|primary\|largest\|<index>\|<name>` | Choose the monitor |
-| `--filter scale2x\|hq2x` | Optional pixel-art filter |
+| `--resolution 1072x600` oder `1280x720` | Breitbild in 16:9, das mehr von der Karte zeigt, statt das Bild zu strecken. Die Menüs bleiben bei 800×600 |
+| `--refresh auto\|<Hz>` | Zeichnet so oft, wie der Monitor das Bild erneuert (Vorgabe). Die Spielgeschwindigkeit ändert sich nicht; `60` ist das frühere Verhalten |
+| `--slot-names` | Speicherslots im Speichermenü des Spiels benennen, mit Rückfrage vor dem Überschreiben |
+| `--mouse-scroll` | Karte mit der mittleren Maustaste oder dem Mausrad bewegen |
+| `--hd` | Karte in doppelter Auflösung zeigen, mit größeren Grafiken, die du aus deiner eigenen Kopie erzeugst (`tools/hd`); ohne sie werden die Originalgrafiken verdoppelt |
+| `--hd-seasons`, `--hd-ground eigen` | Mit `--hd`: Grafiken nach Jahreszeit und ein neu gezeichneter Boden. Beide brauchen Dateien, die du selbst erzeugst |
+| `--day-night` | Experimentell: Auf der Karte wird es entlang der Spieluhr Nacht |
+| `--display list\|primary\|largest\|<index>\|<name>` | Monitor auswählen |
+| `--filter scale2x\|hq2x` | Optionaler Pixel-Art-Filter |
 
-For example: `s3play /path/to/the/s3/game --resolution 1280x720 --slot-names --mouse-scroll`. `s3play --help` lists every
-option, and [s3/README.md](s3/README.md) describes most of them in detail.
+Zum Beispiel: `s3play /path/to/the/s3/game --resolution 1280x720 --slot-names --mouse-scroll`. `s3play --help` nennt alle
+Optionen, [s3/README.md](s3/README.md) beschreibt die meisten davon ausführlich.
 
-`s3/launcher/s3-launcher.sh` opens a window (in German) for choosing these options and starting the game. It needs GTK 4,
-libadwaita and PyGObject; see [s3/launcher/README.md](s3/launcher/README.md).
+`s3/launcher/s3-launcher.sh` öffnet ein Fenster (auf Deutsch), in dem du diese Optionen auswählst und das Spiel startest. Es
+braucht GTK 4, libadwaita und PyGObject; siehe [s3/launcher/README.md](s3/launcher/README.md).
 
 ## Status
 
-| Area | State |
+| Bereich | Stand |
 |---|---|
-| Menus, single-player maps, saving and loading, sound, mouse and keyboard | Work; played by hand on Bazzite |
-| Widescreen (1072×600, 1280×720) | Works in single-player maps. Not checked: campaigns, multiplayer, movies |
-| Larger graphics (`--hd`) | Work in the GOG edition. Panel and menus are only doubled; ships not seen in the game |
-| Day and night (`--day-night`) | Experimental; checked in automated runs only, not on a real screen |
-| Launcher | Tested with a stand-in for the game; one start of the real game (HD) by hand. A screen reader has not been tried |
-| Drawing at the monitor's rate | Measured at 75 Hz on a real monitor, and at 144 Hz only without a window. Not checked: a real monitor above 75 Hz |
-| Original 4:3 modes (640×480, 800×600, 1024×768) | Work, and stay available |
-| Campaign briefings, intro movie, LAN | Reported as working by the original project; not checked again here |
+| Menüs, Einzelspielerkarten, Speichern und Laden, Ton, Maus und Tastatur | Funktionieren; von Hand auf Bazzite gespielt |
+| Breitbild (1072×600, 1280×720) | Funktioniert auf Einzelspielerkarten. Nicht geprüft: Kampagnen, Mehrspieler, Filme |
+| Größere Grafiken (`--hd`) | Funktionieren in der GOG-Ausgabe. Leiste und Menüs werden nur verdoppelt; Schiffe im Spiel nicht gesehen |
+| Tag und Nacht (`--day-night`) | Experimentell; nur in automatisierten Läufen geprüft, nicht auf einem echten Bildschirm |
+| Launcher | Mit einer Attrappe anstelle des Spiels getestet; ein Start des echten Spiels (HD) von Hand. Ein Screenreader wurde nicht ausprobiert |
+| Zeichnen in der Rate des Monitors | Gemessen bei 75 Hz auf einem echten Monitor und bei 144 Hz nur ohne Fenster. Nicht geprüft: ein echter Monitor über 75 Hz |
+| Originale 4:3-Modi (640×480, 800×600, 1024×768) | Funktionieren und bleiben verfügbar |
+| Kampagnen-Briefings, Intro-Film, LAN | Vom ursprünglichen Projekt als funktionierend gemeldet; hier nicht erneut geprüft |
 
-Not there yet: a map view larger than 1280×720 (the picture is scaled up to fill a WQHD or 4K screen; `--hd` adds detail
-at twice the size, not more map), GPU rendering (the game draws on the CPU), online play and touch control. macOS and
-Windows are not targets. The plan is in [ROADMAP.md](ROADMAP.md), the evidence behind claims in
-[EVIDENZREGISTER.md](EVIDENZREGISTER.md) (both in German).
+Noch nicht vorhanden: ein größerer Kartenausschnitt als 1280×720 (das Bild wird auf einen WQHD- oder 4K-Bildschirm
+hochskaliert; `--hd` bringt mehr Einzelheiten in doppelter Größe, nicht mehr Karte), Rendering auf der GPU (das Spiel zeichnet
+auf der CPU), Online-Spiel und Touch-Bedienung. macOS und Windows sind keine Zielsysteme. Der Plan steht in
+[ROADMAP.md](ROADMAP.md), die Belege für die Aussagen stehen in [EVIDENZREGISTER.md](EVIDENZREGISTER.md).
 
-## How it works
+## So funktioniert es
 
-The game is a 32-bit Windows program. A lifter (`tools/lift`) translates its executable, instruction by instruction, into
-Rust, on your machine and from your files. A runtime (`s4/x86`, `s4/x87`) gives that code a 32-bit address space and
-exact integer and floating-point arithmetic. A host layer (`s4/host`) supplies what the game expects from Windows, such as
-files, threads, DirectDraw, sound and DirectPlay. A small SDL3 front end (`s3/play`) provides the window, input and audio
-output. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Das Spiel ist ein 32-Bit-Programm für Windows. Ein Lifter (`tools/lift`) übersetzt die ausführbare Datei Befehl für Befehl
+nach Rust, auf deinem Rechner und aus deinen Dateien. Eine Laufzeit (`s4/x86`, `s4/x87`) gibt diesem Code einen
+32-Bit-Adressraum und exakte Ganzzahl- und Gleitkommaarithmetik. Eine Host-Schicht (`s4/host`) stellt bereit, was das Spiel von
+Windows erwartet, etwa Dateien, Threads, DirectDraw, Ton und DirectPlay. Ein kleines SDL3-Frontend (`s3/play`) liefert
+Fenster, Eingabe und Tonausgabe. Siehe [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Repository map
+## Aufbau des Repositorys
 
-| Path | What it is |
+| Pfad | Inhalt |
 |---|---|
-| `s3/play` | `s3play`, the program that runs The Settlers III |
-| `s3/launcher` | Launcher window for `s3play` (Python, GTK 4) |
-| `s3/lifted/*` | Crates the lifter fills in locally (sources are git-ignored) |
-| `tools/lift`, `tools/lift_s3.sh` | The x86 → Rust lifter, and its driver for The Settlers III |
-| `tools/hd` | Makes the larger graphics for `s3play --hd` from your copy |
-| `s4/host`, `s4/x86`, `s4/x87` | Windows environment and runtime for the translated code |
-| `s4/gpu` | GPU drawing, written for The Settlers IV; `s4/host` needs it to build |
-| `s4/formats-clean` | Clean-room library for file formats of The Settlers IV; `s4/host` needs it to build |
-| `s4/difftest`, `s4/x86test` | Development: tests against original binaries and the processor |
+| `s3/play` | `s3play`, das Programm, das Die Siedler III ausführt |
+| `s3/launcher` | Launcher-Fenster für `s3play` (Python, GTK 4) |
+| `s3/lifted/*` | Crates, die der Lifter lokal füllt (Quellen werden von Git ignoriert) |
+| `tools/lift`, `tools/lift_s3.sh` | Der Lifter von x86 nach Rust und sein Startskript für Die Siedler III |
+| `tools/hd` | Erzeugt die größeren Grafiken für `s3play --hd` aus deiner Kopie |
+| `s4/host`, `s4/x86`, `s4/x87` | Windows-Umgebung und Laufzeit für den übersetzten Code |
+| `s4/gpu` | Zeichnen auf der GPU, für Die Siedler IV geschrieben; `s4/host` braucht es zum Bauen |
+| `s4/formats-clean` | Clean-Room-Bibliothek für Dateiformate von Die Siedler IV; `s4/host` braucht sie zum Bauen |
+| `s4/difftest`, `s4/x86test` | Entwicklung: Tests gegen die originalen Binärdateien und den Prozessor |
 
-## Documentation
+## Dokumentation
 
-For The Settlers III:
+Deutsch ist die primäre Sprache dieses Repositorys, Englisch die Arbeitssprache für alle, die eine andere Sprache sprechen.
+Jedes Dokument gibt es in beiden Sprachen: `NAME.md` ist deutsch, `NAME.en.md` englisch. Die Zeile unter der Überschrift
+wechselt zwischen den Fassungen.
 
-- [s3/README.md](s3/README.md): building, options, LAN, debugging
-- [s3/launcher/README.md](s3/launcher/README.md): the launcher
-- [ROADMAP.md](ROADMAP.md) and [EVIDENZREGISTER.md](EVIDENZREGISTER.md): goals and evidence (German)
-- [PRODUCT.md](PRODUCT.md): who Terra Renovata is for and what it aims at
-- [docs/analyse/](docs/analyse/README.md): analysis of the game (German)
-- [docs/designrichtlinie-grafik.md](docs/designrichtlinie-grafik.md): rules for redesigned graphics (German)
-- [docs/BUILDING.md](docs/BUILDING.md): requirements, building, troubleshooting
-- [docs/LEGAL.md](docs/LEGAL.md): what the repository contains and what it does not
+Für Die Siedler III:
 
-How it works inside, begun by the original project: [ARCHITECTURE](docs/ARCHITECTURE.md), [RUNNING](docs/RUNNING.md)
-(debugging switches), [TESTING](docs/TESTING.md), [lift.md](s4/docs/lift.md) and [host.md](s4/docs/host.md).
+- [s3/README.md](s3/README.md): Bauen, Optionen, LAN, Fehlersuche
+- [s3/launcher/README.md](s3/launcher/README.md): der Launcher
+- [ROADMAP.md](ROADMAP.md) und [EVIDENZREGISTER.md](EVIDENZREGISTER.md): Ziele und Belege
+- [PRODUCT.md](PRODUCT.md): für wen Terra Renovata gedacht ist und was es erreichen will
+- [docs/analyse/](docs/analyse/README.md): Analyse des Spiels
+- [docs/designrichtlinie-grafik.md](docs/designrichtlinie-grafik.md): Regeln für neu gestaltete Grafiken
+- [docs/BUILDING.md](docs/BUILDING.md): Voraussetzungen, Bauen, Problembehebung
+- [docs/LEGAL.md](docs/LEGAL.md): was das Repository enthält und was nicht
+- [AGENTS.md](AGENTS.md): Projektregeln für Menschen und Werkzeuge
 
-## Origin and credits
+Wie es im Inneren funktioniert, begonnen vom ursprünglichen Projekt: [ARCHITECTURE](docs/ARCHITECTURE.md),
+[RUNNING](docs/RUNNING.md) (Schalter zur Fehlersuche), [TESTING](docs/TESTING.md), [lift.md](s4/docs/lift.md) und
+[host.md](s4/docs/host.md).
 
-The lifter, the runtime, the host layer and the first version of `s3play` come from
-[rengare/s4-native](https://github.com/rengare/s4-native). Terra Renovata was forked from
-[RouHim/s4-native](https://github.com/RouHim/s4-native), itself a fork of rengare's project. Its program and launcher for
-The Settlers IV are not part of this repository any more. Without this work there would be no Terra Renovata.
+## Herkunft und Dank
 
-## Legal status
+Der Lifter, die Laufzeit, die Host-Schicht und die erste Fassung von `s3play` stammen von
+[rengare/s4-native](https://github.com/rengare/s4-native). Terra Renovata wurde von
+[RouHim/s4-native](https://github.com/RouHim/s4-native) abgespalten, das selbst ein Fork von rengares Projekt ist. Dessen
+Programm und Launcher für Die Siedler IV gehören nicht mehr zu diesem Repository. Ohne diese Arbeit gäbe es Terra Renovata nicht.
 
-**This project owns no rights to *The Settlers*.** The game's code, art, sound, music and videos belong to their rights
-holders (Ubisoft / Blue Byte), and *The Settlers* is their trademark. The project is not affiliated with or endorsed by
-them. To use it you need your own legally obtained copy of the game.
+## Rechtliches
 
-This is **not a clean-room reimplementation**: the original executable is analysed and mechanically translated. To keep the
-publisher's material out of the repository:
+**Dieses Projekt besitzt keine Rechte an *Die Siedler*.** Code, Grafik, Ton, Musik und Videos des Spiels gehören ihren
+Rechteinhabern (Ubisoft / Blue Byte), und *Die Siedler* ist deren Marke. Das Projekt steht in keiner Verbindung zu ihnen und
+wird nicht von ihnen unterstützt. Zur Nutzung brauchst du eine eigene, legal erworbene Kopie des Spiels.
 
-- no executables, DLLs, game data, installers, saved games or decompiler output are committed;
-- the translated Rust is generated on your machine from your copy and is never committed;
-- a built `s3play` contains code translated from the game. **Do not share it.**
+Dies ist **keine Clean-Room-Neuimplementierung**: Die originale ausführbare Datei wird analysiert und mechanisch übersetzt.
+Damit kein Material des Herausgebers ins Repository gelangt, gilt:
 
-Read [docs/LEGAL.md](docs/LEGAL.md) for the details. The files in this repository are under the [MIT licence](LICENSE).
-That covers neither the game nor what you generate from your copy of it.
+- Ausführbare Dateien, DLLs, Spieldaten, Installer, Spielstände und Ausgaben von Decompilern werden nicht committet.
+- Der übersetzte Rust-Code entsteht auf deinem Rechner aus deiner Kopie und wird nie committet.
+- Ein gebautes `s3play` enthält Code, der aus dem Spiel übersetzt wurde. **Gib es nicht weiter.**
+
+Einzelheiten stehen in [docs/LEGAL.md](docs/LEGAL.md). Die Dateien in diesem Repository stehen unter der
+[MIT-Lizenz](LICENSE). Sie umfasst weder das Spiel noch das, was du aus deiner Kopie erzeugst.

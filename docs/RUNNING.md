@@ -1,34 +1,36 @@
-# Running and debugging
+# Starten und Fehlersuche
 
-How to start the game, its options and its controls are in [s3/README.md](../s3/README.md); `s3play --help` lists every
-option. This page collects the switches of the host layer and the front end that help with debugging. They were written for
-The Settlers IV by the original project, and not each of them has been tried with The Settlers III.
+**Deutsch** · [English](RUNNING.en.md)
 
-## Environment switches
+Wie das Spiel gestartet wird, seine Optionen und seine Steuerung stehen in [s3/README.md](../s3/README.md); `s3play --help` nennt
+alle Optionen. Diese Seite sammelt die Schalter der Host-Schicht und des Frontends, die bei der Fehlersuche helfen. Sie wurden vom
+ursprünglichen Projekt für Die Siedler IV geschrieben, und nicht jeder davon wurde mit Die Siedler III ausprobiert.
 
-All optional; for debugging and for the scripted tests.
+## Umgebungsvariablen
 
-| Variable | Effect |
+Alle sind optional; sie dienen der Fehlersuche und den skriptgesteuerten Tests.
+
+| Variable | Wirkung |
 |---|---|
-| `S4_NO_AUDIO=1` | Mix but do not play (the mixer keeps time on the clock) |
-| `S4_AUDIO_DUMP=file` | Write the mixer output (raw S16 stereo at the mixer rate) to a file instead of the sound device |
-| `SDL_VIDEODRIVER=wayland\|x11`, `SDL_AUDIODRIVER=…` | SDL's own switches for the window system and the sound system |
-| `S4_TITLE=text` | Window title (to tell two instances apart) |
-| `S4_VSYNC=0` | Do not wait for the display when presenting (default: vsync on) |
-| `S4_FONT=path.ttf` | TrueType font for GDI text (default: Liberation Sans, then DejaVu) |
-| `S4_FPS=1` | Print frame statistics every second |
-| `S4_AUTOCLICK="x,y@t[:l\|r\|m];…"` | Click at game coordinates x,y at time t seconds |
-| `S4_AUTOKEY="vk@t;…"` | Press a virtual key at time t (held 1.5 s; letters and digits also send a character) |
-| `S4_AUTODRAG="x0,y0,x1,y1@t[:l\|r]"` | Press at x0,y0 and drag to x1,y1 over 2 s |
-| `S4_FRAME_DUMP=file` + `S4_FRAME_AT=t` | Save the game's frame as a PPM at time t |
-| `S4_CURSOR_DUMP=dir` | Save every decoded cursor as an image |
-| `S4_HOST_TRACE=1` | Log every call the game makes to the host (very verbose) |
-| `S4_INPUT_TRACE=1` | Log SDL events, game cursor positions and cursor warps |
-| `S4_WIN_TRACE=1`, `S4_MSG_TRACE=1` | Log window and message activity |
-| `S4_JUMP_TRACE=1` | Log non-local jumps (exceptions, `longjmp`) |
-| `S4_FPU_CW=hex` | Initial x87 control word of every thread |
-| `S4_GIL=1` | Run one guest thread at a time, switching only at host calls |
-| `S4_ZERO_HEAP=1` | Zero recycled heap blocks (to test for reads of uninitialised memory) |
-| `S4_STDOUT=1` | Show what the game writes to standard output |
+| `S4_NO_AUDIO=1` | Mischen, aber nicht abspielen (der Mixer hält den Takt der Uhr) |
+| `S4_AUDIO_DUMP=file` | Ausgabe des Mixers (rohes S16 stereo in der Rate des Mixers) in eine Datei statt auf das Tongerät schreiben |
+| `SDL_VIDEODRIVER=wayland\|x11`, `SDL_AUDIODRIVER=…` | SDL-eigene Schalter für Fenstersystem und Tonsystem |
+| `S4_TITLE=text` | Fenstertitel (um zwei Instanzen zu unterscheiden) |
+| `S4_VSYNC=0` | Beim Präsentieren nicht auf die Anzeige warten (Vorgabe: VSync an) |
+| `S4_FONT=path.ttf` | TrueType-Schrift für GDI-Text (Vorgabe: Liberation Sans, dann DejaVu) |
+| `S4_FPS=1` | Jede Sekunde Bildstatistik ausgeben |
+| `S4_AUTOCLICK="x,y@t[:l\|r\|m];…"` | Zum Zeitpunkt t (Sekunden) an den Spielkoordinaten x,y klicken |
+| `S4_AUTOKEY="vk@t;…"` | Zum Zeitpunkt t eine virtuelle Taste drücken (1,5 s gehalten; Buchstaben und Ziffern senden auch ein Zeichen) |
+| `S4_AUTODRAG="x0,y0,x1,y1@t[:l\|r]"` | Bei x0,y0 drücken und innerhalb von 2 s nach x1,y1 ziehen |
+| `S4_FRAME_DUMP=file` + `S4_FRAME_AT=t` | Das Bild des Spiels zum Zeitpunkt t als PPM speichern |
+| `S4_CURSOR_DUMP=dir` | Jeden dekodierten Cursor als Bild speichern |
+| `S4_HOST_TRACE=1` | Jeden Aufruf des Spiels an den Host protokollieren (sehr ausführlich) |
+| `S4_INPUT_TRACE=1` | SDL-Ereignisse, Cursorpositionen des Spiels und Cursorsprünge protokollieren |
+| `S4_WIN_TRACE=1`, `S4_MSG_TRACE=1` | Fenster- und Nachrichtenaktivität protokollieren |
+| `S4_JUMP_TRACE=1` | Nicht lokale Sprünge protokollieren (Ausnahmen, `longjmp`) |
+| `S4_FPU_CW=hex` | Anfängliches x87-Steuerwort jedes Threads |
+| `S4_GIL=1` | Immer nur einen Gast-Thread ausführen, Wechsel nur bei Host-Aufrufen |
+| `S4_ZERO_HEAP=1` | Wiederverwendete Heap-Blöcke mit Nullen füllen (um Lesen nicht initialisierten Speichers zu testen) |
+| `S4_STDOUT=1` | Zeigen, was das Spiel auf die Standardausgabe schreibt |
 
-More switches, for DirectPlay, the registry, MCI and `--hd`, are at the end of [s3/README.md](../s3/README.md).
+Weitere Schalter, für DirectPlay, die Registry, MCI und `--hd`, stehen am Ende von [s3/README.md](../s3/README.md).

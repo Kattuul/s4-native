@@ -1,5 +1,7 @@
 # Evidenzregister von Terra Renovata
 
+**Deutsch** · [English](EVIDENZREGISTER.en.md)
+
 Dieses Register ist ausdrücklich **LLM- und Harness-agnostisch**. Es hängt weder von einem bestimmten Sprachmodell noch von einem bestimmten Automatisierungs- oder Ausführungssystem ab; entscheidend sind nachvollziehbare Quellen, Beobachtungen und Reproduktion.
 
 ## 1. Beweisführung

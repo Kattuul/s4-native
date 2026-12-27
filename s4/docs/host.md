@@ -1,121 +1,123 @@
-# The native host (`s4-host`)
+# Der native Host (`s4-host`)
 
-`s4-host` runs the lifted modules (`s4/docs/lift.md`) natively, on a Unix-like host, with no Wine
-and no original code: a 4 GiB guest address space (lazy `mmap`), the PE images mapped at their
-preferred bases, imports bound to the lifted modules' exports or to Rust implementations
-("shims"), guest threads as host threads (own `Cpu`, shared memory).
+**Deutsch** · [English](host.en.md)
 
-The host was written for The Settlers IV by the original project. That game's program (`s4play`) is no longer in this
-repository; `s3play` runs on the same host. How to build and run it is in [s3/README.md](../../s3/README.md), the debugging
-switches are in [docs/RUNNING.md](../../docs/RUNNING.md). Where this page names modules such as GfxEngine, RTComp or Bink, it
-records what was learned with The Settlers IV.
+`s4-host` führt die gelifteten Module (`s4/docs/lift.md`) nativ aus, auf einem unixartigen Host, ohne Wine
+und ohne Originalcode: ein Gast-Adressraum von 4 GiB (verzögertes `mmap`), die PE-Abbilder an ihren
+bevorzugten Basisadressen, Importe gebunden an die Exporte der gelifteten Module oder an Implementierungen in Rust
+(„Shims“), Gast-Threads als Host-Threads (eigene `Cpu`, gemeinsamer Speicher).
 
-## What is implemented (`s4/host/src`)
-| module | |
+Der Host wurde vom ursprünglichen Projekt für Die Siedler IV geschrieben. Das Programm für jenes Spiel (`s4play`) liegt nicht mehr in
+diesem Repository; `s3play` läuft auf demselben Host. Bauen und Starten beschreibt [s3/README.md](../../s3/README.md), die Schalter zur
+Fehlersuche [docs/RUNNING.md](../../docs/RUNNING.md). Wo diese Seite Module wie GfxEngine, RTComp oder Bink nennt, hält sie
+fest, was mit Die Siedler IV gelernt wurde.
+
+## Was implementiert ist (`s4/host/src`)
+| Modul | |
 |---|---|
-| `lib.rs` | loader, import linking (`World::load_game`), shim registry, `GetProcAddress`/`LoadLibrary` tables |
-| `kernel32.rs`, `fs.rs` | files (case-insensitive; the guest sees the game directory as `C:\S3`, by default `C:\S4`), heap, threads, events, critical sections, TLS, time, locales, console stubs |
-| `user32.rs` | windows, message queue, input state, `wsprintf`; the front end posts messages with `post_message` |
-| `cursor.rs` | the game's mouse cursors, decoded from its resources and shown by the front end |
-| `gdi.rs`, `text.rs`, `sharptext.rs` | bitmaps/DCs, `GetPixel`/`BitBlt`, text with a system font (not the original's GDI glyphs), a larger copy of the texts for `--hd` |
-| `ddraw.rs`, `ddraw/d3d.rs` | DirectDraw 7 (and v1 `DirectDrawCreate`): system-memory surfaces in guest memory, Lock/Blt/Flip; Direct3D 7 through `s4-gpu`, written for The Settlers IV (`S4_D3D=0` turns it off) |
-| `dinput.rs` | DirectInput mouse and keyboard |
-| `dsound.rs`, `miles.rs`, `cdaudio.rs` | DirectSound and Miles (`mss32`) with a mixer of their own; the CD music from the GOG `Music/TrackNN.ogg` files |
-| `avi.rs` | movies and briefing voice-overs through MCI; the video is decoded by the game's lifted `ir50_32.dll` |
-| `winsock.rs` | Winsock on BSD sockets (LAN) |
-| `dplay.rs` | DirectPlay 4 over the local network |
-| `seh.rs` | `RaiseException`/`RtlUnwind`; C++ exceptions work through the lifted MSVCRT `__CxxFrameHandler`, catch continuations are `GuestJump` panics caught by the owning lifted function |
-| `registry.rs` | a small registry kept in `registry.txt`, used for The Settlers III |
-| `system.rs`, `compat.rs`, `handles.rs`, `audio.rs` | winmm timers, version, oleaut32, shell32 and further calls the games need |
-| `present.rs` | the last primary-surface image for the window front end |
+| `lib.rs` | Lader, Verknüpfen der Importe (`World::load_game`), Shim-Verzeichnis, Tabellen für `GetProcAddress`/`LoadLibrary` |
+| `kernel32.rs`, `fs.rs` | Dateien (ohne Beachtung der Groß-/Kleinschreibung; der Gast sieht den Spielordner als `C:\S3`, standardmäßig als `C:\S4`), Heap, Threads, Events, Critical Sections, TLS, Zeit, Gebietsschemas, Konsolen-Attrappen |
+| `user32.rs` | Fenster, Nachrichtenwarteschlange, Eingabezustand, `wsprintf`; das Frontend stellt Nachrichten mit `post_message` ein |
+| `cursor.rs` | die Mauszeiger des Spiels, aus seinen Ressourcen dekodiert und vom Frontend angezeigt |
+| `gdi.rs`, `text.rs`, `sharptext.rs` | Bitmaps/DCs, `GetPixel`/`BitBlt`, Text mit einer Systemschrift (nicht den GDI-Glyphen des Originals), eine größere Fassung der Texte für `--hd` |
+| `ddraw.rs`, `ddraw/d3d.rs` | DirectDraw 7 (und `DirectDrawCreate` aus v1): Surfaces im Systemspeicher innerhalb des Gastspeichers, Lock/Blt/Flip; Direct3D 7 über `s4-gpu`, geschrieben für Die Siedler IV (`S4_D3D=0` schaltet es ab) |
+| `dinput.rs` | Maus und Tastatur über DirectInput |
+| `dsound.rs`, `miles.rs`, `cdaudio.rs` | DirectSound und Miles (`mss32`) mit einem eigenen Mixer; die CD-Musik aus den GOG-Dateien `Music/TrackNN.ogg` |
+| `avi.rs` | Filme und Sprachausgabe der Briefings über MCI; das Video dekodiert die geliftete `ir50_32.dll` des Spiels |
+| `winsock.rs` | Winsock auf BSD-Sockets (LAN) |
+| `dplay.rs` | DirectPlay 4 über das lokale Netz |
+| `seh.rs` | `RaiseException`/`RtlUnwind`; C++-Ausnahmen laufen über den gelifteten `__CxxFrameHandler` der MSVCRT, Fortsetzungen nach `catch` sind `GuestJump`-Panics, die die zuständige geliftete Funktion abfängt |
+| `registry.rs` | eine kleine Registry in `registry.txt`, für Die Siedler III verwendet |
+| `system.rs`, `compat.rs`, `handles.rs`, `audio.rs` | winmm-Timer, version, oleaut32, shell32 und weitere Aufrufe, die die Spiele brauchen |
+| `present.rs` | das letzte Bild der primären Surface für das Fenster-Frontend |
 
-## Known deviations / open
-* GDI text uses a host font, so text is where the pixels differ from the original's on purpose. Which fonts are used is in
-  [docs/LEGAL.md](../../docs/LEGAL.md#third-party-material).
-* x87 transcendental results are correctly rounded; CPU makers' hardware differs from that in the last bit now and then.
-* The game's writable files live in the game directory (as in the original).
-* The lifter treats code addresses it cannot see (function pointers in data, catch continuations) heuristically;
-  a missed one shows up as "nothing lifted at <address>" or an unowned `GuestJump` (see `S4_JUMP_TRACE`).
-* kernel32 and the other system calls are re-implemented, so their edge cases are not proven equal to Windows.
+## Bekannte Abweichungen / offen
+* GDI-Text verwendet eine Schrift des Hosts; Text ist deshalb die Stelle, an der die Pixel absichtlich vom Original abweichen. Welche
+  Schriften verwendet werden, steht in [docs/LEGAL.md](../../docs/LEGAL.md#material-dritter).
+* Ergebnisse transzendenter x87-Befehle sind korrekt gerundet; die Hardware der CPU-Hersteller weicht davon hin und wieder im letzten Bit ab.
+* Die beschreibbaren Dateien des Spiels liegen im Spielordner (wie beim Original).
+* Codeadressen, die der Lifter nicht sehen kann (Funktionszeiger in Daten, Fortsetzungen nach `catch`), behandelt er heuristisch;
+  eine übersehene zeigt sich als „nothing lifted at <address>“ oder als `GuestJump` ohne Zuständigen (siehe `S4_JUMP_TRACE`).
+* kernel32 und die anderen Systemaufrufe sind neu implementiert; dass ihre Grenzfälle Windows gleichen, ist also nicht bewiesen.
 
 
-## Traps worth knowing (found by the original project with The Settlers IV)
+## Wissenswerte Fallen (vom ursprünglichen Projekt mit Die Siedler IV gefunden)
 
-| Problem | Cause |
+| Problem | Ursache |
 |---|---|
-| Intermittent crash entering a multiplayer match | `setjmp`/`longjmp` in the compression library; the lifter now supports it |
-| Crash when saving | A jump table decoded over real code; blocks now fall through into already-decoded code |
-| LAN discovery found nothing | Windows delivers broadcasts to a UDP socket bound to a unicast address, Linux does not |
-| Camera jumped on right-drag | The game warps the cursor each step and reads the offset; the front end now emulates that |
-| Terrain smeared while scrolling | Overlapping `Blt` on one surface copied forward instead of like `memmove` |
-| Lag and late click sounds | The mixer blocked on a 64 KB pipe while holding its lock |
-| Video silent, then distorted | Bink restarts audio if `AIL_sample_buffer_info` returns nonzero; then a carry bug in the 256-bit arithmetic behind `fsin`/`fcos`/`fpatan` corrupted the FFT tables |
-| Save times two hours off | `GetLocalTime` returned UTC |
+| Gelegentlicher Absturz beim Betreten einer Mehrspielerpartie | `setjmp`/`longjmp` in der Kompressionsbibliothek; der Lifter unterstützt das inzwischen |
+| Absturz beim Speichern | Eine Sprungtabelle wurde über echten Code hinweg dekodiert; Blöcke laufen jetzt in bereits dekodierten Code weiter |
+| Die LAN-Suche fand nichts | Windows stellt Broadcasts einem UDP-Socket zu, der an eine Unicast-Adresse gebunden ist, Linux nicht |
+| Die Kamera sprang beim Rechtsziehen | Das Spiel versetzt den Cursor bei jedem Schritt und liest den Abstand; das Frontend bildet das jetzt nach |
+| Das Gelände verschmierte beim Scrollen | Überlappendes `Blt` auf einer Surface kopierte vorwärts statt wie `memmove` |
+| Verzögerung und späte Klickgeräusche | Der Mixer blockierte an einer 64-KB-Pipe, während er seine Sperre hielt |
+| Video stumm, dann verzerrt | Bink startet den Ton neu, wenn `AIL_sample_buffer_info` einen Wert ungleich null liefert; danach verfälschte ein Übertragsfehler in der 256-Bit-Arithmetik hinter `fsin`/`fcos`/`fpatan` die FFT-Tabellen |
+| Speicherzeiten zwei Stunden daneben | `GetLocalTime` lieferte UTC |
 
-## Non-local jumps (`setjmp`/`longjmp`)
-A match crashed intermittently at the start with "a jump to 0x10003757 found no owner": RTComp uses `setjmp`/`longjmp`
-(error handling around its file reads), and a `longjmp` is a non-local jump to the address after `call _setjmp3`. The lifter
-treats functions that call `setjmp` (directly or through an import thunk) like SEH functions: wrapped in `catch_unwind`, with
-the address after the call as a block that a `GuestJump` resumes.
+## Nicht lokale Sprünge (`setjmp`/`longjmp`)
+Eine Partie stürzte zu Beginn gelegentlich mit „a jump to 0x10003757 found no owner“ ab: RTComp verwendet `setjmp`/`longjmp`
+(Fehlerbehandlung rund um das Lesen von Dateien), und ein `longjmp` ist ein nicht lokaler Sprung an die Adresse nach `call _setjmp3`. Der
+Lifter behandelt Funktionen, die `setjmp` aufrufen (direkt oder über einen Import-Thunk), wie SEH-Funktionen: in `catch_unwind` eingefasst,
+mit der Adresse nach dem Aufruf als Block, den ein `GuestJump` fortsetzt.
 
-## Winsock broadcasts
-The Settlers IV binds its UDP sockets to its own address and expects broadcasts on them (Windows semantics); the host binds
-such sockets to the wildcard address and reports the original address from `getsockname`. `gethostbyname` of the machine's own
-name returns the address of the interface that routes out (UDP connect trick, nothing is sent).
+## Broadcasts in Winsock
+Die Siedler IV bindet seine UDP-Sockets an die eigene Adresse und erwartet dort Broadcasts (Verhalten von Windows); der Host bindet
+solche Sockets an die Wildcard-Adresse und meldet über `getsockname` die ursprüngliche Adresse. `gethostbyname` für den Namen des eigenen
+Rechners liefert die Adresse der Schnittstelle, die nach außen führt (Trick über UDP-Connect, es wird nichts gesendet).
 
-## Over-wide jump tables and local time
+## Zu breite Sprungtabellen und Ortszeit
 
-- Saving crashed in `memcpy` (MSVCRT 0x7801024a): the jump table is over-wide, so the lifter's
-  decode of its garbage entries overlapped the real code, and a block that fell into
-  already-decoded code of another instruction stream ended in `panic!("fell off")`. The
-  lifter now makes such a join a leader and emits `pc = next; continue` (all modules re-lifted).
-- `GetLocalTime` and the file-time conversions returned UTC, so save times were two hours off.
-  They now use the host's UTC offset (`GetTimeZoneInformation` bias too).
+- Das Speichern stürzte in `memcpy` ab (MSVCRT 0x7801024a): Die Sprungtabelle wird zu breit gelesen, die vom Lifter dekodierten
+  unsinnigen Einträge überlappten also den echten Code, und ein Block, der in bereits dekodierten
+  Code eines anderen Befehlsstroms lief, endete in `panic!("fell off")`. Der
+  Lifter macht eine solche Verbindung jetzt zu einem Blockanfang und erzeugt `pc = next; continue` (alle Module neu geliftet).
+- `GetLocalTime` und die Umrechnungen von Dateizeiten lieferten UTC, Speicherzeiten lagen also zwei Stunden daneben.
+  Sie verwenden jetzt den UTC-Versatz des Hosts (auch das Bias in `GetTimeZoneInformation`).
 
-The lifter also handles `fnstenv`, `fldenv`, `fnsave` and `frstor` now (MSVCRT's trig and
-`fmod` slow paths use them); they were the only real x87 gaps. The other `gaps.txt` entries
-(`push es`, `pop es`, `les`, `cli`, ...) come from garbage decoded after over-wide jump tables.
+Der Lifter beherrscht jetzt auch `fnstenv`, `fldenv`, `fnsave` und `frstor` (die langsamen Wege der MSVCRT für Winkelfunktionen und
+`fmod` nutzen sie); das waren die einzigen echten x87-Lücken. Die übrigen Einträge in `gaps.txt`
+(`push es`, `pop es`, `les`, `cli`, ...) stammen aus Unsinn, der hinter zu breiten Sprungtabellen dekodiert wurde.
 
-## Audio check without a speaker
+## Tonprüfung ohne Lautsprecher
 
-`S4_AUDIO_DUMP=file.pcm` writes the mixer's raw S16 stereo (paced by the clock) instead of
-playing it (the front end now plays through SDL3). A 28 s run through menu music and match start gave non-silent audio
-(RMS 1000-3300, peak about 21000 of 32767, no clipping). Not yet listened to by a person.
+`S4_AUDIO_DUMP=file.pcm` schreibt das rohe S16 stereo des Mixers (im Takt der Uhr), statt
+es abzuspielen (das Frontend spielt inzwischen über SDL3). Ein Lauf von 28 s durch Menümusik und Partiebeginn ergab nicht stillen Ton
+(RMS 1000-3300, Spitze etwa 21000 von 32767, kein Übersteuern). Noch nicht von einem Menschen angehört.
 
-## Scrolling glitches (overlapping Blt) and right-drag
+## Bildfehler beim Scrollen (überlappendes Blt) und Rechtsziehen
 
-- The landscape scroll blits a surface onto itself with overlapping rectangles; `copy_rect`
-  copied forward pixel by pixel, so each scroll step smeared the image (streaks, wrong tiles).
-  It now reads the source rectangle first (memmove semantics). After the fix a scripted
-  scroll looks like the original's.
-- The game warps the cursor to the screen centre (`SetCursorPos(512, 384)`) on every step of
-  a right-drag and reads the pointer's distance from it. The front end now applies real pointer
-  motion relative to the last warp target (Wayland cannot warp the pointer), and drops that
-  offset when all buttons are released. `S4_INPUT_TRACE` logs the warps.
-- The audio thread no longer holds the mixer lock while writing to the sink (the pipe blocked,
-  stalling the game thread's Miles calls: visible lag).
+- Das Scrollen der Landschaft kopiert eine Surface mit überlappenden Rechtecken auf sich selbst; `copy_rect`
+  kopierte Pixel für Pixel vorwärts, jeder Scrollschritt verschmierte also das Bild (Streifen, falsche Kacheln).
+  Es liest jetzt zuerst das Quellrechteck (Verhalten von memmove). Nach der Korrektur sieht ein skriptgesteuertes
+  Scrollen aus wie im Original.
+- Das Spiel versetzt den Cursor bei jedem Schritt des Rechtsziehens in die Bildschirmmitte (`SetCursorPos(512, 384)`)
+  und liest den Abstand des Zeigers davon. Das Frontend wendet jetzt die echte Zeigerbewegung
+  relativ zum letzten Sprungziel an (Wayland kann den Zeiger nicht versetzen) und verwirft diesen
+  Versatz, wenn alle Tasten losgelassen sind. `S4_INPUT_TRACE` protokolliert die Sprünge.
+- Der Ton-Thread hält die Sperre des Mixers nicht mehr, während er in die Ausgabe schreibt (die Pipe blockierte
+  und hielt die Miles-Aufrufe des Spiel-Threads auf: sichtbare Verzögerung).
 
-## Video (the original binkw32.dll, lifted)
+## Video (die originale binkw32.dll, geliftet)
 
-The Settlers IV's `binkw32.dll` was lifted like the other modules; its `Bink*` imports bound to it. It needed, beyond the usual
-shims: its window/GDI/waveOut imports (`audio.rs`; waveOut is refused, Bink then uses Miles),
-real suspended threads (`CREATE_SUSPENDED` + `ResumeThread`, two worker threads per video),
-recursive Windows mutexes with an owner, `WaitForMultipleObjects`, one clock shared by all
-threads (`QueryPerformanceCounter`/`timeGetTime` used to be per thread), and the Miles
-double-buffer API: `AIL_set_sample_type` (format), `load_sample_buffer`, `sample_buffer_ready`
-(a free buffer or -1), `minimum_sample_buffer_size`, `register_EOB_callback`, sample user data.
-Playback starts once both buffers are loaded (Bink never calls start). Pitfall: if
-`AIL_sample_buffer_info` returns nonzero, Bink restarts its audio at every frame (silence).
-Check without a speaker: `S4_AUDIO_DUMP`; `S4_MIX_TRACE=1` traces buffer loads and consumption.
+Die `binkw32.dll` von Die Siedler IV wurde wie die anderen Module geliftet; seine `Bink*`-Importe wurden an sie gebunden. Sie brauchte
+über die üblichen Shims hinaus: ihre Importe für Fenster/GDI/waveOut (`audio.rs`; waveOut wird abgelehnt, Bink nutzt dann Miles),
+echte angehaltene Threads (`CREATE_SUSPENDED` + `ResumeThread`, zwei Arbeits-Threads je Video),
+rekursive Windows-Mutexe mit Besitzer, `WaitForMultipleObjects`, eine gemeinsame Uhr für alle
+Threads (`QueryPerformanceCounter`/`timeGetTime` galten früher je Thread) und die Miles-API
+für Doppelpuffer: `AIL_set_sample_type` (Format), `load_sample_buffer`, `sample_buffer_ready`
+(ein freier Puffer oder -1), `minimum_sample_buffer_size`, `register_EOB_callback`, Nutzerdaten je Sample.
+Die Wiedergabe beginnt, sobald beide Puffer geladen sind (Bink ruft nie einen Start auf). Falle: Liefert
+`AIL_sample_buffer_info` einen Wert ungleich null, startet Bink seinen Ton bei jedem Bild neu (Stille).
+Prüfung ohne Lautsprecher: `S4_AUDIO_DUMP`; `S4_MIX_TRACE=1` verfolgt Laden und Verbrauch der Puffer.
 
-Video sound was distorted because of an x87 bug, not the audio path: `Big::add` in `s4/x87`
-(the 256-bit arithmetic behind the transcendental instructions) picked the larger operand
-by comparing mantissa limbs from the wrong end, so `fsin`/`fcos`/`fpatan` argument reduction
-was wrong just above multiples of pi/2. Bink builds its FFT twiddle tables with them.
-Found by decoding the same video's audio with ffmpeg as a reference (a test oracle only) and
-comparing sample by sample (`S4_BINK_DUMP=file` writes what Bink hands to Miles); after the
-fix the output is bit-identical to ffmpeg's. `tools/test_x86.sh` only covers the instruction
-forms of the game modules; to check another module (e.g. binkw32.dll) regenerate cases
-(`lift cases s4/x86test/src/cases.rs <dll>`) and skip the segment-register push/pop forms
-(`S4_X86_FROM`/`S4_X86_TO`): after the fix only fprem/fprem1/fptan/fscale/fyl2x/f2xm1 on
-invalid arguments, fstp m80, fnsave/fnstenv images and the selector pushes differ.
+Der Ton der Videos war wegen eines x87-Fehlers verzerrt, nicht wegen des Tonwegs: `Big::add` in `s4/x87`
+(die 256-Bit-Arithmetik hinter den transzendenten Befehlen) bestimmte den größeren Operanden
+durch einen Vergleich der Mantissenglieder vom falschen Ende her, die Argumentreduktion von `fsin`/`fcos`/`fpatan`
+war also knapp oberhalb von Vielfachen von pi/2 falsch. Bink baut damit seine FFT-Drehfaktoren auf.
+Gefunden wurde das, indem der Ton desselben Videos mit ffmpeg als Referenz dekodiert (nur als Vergleichsmaßstab für Tests) und
+Sample für Sample verglichen wurde (`S4_BINK_DUMP=file` schreibt, was Bink an Miles übergibt); nach der
+Korrektur ist die Ausgabe bitgleich mit der von ffmpeg. `tools/test_x86.sh` deckt nur die Befehlsformen
+der Spielmodule ab; um ein anderes Modul zu prüfen (z. B. binkw32.dll), Fälle neu erzeugen
+(`lift cases s4/x86test/src/cases.rs <dll>`) und die Formen für das Ablegen und Holen von Segmentregistern überspringen
+(`S4_X86_FROM`/`S4_X86_TO`): Nach der Korrektur weichen nur fprem/fprem1/fptan/fscale/fyl2x/f2xm1 mit
+ungültigen Argumenten, fstp m80, die Abbilder von fnsave/fnstenv und das Ablegen der Selektoren ab.

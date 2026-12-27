@@ -1,72 +1,74 @@
-# Testing and verification
+# Tests und Prüfung
 
-Nothing here proves the port "perfect"; each layer has a check that would have caught the bugs found
-so far, and the places where checks are weaker are listed at the end.
+**Deutsch** · [English](TESTING.en.md)
 
-## 1. Instruction conformance (`tools/test_x86.sh`)
+Nichts hier beweist, dass die Portierung „perfekt“ ist; jede Schicht hat eine Prüfung, die die bisher gefundenen Fehler
+entdeckt hätte, und am Ende stehen die Stellen, an denen die Prüfungen schwächer sind.
 
-For every distinct instruction *form* that occurs in the translated modules (operation,
-operand and addressing shape, immediate class), the test runs the instruction on the processor (under
-Wine, 32-bit) and as translated Rust, from the same random registers, flags, memory and x87 state, and
-requires equal registers, defined flags, memory window and x87 state (registers, tags, TOP, condition
-codes, exception flags).
+## 1. Konformität der Befehle (`tools/test_x86.sh`)
 
-The original project ran it with The Settlers IV (about 7,000 forms, hundreds of thousands of runs per pass). In Terra Renovata
-the cases come from `S3.EXE` and `ir50_32.dll`; **that has not been run yet**.
+Für jede unterschiedliche *Form* eines Befehls, die in den übersetzten Modulen vorkommt (Operation,
+Operanden- und Adressierungsart, Klasse der Direktwerte), führt der Test den Befehl auf dem Prozessor (unter
+Wine, 32 Bit) und als übersetzten Rust-Code aus, ausgehend von denselben zufälligen Registern, Flags, Speicherinhalten und
+x87-Zuständen, und verlangt gleiche Register, definierte Flags, Speicherfenster und x87-Zustände (Register, Tags, TOP,
+Bedingungscodes, Ausnahme-Flags).
+
+Das ursprüngliche Projekt führte ihn mit Die Siedler IV aus (etwa 7.000 Formen, Hunderttausende Läufe je Durchgang). In Terra
+Renovata stammen die Fälle aus `S3.EXE` und `ir50_32.dll`; **das wurde noch nicht ausgeführt**.
 
 ```sh
-S3_GAME=/path/to/the/s3/game tools/test_x86.sh   # another game folder than extracted/s3
-tools/test_x86.sh                      # regenerate cases from the game's modules if missing, then run
-S4_X86_ITERS=200 tools/test_x86.sh     # more runs per form
-S4_X86_ONLY=fsub tools/test_x86.sh     # one mnemonic
-REGEN=1 tools/test_x86.sh              # regenerate the cases
+S3_GAME=/path/to/the/s3/game tools/test_x86.sh   # anderer Spielordner als extracted/s3
+tools/test_x86.sh                      # Fälle aus den Modulen des Spiels neu erzeugen, falls sie fehlen, dann ausführen
+S4_X86_ITERS=200 tools/test_x86.sh     # mehr Läufe je Form
+S4_X86_ONLY=fsub tools/test_x86.sh     # ein einzelner Befehl
+REGEN=1 tools/test_x86.sh              # Fälle neu erzeugen
 ```
 
-Excluded on purpose (see [`s4/docs/lift.md`](../s4/docs/lift.md)): flags the manuals call undefined,
-divide errors, x87 values outside the normal range, forms that do not occur in the game.
+Bewusst ausgenommen (siehe [`s4/docs/lift.md`](../s4/docs/lift.md)): Flags, die laut Handbüchern undefiniert sind,
+Divisionsfehler, x87-Werte außerhalb des normalen Bereichs und Formen, die im Spiel nicht vorkommen.
 
-**Coverage is per module.** Modules added later bring new forms: in The Settlers IV, translating `binkw32.dll` introduced `fsin`, `fcos`, `fpatan` and others the game
-itself never executes, and a bug in them (below) went unnoticed until the sound was wrong. To check
-another module: `target/release/lift cases s4/x86test/src/cases.rs <module.dll>`, then run with
-`S4_X86_FROM`/`S4_X86_TO` around the segment-register push/pop forms, which crash the native side by
-design. On `binkw32.dll` the remaining differences are `fprem`/`fprem1`/`fptan`/`fscale`/`fyl2x`/`f2xm1`
-on invalid arguments, `fstp m80` of some special values, the memory image written by `fnsave`/`fnstenv`
-and the selector values pushed by `push cs/ds/es`.
+**Die Abdeckung gilt je Modul.** Später hinzugefügte Module bringen neue Formen mit: Bei Die Siedler IV brachte die Übersetzung von
+`binkw32.dll` `fsin`, `fcos`, `fpatan` und andere, die das Spiel selbst nie ausführt, und ein Fehler darin (siehe unten) blieb
+unbemerkt, bis der Ton falsch klang. Um ein weiteres Modul zu prüfen: `target/release/lift cases s4/x86test/src/cases.rs <module.dll>`,
+dann mit `S4_X86_FROM`/`S4_X86_TO` um die Formen herum ausführen, die Segmentregister auf den Stack legen oder von dort holen; sie
+bringen die native Seite bauartbedingt zum Absturz. Bei `binkw32.dll` bleiben als Unterschiede `fprem`/`fprem1`/`fptan`/`fscale`/`fyl2x`/`f2xm1`
+mit ungültigen Argumenten, `fstp m80` bei einigen Sonderwerten, das von `fnsave`/`fnstenv` geschriebene Speicherabbild
+und die von `push cs/ds/es` abgelegten Selektorwerte.
 
-## 2. The software x87 (`s4/x87`)
+## 2. Die x87 in Software (`s4/x87`)
 
-`cargo test -p s4-x87` plus `s4/x87/tests/x87.rs` compare against the hardware FPU for arithmetic in all
-rounding and precision modes. The transcendental functions are correctly rounded and agree with
-hardware to within an ulp or two over their normal ranges (hardware results differ between CPU makers
-in the last bit; near zero crossings of `fsin`/`fcos` the hardware loses relative precision because its
-internal π is only 66 bits, so those differ more in relative terms, below 1e-15 absolute).
-A regression test covers the argument-reduction bug that corrupted Bink's audio.
+`cargo test -p s4-x87` und `s4/x87/tests/x87.rs` vergleichen mit der Hardware-FPU, für Arithmetik in allen
+Rundungs- und Genauigkeitsmodi. Die transzendenten Funktionen sind korrekt gerundet und stimmen über ihren normalen Bereich mit der
+Hardware bis auf ein oder zwei ulp überein (die Ergebnisse der Hardware unterscheiden sich zwischen CPU-Herstellern
+im letzten Bit; nahe den Nulldurchgängen von `fsin`/`fcos` verliert die Hardware an relativer Genauigkeit, weil ihr
+internes π nur 66 Bit hat, dort sind die relativen Unterschiede also größer, absolut unter 1e-15).
+Ein Regressionstest deckt den Fehler in der Argumentreduktion ab, der den Ton von Bink verfälschte.
 
-## 3. Function level and whole frame
+## 3. Funktionsebene und ganzes Bild
 
-- `s4/difftest`: the differential-test harness (loads the original DLLs under Wine and compares translated
-  functions with them on random inputs).
-- `s4/formats-clean`: its own test suite (`cargo test` inside that directory): specification vectors for every
-  format, plus the review and differential-fuzzing record in its `REVIEW.md`.
+- `s4/difftest`: die Testumgebung für Vergleichstests (lädt die originalen DLLs unter Wine und vergleicht übersetzte
+  Funktionen mit ihnen auf zufälligen Eingaben).
+- `s4/formats-clean`: eigene Testsammlung (`cargo test` in jenem Verzeichnis): Vektoren der Spezifikation für jedes
+  Format, dazu das Protokoll der Prüfung und des differenziellen Fuzzings in `REVIEW.md`.
 
-## 4. The Settlers III
+## 4. Die Siedler III
 
-These need no game files, except that the `s3-play` tests need the translated code to be there (`tools/lift_s3.sh`):
+Diese Tests brauchen keine Spieldateien; nur für die Tests von `s3-play` muss der übersetzte Code vorhanden sein (`tools/lift_s3.sh`):
 
 ```sh
-cargo test --release -p s3-play            # front end: display, input, slot names, graphics
+cargo test --release -p s3-play            # Frontend: Anzeige, Eingabe, Slotnamen, Grafik
 cargo test --release -p s4-x87 --lib
 cargo test --release -p s4-formats-clean
-python3 tools/hd/test_packs.py                              # graphics packs (needs Pillow)
-python3 s3/launcher/tests/test_kern.py                      # launcher
-bash s3/launcher/tests/oberflaechentest.sh                  # launcher window, on a private display
+python3 tools/hd/test_packs.py                              # Grafikpakete (braucht Pillow)
+python3 s3/launcher/tests/test_kern.py                      # Launcher
+bash s3/launcher/tests/oberflaechentest.sh                  # Launcher-Fenster, auf einer eigenen Anzeige
 ```
 
-CI runs all but the `s3-play` and launcher tests, and checks that everything compiles with placeholders for the translated code.
-`S4_AUTOCLICK`, `S4_FRAME_DUMP` and `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.md)) script the game and capture its picture and
-sound; `tools/headless.sh` runs it on a private display.
+Die CI führt alle außer den Tests von `s3-play` und des Launchers aus und prüft, dass alles mit Platzhaltern für den übersetzten Code
+kompiliert. `S4_AUTOCLICK`, `S4_FRAME_DUMP` und `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.md)) steuern das Spiel per Skript und zeichnen
+Bild und Ton auf; `tools/headless.sh` führt es auf einer eigenen Anzeige aus.
 
-## What is not covered
+## Was nicht abgedeckt ist
 
-- Only parts of the game have been *played*; there is no whole-game replay comparison against the original.
-- LAN between two real machines, other CPU architectures and operating systems.
+- Nur Teile des Spiels wurden *gespielt*; es gibt keinen Vergleich ganzer aufgezeichneter Partien mit dem Original.
+- LAN zwischen zwei echten Rechnern, andere CPU-Architekturen und Betriebssysteme.

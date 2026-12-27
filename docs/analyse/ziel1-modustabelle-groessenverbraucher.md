@@ -1,5 +1,7 @@
 # WP3 – Modustabelle und Größenverbraucher
 
+**Deutsch** · [English](ziel1-modustabelle-groessenverbraucher.en.md)
+
 **Evidence-ID:** ZIEL1-WP3-STATIC-001
 
 **Status:** blockiert (Teilbefunde vorhanden)

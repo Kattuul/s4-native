@@ -1,5 +1,7 @@
 # WP4 – Widescreen-Geometrie, HUD und Eingabe
 
+**Deutsch** · [English](ziel1-widescreen-geometrie-hud-eingabe.en.md)
+
 **Evidence-ID:** ZIEL1-WP4-STATIC-001
 
 **Status:** teilweise abgeschlossen

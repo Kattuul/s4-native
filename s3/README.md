@@ -1,110 +1,115 @@
-# The Settlers III
+# Die Siedler III
 
-`s3play`, the program of Terra Renovata, runs the GOG edition of *The Settlers III* (Ultimate Collection 1.60) without Wine: `S3.EXE` is translated to Rust on your machine by `tools/lift` and runs on the host layer
-(`s4/host`), with an SDL3 window, mouse, keyboard and sound. You need your own copy of the game; nothing from it
-is in this repository.
+**Deutsch** · [English](README.en.md)
 
-## Build and run
+`s3play`, das Programm von Terra Renovata, führt die GOG-Ausgabe von *Die Siedler III* (Ultimate Collection 1.60) ohne Wine aus:
+`S3.EXE` wird auf deinem Rechner von `tools/lift` nach Rust übersetzt und läuft auf der Host-Schicht
+(`s4/host`), mit SDL3-Fenster, Maus, Tastatur und Ton. Du brauchst eine eigene Kopie des Spiels; nichts davon
+liegt in diesem Repository.
+
+## Bauen und Starten
 
 ```sh
-tools/lift_s3.sh /path/to/the/game      # S3.EXE and ir50_32.dll -> s3/lifted/*/src (generated, never committed)
+tools/lift_s3.sh /path/to/the/game      # S3.EXE und ir50_32.dll -> s3/lifted/*/src (erzeugt, wird nie committet)
 cargo build --release -j8
 target/release/s3play /path/to/the/game
 ```
 
-The game folder is the one with `S3.EXE`. The files the installer puts in its `app/` subfolder (the empty marker
-files such as `S3MCD1.DAT`) must be next to `S3.EXE`.
+Der Spielordner ist der mit `S3.EXE`. Die Dateien, die der Installer in den Unterordner `app/` legt (die leeren
+Markierungsdateien wie `S3MCD1.DAT`), müssen neben `S3.EXE` liegen.
 
-Build time and memory: the lifter splits `S3.EXE` into 64 crates (`s3/lifted/s3main-pNN`) that rustc compiles in
-parallel; each rustc process needs about 1 GB. Measured on 14 cores (clean build of the game and the front end):
+Bauzeit und Speicher: Der Lifter teilt `S3.EXE` in 64 Crates auf (`s3/lifted/s3main-pNN`), die rustc parallel
+kompiliert; jeder rustc-Prozess braucht etwa 1 GB. Gemessen auf 14 Kernen (vollständiger Build von Spiel und Frontend):
 
-| `-j` | time | peak memory (all rustc) |
+| `-j` | Zeit | höchster Speicherbedarf (alle rustc) |
 |---|---|---|
-| 14 | 5 min | 11.4 GB |
-| 8 | 7.6 min | 7.4 GB |
-| 4 | 12 min | 4.4 GB |
+| 14 | 5 min | 11,4 GB |
+| 8 | 7,6 min | 7,4 GB |
+| 4 | 12 min | 4,4 GB |
 
-Pick `-j` as about the free memory in GB divided by 1.2. (As one crate it took 45 minutes and did not fit in 16 GB.)
+Wähle `-j` ungefähr als freien Speicher in GB geteilt durch 1,2. (Als eine einzige Crate dauerte es 45 Minuten und passte nicht in 16 GB.)
 
-`s3play --resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720` picks one of the game's own three screen modes (default `auto`: the
-biggest that fits the desktop). The game's `Resolution` setting is written to the registry for you.
+`s3play --resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720` wählt einen der drei eigenen Bildmodi des Spiels (Vorgabe `auto`:
+der größte, der auf den Desktop passt). Die Einstellung `Resolution` des Spiels wird dabei für dich in die Registry geschrieben.
 
-`--resolution 1072x600` (or `wide`) and `--resolution 1280x720` are 16:9 widescreen: the 800x600 mode's interface with a
-bigger map view. 1280x720 is exactly half of 2560x1440; the place below the side panel stays black. The menus stay
-at 800x600. Widescreen takes the place of the 1024x768 mode, so F3 does nothing; F1 (640x480) and F2 (back to widescreen) work.
-The lifted code reads the sizes from guest memory (`tools/lift_s3.sh`, `s3/play/src/wide.rs`); lift the game again after
-updating from a version without them.
+`--resolution 1072x600` (oder `wide`) und `--resolution 1280x720` sind Breitbild in 16:9: die Oberfläche des Modus 800x600 mit
+einem größeren Kartenausschnitt. 1280x720 ist genau die Hälfte von 2560x1440; der Platz unter der Seitenleiste bleibt schwarz. Die Menüs
+bleiben bei 800x600. Breitbild nimmt den Platz des Modus 1024x768 ein, deshalb bewirkt F3 nichts; F1 (640x480) und F2 (zurück zum Breitbild)
+funktionieren. Der geliftete Code liest die Größen aus dem Gastspeicher (`tools/lift_s3.sh`, `s3/play/src/wide.rs`); lifte das Spiel
+erneut, wenn du von einer Fassung ohne diese Größen aktualisierst.
 
-`s3play --refresh auto|<Hz>` (or `S3_REFRESH`; default `auto`) sets how often the game draws. By default that is the refresh
-rate of the monitor the window is on, also after the window moved to another one; 60 Hz if the system does not tell the
-rate. `--refresh 60` is the behaviour before this option. Only drawing and map scrolling get smoother: the game's
-own clock keeps its fixed step of 64 ms, so its speed and the settlers' animations stay the same. Edge scrolling (`ScrollMode` 1)
-moves the map as fast as at 60 Hz with the default `ScrollSpeed` 5; at the slowest setting, 1, it was about 13 % slower at 144 Hz.
+`s3play --refresh auto|<Hz>` (oder `S3_REFRESH`; Vorgabe `auto`) legt fest, wie oft das Spiel zeichnet. Vorgabe ist die
+Bildwiederholrate des Monitors, auf dem das Fenster liegt, auch nachdem es auf einen anderen verschoben wurde; 60 Hz, wenn das System
+die Rate nicht nennt. `--refresh 60` entspricht dem Verhalten vor dieser Option. Flüssiger werden nur das Zeichnen und das Scrollen der
+Karte: Die eigene Uhr des Spiels behält ihren festen Schritt von 64 ms, Spielgeschwindigkeit und Animationen der Siedler bleiben also gleich.
+Das Scrollen am Bildrand (`ScrollMode` 1) bewegt die Karte bei der Vorgabe `ScrollSpeed` 5 so schnell wie mit 60 Hz; bei der langsamsten
+Einstellung, 1, war es bei 144 Hz etwa 13 % langsamer.
 
-`s3play --slot-names` (or `S3_SLOT_NAMES=1`; off by default) lets you name the save slots in the game's own save menu:
-click a slot, type a name, press Enter; Escape cancels. A slot that is in use asks before it is overwritten. The names
-also show in the load list. The slots stand a little further apart than in the original. The names are kept in
-`Save/slotnames.txt` in the game folder; the saved games themselves are not changed. Single player only, and only with
-the S3.EXE of the GOG edition. After updating from a version without this option or with the original's spacing, run
-`tools/lift_s3.sh` once more and rebuild.
+Mit `s3play --slot-names` (oder `S3_SLOT_NAMES=1`; standardmäßig aus) kannst du die Speicherslots im Speichermenü des Spiels benennen:
+Slot anklicken, Namen tippen, Enter drücken; Escape bricht ab. Ein belegter Slot fragt nach, bevor er überschrieben wird. Die Namen
+erscheinen auch in der Ladeliste. Die Slots stehen etwas weiter auseinander als im Original. Die Namen liegen in
+`Save/slotnames.txt` im Spielordner; die Spielstände selbst werden nicht verändert. Nur Einzelspieler, und nur mit
+der S3.EXE der GOG-Ausgabe. Wenn du von einer Fassung ohne diese Option oder mit dem Abstand des Originals aktualisierst, führe
+`tools/lift_s3.sh` noch einmal aus und baue neu.
 
-`s3play --mouse-scroll` (or `S3_MOUSE_SCROLL=1`; off by default) moves the map with the mouse: hold the middle button and
-drag, or turn the wheel (up and down; with Shift, or a wheel that tilts, sideways). The game itself knows neither. A middle
-drag reaches it as its own right-button drag, but never as a right click: after a very short drag the game's button stays
-down until its clock is past the limit for a click (about 0.3 s), and clicks made in that moment follow afterwards. A
-middle click without a movement does nothing. The wheel sends arrow keys (`KEYS_PER_NOTCH` in
-`s3/play/src/mousescroll.rs`), so the game's scroll speed applies to it. With the registry value `ScrollMode` 1 the right button does
-not drag the map, and the middle button is left as it is. Needs the S3.EXE of the GOG edition.
+`s3play --mouse-scroll` (oder `S3_MOUSE_SCROLL=1`; standardmäßig aus) bewegt die Karte mit der Maus: mittlere Taste halten und
+ziehen oder das Rad drehen (hoch und runter; mit Umschalt oder einem kippbaren Rad seitwärts). Das Spiel selbst kennt beides nicht. Ein
+Zug mit der mittleren Taste kommt dort als sein eigenes Ziehen mit der rechten Taste an, aber nie als Rechtsklick: Nach einem sehr kurzen
+Zug bleibt die Taste für das Spiel gedrückt, bis dessen Uhr über die Grenze für einen Klick hinaus ist (etwa 0,3 s), und Klicks in diesem
+Moment folgen danach. Ein mittlerer Klick ohne Bewegung bewirkt nichts. Das Rad sendet Pfeiltasten (`KEYS_PER_NOTCH` in
+`s3/play/src/mousescroll.rs`), dafür gilt also die Scrollgeschwindigkeit des Spiels. Mit dem Registry-Wert `ScrollMode` 1 zieht die rechte
+Taste die Karte nicht, und die mittlere Taste bleibt unverändert. Braucht die S3.EXE der GOG-Ausgabe.
 
-`s3play --day-night` (or `S3_DAY_NIGHT=1`; off by default, experimental) lets night fall on the map along the game's own clock: a
-fixed day of 30000 clock units (about 8 minutes at the measured dummy-driver median of 64 ms per +4 step), brightest at clock 0. At
-midnight the map keeps 31 % of its red, 39 % of its green and 63 % of its blue, so it is dark and bluish. Panel, minimap, texts and all
-else the game draws over the map stay bright (`s3/play/src/daynight.rs`, `hd::Scene::colour`). Works with `--hd` and with the filters.
-Only the finished picture is coloured; the module writes neither game state nor save games. While the game is paused its clock stands,
-so the time of day stands. In the measured loading cases the clock started at 0 again, so it is day again after loading (S3-CLOCK; no
-own time file is kept). Menus, briefings and loading screens without a map stay as the game drew them.
-`S3_DAY_NIGHT_AT=<clock>` holds the time of day, to look at it (15000 is midnight). Needs the S3.EXE of the GOG edition.
+`s3play --day-night` (oder `S3_DAY_NIGHT=1`; standardmäßig aus, experimentell) lässt es auf der Karte entlang der Spieluhr Nacht werden:
+ein fester Tag von 30000 Uhr-Einheiten (etwa 8 Minuten beim gemessenen Median von 64 ms je +4-Schritt mit dem Dummy-Treiber), am hellsten
+bei Uhr 0. Um Mitternacht behält die Karte 31 % ihres Rots, 39 % ihres Grüns und 63 % ihres Blaus, ist also dunkel und bläulich.
+Leiste, Minikarte, Texte und alles andere, was das Spiel über die Karte zeichnet, bleiben hell (`s3/play/src/daynight.rs`,
+`hd::Scene::colour`). Funktioniert mit `--hd` und mit den Filtern. Gefärbt wird nur das fertige Bild; das Modul schreibt weder
+Spielzustand noch Spielstände. In der Pause steht die Uhr des Spiels und damit auch die Tageszeit. In den gemessenen Ladefällen begann
+die Uhr wieder bei 0, nach dem Laden ist es also wieder Tag (S3-CLOCK; eine eigene Zeitdatei wird nicht geführt). Menüs, Briefings und
+Ladebildschirme ohne Karte bleiben, wie das Spiel sie gezeichnet hat. `S3_DAY_NIGHT_AT=<Uhr>` hält die Tageszeit zum Ansehen fest
+(15000 ist Mitternacht). Braucht die S3.EXE der GOG-Ausgabe.
 
-`s3play --hd` (or `S3_HD=1`; off by default) shows the map in twice the resolution: buildings, settlers, landscape
-objects and shadows are drawn from larger graphics you make beforehand from your own copy, and the ground is smoothed.
-Texts are drawn with letters of twice the size in the place of the game's (`s4/host/src/sharptext.rs`; `--hd-text doubled`
-or `S3_HD_TEXT=doubled` turns that off). In the panel on the left they keep clear of its frame and of the preview of a
-building, which gets a little smaller where there is no room (`s3/play/src/room.rs`); panel and menus are only doubled.
-The game itself draws and computes as before; the window puts the larger picture together (`s3/play/src/hd.rs`).
-Scroll Lock or the menu key switches between the original and the large graphics while playing, with Shift between smooth
-and hard ground (and your own, see below); `--hd-ground soft|hard|eigen` (or `S3_HD_GROUND`) sets the ground at the start. It cannot be combined with
-`--filter` or `--scale integer`. Needs the S3.EXE of the GOG edition; after updating from a version without this option or
-without the large texts, run `tools/lift_s3.sh` once more and rebuild.
+`s3play --hd` (oder `S3_HD=1`; standardmäßig aus) zeigt die Karte in doppelter Auflösung: Gebäude, Siedler, Landschaftsobjekte
+und Schatten werden aus größeren Grafiken gezeichnet, die du vorher aus deiner eigenen Kopie erzeugst, und der Boden wird geglättet.
+Texte werden anstelle der Buchstaben des Spiels mit doppelt so großen gezeichnet (`s4/host/src/sharptext.rs`; `--hd-text doubled`
+oder `S3_HD_TEXT=doubled` schaltet das ab). In der Leiste links halten sie Abstand zu deren Rahmen und zur Vorschau eines
+Gebäudes, die etwas kleiner wird, wo kein Platz ist (`s3/play/src/room.rs`); Leiste und Menüs werden nur verdoppelt.
+Das Spiel selbst zeichnet und rechnet wie zuvor; das Fenster setzt das größere Bild zusammen (`s3/play/src/hd.rs`).
+Rollen oder die Menütaste wechselt während des Spiels zwischen den originalen und den großen Grafiken, mit Umschalt zwischen glattem
+und hartem Boden (und deinem eigenen, siehe unten); `--hd-ground soft|hard|eigen` (oder `S3_HD_GROUND`) legt den Boden beim Start fest. Nicht
+kombinierbar mit `--filter` oder `--scale integer`. Braucht die S3.EXE der GOG-Ausgabe; wenn du von einer Fassung ohne diese Option
+oder ohne die großen Texte aktualisierst, führe `tools/lift_s3.sh` noch einmal aus und baue neu.
 
-The large graphics are made once, on your computer:
+Die großen Grafiken entstehen einmalig auf deinem Rechner:
 
 ```sh
-flatpak install flathub io.gitlab.theevilskeleton.Upscaler     # brings upscayl-bin and the models; run without network access
-tools/hd/make_packs.py /path/to/the/game                       # needs python3 with Pillow and a graphics card with Vulkan
+flatpak install flathub io.gitlab.theevilskeleton.Upscaler     # bringt upscayl-bin und die Modelle mit; läuft ohne Netzzugriff
+tools/hd/make_packs.py /path/to/the/game                       # braucht python3 mit Pillow und eine Grafikkarte mit Vulkan
 ```
 
-That writes 26 files, 1.9 GB, to `~/.local/share/s3-native/hd` (`--out`; the game looks there or in `S3_HD_DIR`) and took
-about 1.5 hours with a Radeon RX Vega and 16 threads. While it runs it needs up to 0.5 GB more. It can be stopped and started
-again. `--files 10,11,12,13` makes only the ones named: 10 to 13 are the Romans, 20 to 23 the Egyptians, 30 to 33 the
-Asians, 40 to 43 the Amazons (the last of each four are the buildings). Without packs, or where one is missing, the
-game's own graphics are doubled, and the terminal says so. The packs are the game's graphics in another form: do not
-share them.
+Das schreibt 26 Dateien, 1,9 GB, nach `~/.local/share/s3-native/hd` (`--out`; das Spiel sucht dort oder in `S3_HD_DIR`) und dauerte
+mit einer Radeon RX Vega und 16 Threads etwa 1,5 Stunden. Während es läuft, braucht es bis zu 0,5 GB mehr. Es lässt sich anhalten und
+wieder starten. `--files 10,11,12,13` erzeugt nur die genannten: 10 bis 13 sind die Römer, 20 bis 23 die Ägypter, 30 bis 33 die
+Asiaten, 40 bis 43 die Amazonen (die jeweils letzte der vier enthält die Gebäude). Ohne Pakete, oder wo eines fehlt, werden die
+Grafiken des Spiels verdoppelt, und das Terminal meldet das. Die Pakete sind die Grafiken des Spiels in anderer Form: Gib sie
+nicht weiter.
 
-With `--hd-seasons` (or `S3_HD_SEASONS=1`; off by default) the graphics can follow the seasons: the packs of the
-current season are taken first from the subfolders `spring`, `summer`, `autumn`, `winter` of the pack folder
-(`tools/hd/make_packs.py ... --season winter` writes there), then the packs without a season, then the game's own
-graphics, doubled; the terminal says which applies. The season is derived from the game's clock
-(`s3/play/src/season.rs`): a year is 16000 clock units by default (`S3_HD_SEASON_YEAR` changes that), a quarter of it
-per season. `S3_HD_SEASON=winter` fixes one season instead, which is useful for trying it out. This is only graphics:
-the game computes as before, and the savegame is not touched. Known limit: in the G0 loading cases the clock was not restored and started at 0, so the derived season was spring until
-the clock advanced; the dummy-driver median was 64 ms per +4 step, but the game's speed setting and real hardware
-remain unmeasured, so the real time per season is not defined. Which
-motifs a season pack should contain is still open (ROADMAP, goal 6).
+Mit `--hd-seasons` (oder `S3_HD_SEASONS=1`; standardmäßig aus) können die Grafiken den Jahreszeiten folgen: Die Pakete der
+aktuellen Jahreszeit werden zuerst aus den Unterordnern `spring`, `summer`, `autumn`, `winter` des Paketordners genommen
+(`tools/hd/make_packs.py ... --season winter` schreibt dorthin), dann die Pakete ohne Jahreszeit, dann die eigenen
+Grafiken des Spiels, verdoppelt; das Terminal meldet, was gilt. Die Jahreszeit wird aus der Uhr des Spiels abgeleitet
+(`s3/play/src/season.rs`): Ein Jahr hat standardmäßig 16000 Uhr-Einheiten (`S3_HD_SEASON_YEAR` ändert das), ein Viertel davon
+je Jahreszeit. `S3_HD_SEASON=winter` legt stattdessen eine Jahreszeit fest, was zum Ausprobieren nützlich ist. Das ist nur Grafik:
+Das Spiel rechnet wie zuvor, und der Spielstand wird nicht angetastet. Bekannte Grenze: In den G0-Ladefällen wurde die Uhr nicht
+wiederhergestellt und begann bei 0, die abgeleitete Jahreszeit war also Frühling, bis die Uhr weiterlief; der Median mit dem Dummy-Treiber
+lag bei 64 ms je +4-Schritt, aber die Geschwindigkeitseinstellung des Spiels und echte Hardware sind nicht vermessen, die reale Dauer einer
+Jahreszeit ist also nicht festgelegt. Welche Motive ein Jahreszeitenpaket enthalten soll, ist noch offen (ROADMAP, Ziel 6).
 
-With tiles for it, `--hd-ground eigen` draws the ground anew instead of smoothing it: grass, sand, earth, rock, snow, mud,
-desert, swamp, lava, paths and moving water, with soft borders, from the corners the game computes itself
-(`s3/play/src/boden.rs`). The tiles are rendered with Blender from noise alone and then get the mean colours of the game's
-ground (about 3 MB; needs python3 with Pillow):
+Mit passenden Kacheln zeichnet `--hd-ground eigen` den Boden neu, statt ihn zu glätten: Gras, Sand, Erde, Fels, Schnee, Schlamm,
+Wüste, Sumpf, Lava, Wege und bewegtes Wasser, mit weichen Rändern, aus den Ecken, die das Spiel selbst berechnet
+(`s3/play/src/boden.rs`). Die Kacheln werden mit Blender allein aus Rauschen gerendert und erhalten dann die mittleren Farben des Bodens
+im Spiel (etwa 3 MB; braucht python3 mit Pillow):
 
 ```sh
 raw=$(mktemp -d)
@@ -112,41 +117,41 @@ blender --background --factory-startup --python tools/hd/render_grass.py -- "$ra
 for kind in sand erde fels schnee schlamm wueste sumpf lava weg wasser; do
   blender --background --factory-startup --python tools/hd/render_ground.py -- $kind "$raw"
 done
-tools/hd/make_ground.py /path/to/the/game "$raw"                # writes ~/.local/share/s3-native/hd/ground.bin (--out)
+tools/hd/make_ground.py /path/to/the/game "$raw"                # schreibt ~/.local/share/s3-native/hd/ground.bin (--out)
 S3_HD_BODEN=~/.local/share/s3-native/hd/ground.bin s3play --hd --hd-ground eigen
 ```
 
-Without `S3_HD_BODEN`, or if the file does not fit, the terminal says so and the ground is smoothed as before. The game's
-pictures of the waves are left out on this ground (`S3_HD_WELLEN=1` keeps them). The tiles carry colours of the game: do
-not share them either.
+Ohne `S3_HD_BODEN`, oder wenn die Datei nicht passt, meldet das Terminal das, und der Boden wird wie zuvor geglättet. Die Wellenbilder
+des Spiels entfallen auf diesem Boden (`S3_HD_WELLEN=1` behält sie). Die Kacheln tragen Farben des Spiels: Gib auch sie
+nicht weiter.
 
-Settings (the game keeps them in the Windows registry) live in `~/.local/share/s3-native/registry.txt`; the first
-run seeds them from the game's own `regs.cmd`.
+Einstellungen (das Spiel legt sie in der Windows-Registry ab) stehen in `~/.local/share/s3-native/registry.txt`; der erste
+Start füllt sie aus der eigenen `regs.cmd` des Spiels.
 
-## What works
+## Was funktioniert
 
-Menus, mouse and keyboard, DirectDraw 16-bit screen, DirectSound (mixed by the host), the CD music (the GOG
-`Music/TrackNN.ogg` files answer the game's MCI "cdaudio" commands; the next track starts when one ends), movies
-(AVI with Indeo 5 video, decoded by the game's own `ir50_32.dll`, also lifted), the briefing voice-overs, LAN games
-(below). Scrolling at the screen edge is the game's own option: it is off while the registry value `ScrollMode` is 0
-(`~/.local/share/s3-native/registry.txt`); 1 turns it on.
+Menüs, Maus und Tastatur, 16-Bit-Bildschirm über DirectDraw, DirectSound (vom Host gemischt), die CD-Musik (die GOG-Dateien
+`Music/TrackNN.ogg` beantworten die MCI-Befehle „cdaudio“ des Spiels; der nächste Titel beginnt, wenn einer endet), Filme
+(AVI mit Indeo-5-Video, dekodiert von der eigenen `ir50_32.dll` des Spiels, ebenfalls geliftet), die Sprachausgabe der Briefings,
+LAN-Spiele (siehe unten). Das Scrollen am Bildrand ist eine eigene Option des Spiels: Es ist aus, solange der Registry-Wert `ScrollMode`
+0 ist (`~/.local/share/s3-native/registry.txt`); 1 schaltet es ein.
 
 ## LAN
 
-The game plays over DirectPlay; the host implements IDirectPlay4A itself (`s4/host/src/dplay.rs`) on the local
-network. Sessions are found by a broadcast on UDP port 47624 (also sent to every interface's broadcast address and,
-if the "Host IP Address" field of the LAN screen is filled, straight to that address); the players of a session
-connect over TCP to the host, which relays the messages. Both machines need to reach each other on UDP 47624 and the
-host's TCP port (any, chosen at start). Create a game with "New Game", join from the other machine with
-"Search for games", pick it, "Join Game"; the guest presses the red button next to its name (green = ready), then
-the host presses OK. Two instances on one machine find each other too (loopback). `S4_DP_TRACE=1` logs the session.
+Das Spiel spielt über DirectPlay; der Host implementiert IDirectPlay4A selbst (`s4/host/src/dplay.rs`) im lokalen
+Netz. Sitzungen werden über einen Broadcast auf UDP-Port 47624 gefunden (er geht auch an die Broadcast-Adresse jeder Schnittstelle und,
+wenn das Feld „Host IP Address“ im LAN-Bildschirm ausgefüllt ist, direkt an diese Adresse); die Spieler einer Sitzung
+verbinden sich per TCP mit dem Host, der die Nachrichten weiterleitet. Beide Rechner müssen einander über UDP 47624 und den
+TCP-Port des Hosts erreichen (beliebig, beim Start gewählt). Erstelle ein Spiel mit „New Game“, tritt vom anderen Rechner mit
+„Search for games“ bei, wähle es aus, „Join Game“; der Gast drückt den roten Knopf neben seinem Namen (grün = bereit), dann
+drückt der Host OK. Zwei Instanzen auf einem Rechner finden einander ebenfalls (Loopback). `S4_DP_TRACE=1` protokolliert die Sitzung.
 
-## Debugging switches
+## Schalter zur Fehlersuche
 
-`S4_HOST_TRACE=1` (every host call), `S4_SEH_TRACE=1` (C++ exceptions), `S4_DD_TRACE=1` (surfaces), `S4_REG_TRACE=1`
-(registry), `S4_MCI_TRACE=1` (MCI commands and movies), `S4_MISSING=1` (imports nothing implements), `S4_CD_SECONDS=n` (every music track ends after n seconds), `S4_PEEK=hexaddr@secs` (print a guest dword), `S4_FONT_TRACE=1`, `S4_DP_TRACE=1`,
-`S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (save the screen), `S4_AUDIO_DUMP=<file>` (raw S16 stereo 44.1 kHz).
-With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the doubled original), `S3_HD_TRACE=1` (times
-of the composing, graphics without a large one), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` also saves the picture of twice the size,
-with large and with doubled texts), `S3_HD_WELLEN=1` (the game's waves on the own ground too).
-`LIFT_TRACE_CALLS=1` when lifting makes every function print its entry (slow; for finding where a codec fails).
+`S4_HOST_TRACE=1` (jeder Host-Aufruf), `S4_SEH_TRACE=1` (C++-Ausnahmen), `S4_DD_TRACE=1` (Surfaces), `S4_REG_TRACE=1`
+(Registry), `S4_MCI_TRACE=1` (MCI-Befehle und Filme), `S4_MISSING=1` (Importe, die nichts implementiert), `S4_CD_SECONDS=n` (jeder Musiktitel endet nach n Sekunden), `S4_PEEK=hexaddr@secs` (ein Dword des Gasts ausgeben), `S4_FONT_TRACE=1`, `S4_DP_TRACE=1`,
+`S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (Bildschirm speichern), `S4_AUDIO_DUMP=<file>` (rohes S16 stereo mit 44,1 kHz).
+Mit `--hd`: `S3_HD_CHECK=1` (nutzt keine Pakete und vergleicht jedes Bild mit dem verdoppelten Original), `S3_HD_TRACE=1` (Zeiten
+des Zusammensetzens, Grafiken ohne große Fassung), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` speichert auch das Bild in doppelter Größe,
+mit großen und mit verdoppelten Texten), `S3_HD_WELLEN=1` (die Wellen des Spiels auch auf dem eigenen Boden).
+`LIFT_TRACE_CALLS=1` beim Liften lässt jede Funktion ihren Eintritt ausgeben (langsam; um zu finden, wo ein Codec scheitert).

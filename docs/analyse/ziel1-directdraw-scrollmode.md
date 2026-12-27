@@ -1,5 +1,7 @@
 # WP2 – DirectDraw- und ScrollMode-Pfad
 
+**Deutsch** · [English](ziel1-directdraw-scrollmode.en.md)
+
 **Evidence-ID:** ZIEL1-WP2-STATIC-001
 
 **Status:** blockiert (Teilbefunde vorhanden)

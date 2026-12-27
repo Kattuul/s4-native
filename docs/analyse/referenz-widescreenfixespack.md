@@ -1,5 +1,7 @@
 # Referenzanalyse WidescreenFixesPack (Ziel 1, WP0)
 
+**Deutsch** · [English](referenz-widescreenfixespack.en.md)
+
 **Evidence-ID:** ZIEL1-WP0-REF-001
 
 **Aussagegrenze:** Ausschließlich statische Referenzanalyse. Diese Notiz ist keine Evidence für das Verhalten der S3.EXE und kein Laufzeitnachweis.

@@ -1,101 +1,104 @@
-# Legal notes
+# Rechtliche Hinweise
 
-These are the authors' working notes, not legal advice. If you plan to redistribute anything, get
-advice for your jurisdiction.
+**Deutsch** · [English](LEGAL.en.md)
 
-## Rights and purpose
+Dies sind Arbeitsnotizen der Autoren, keine Rechtsberatung. Wer etwas weiterverbreiten möchte, sollte sich
+für seine Rechtsordnung beraten lassen.
 
-This project owns no rights to *The Settlers III* or *The Settlers IV* and claims none. The project
-exists to preserve the games. Terra Renovata is about The Settlers III: its maintainer legally bought *The Settlers III Ultimate
-Collection* from GOG.com and wants to keep playing it on current systems. The maintainer has no copy of The Settlers IV. The
-shared code under `s4/` comes from the original project, [rengare/s4-native](https://github.com/rengare/s4-native), whose author
-bought both games from GOG.com. The program for The Settlers IV is no longer in the tree; earlier versions of it remain in the
-Git history.
+## Rechte und Zweck
 
-The project supplies no game files and works only with an original copy of the supported GOG version (The Settlers III
-Ultimate Collection 1.60). Rights holders who object to something in this repository can contact the maintainer,
-[Kattuul](https://github.com/Kattuul), on GitHub, and it will be looked at promptly.
+Dieses Projekt besitzt keine Rechte an *Die Siedler III* oder *Die Siedler IV* und beansprucht keine. Es besteht, um die Spiele zu
+bewahren. Bei Terra Renovata geht es um Die Siedler III: Der Maintainer hat *Die Siedler III Ultimate Collection* legal bei GOG.com
+gekauft und möchte sie auf aktuellen Systemen weiterspielen. Eine Kopie von Die Siedler IV besitzt der Maintainer nicht. Der
+gemeinsame Code unter `s4/` stammt aus dem ursprünglichen Projekt [rengare/s4-native](https://github.com/rengare/s4-native), dessen
+Autor beide Spiele bei GOG.com gekauft hat. Das Programm für Die Siedler IV liegt nicht mehr im Verzeichnisbaum; frühere Fassungen
+davon bleiben in der Git-Historie.
 
-## What this project is
+Das Projekt liefert keine Spieldateien und arbeitet nur mit einer Originalkopie der unterstützten GOG-Fassung (Die Siedler III
+Ultimate Collection 1.60). Rechteinhaber, die etwas in diesem Repository beanstanden, können sich auf GitHub an den Maintainer
+[Kattuul](https://github.com/Kattuul) wenden; die Beanstandung wird zügig geprüft.
 
-A program that runs *The Settlers III Ultimate Collection* from **your own copy of the game** on a modern Linux desktop by
-translating the game's machine code to Rust on your machine and supplying the Windows functions the game expects. The tools
-were first written for *The Settlers IV Gold*, the game the original project began with. It is **not a clean-room reimplementation**: the original executables were analysed
-(disassembly, decompiler output, run-time observation) and are translated mechanically. A clean-room
-project would have had to avoid exactly that. The consequences are deliberate:
+## Was dieses Projekt ist
 
-- Anything built from the translation contains code derived from the game. The repository therefore
-  does not contain it, and a built `s3play` should be treated like the game's own files: do not share it.
-- Apart from the single instructions quoted in the analysis notes (see below), the repository contains only code and text written for this project: the lifter, the runtime, the
-  host layer, the front end, the tests, the tools and this documentation.
-- The Settlers III is translated without a function list. Lists for The Settlers IV (`tools/lift/functions/*.tsv`: start
-  addresses, plain numbers produced with a decompiler's help, no names, no code) were removed; they remain in the Git history.
-- `tools/lift_s3.sh` names instruction addresses of `S3.EXE` and a few constants, so that the translated game can read screen
-  sizes from guest memory and call the host at certain points. They are addresses and numbers, no code.
-- `tools/lift/S3.EXE.patch.tsv` changes one place of `S3.EXE` before it is translated (where a building site shows "0 %
-  planiert"). It holds the address, a SHA-256 checksum of the original bytes to recognise the right place, and the 48
-  replacement bytes, which were written for this project but do the same calls as the original in another order. Up to
-  2026-12-24 the file held the original bytes instead of the checksum; they remain in the Git history.
-- The analysis notes in `docs/analyse/ziel1-*.md` quote single instructions of `S3.EXE`.
-- `tools/lift_all.sh`, removed with the program for The Settlers IV, named six instruction addresses of its GfxEngine. They
-  are addresses and numbers, no code, and remain in the Git history.
-- It contains one library derived from the *file formats* of The Settlers IV, `s4/formats-clean`, written in a
-  **clean-room process**: one side wrote a specification and test vectors from observation of the formats
-  (synthetic input files and expected results; no code, names or addresses; the terrain tables are constants taken from the game); a separate implementer (an AI coding agent running in a
-  sandbox that showed only that repository) wrote the code from the specification and vectors alone. The
-  repository of that library records the process (`PROCESS.md`, `PROCESS-LOG.md`), the evidence about the
-  vectors (`vectors/PROVENANCE.md`) and the review (`REVIEW.md`: behaviour, differential fuzzing against a
-  reference, token similarity). This reduces, but does not remove, the legal uncertainty: a clean-room process
-  is evidence of independence, not a guarantee, and the specification side had read the original's code.
-- Earlier versions of the original project contained hand-written ports of single engine functions written from the
-  disassembly. They were **removed** from the tree; they remain only in the history of its private repository.
-  The program that runs the game (`s3/play`) uses none of them.
+Ein Programm, das *Die Siedler III Ultimate Collection* aus **deiner eigenen Kopie des Spiels** auf einem modernen Linux-Desktop
+ausführt. Dazu übersetzt es den Maschinencode des Spiels auf deinem Rechner nach Rust und stellt die Windows-Funktionen bereit, die
+das Spiel erwartet. Die Werkzeuge wurden zuerst für *Die Siedler IV Gold* geschrieben, das Spiel, mit dem das ursprüngliche Projekt
+begann. Es ist **keine Clean-Room-Neuimplementierung**: Die originalen ausführbaren Dateien wurden analysiert (Disassemblierung,
+Ausgaben von Decompilern, Beobachtung zur Laufzeit) und werden mechanisch übersetzt. Ein Clean-Room-Projekt hätte genau das
+vermeiden müssen. Die Folgen sind bewusst gezogen:
 
-## What the repository contains and what it does not
+- Alles, was aus der Übersetzung gebaut wird, enthält Code, der vom Spiel abgeleitet ist. Das Repository enthält ihn
+  deshalb nicht, und ein gebautes `s3play` ist wie die Dateien des Spiels selbst zu behandeln: nicht weitergeben.
+- Abgesehen von einzelnen Befehlen, die in den Analysenotizen zitiert werden (siehe unten), enthält das Repository nur Code und Text, die
+  für dieses Projekt geschrieben wurden: den Lifter, die Laufzeit, die Host-Schicht, das Frontend, die Tests, die Werkzeuge und diese Dokumentation.
+- Die Siedler III wird ohne Funktionsliste übersetzt. Listen für Die Siedler IV (`tools/lift/functions/*.tsv`: Startadressen,
+  reine Zahlen, die mit Hilfe eines Decompilers entstanden, keine Namen, kein Code) wurden entfernt; sie bleiben in der Git-Historie.
+- `tools/lift_s3.sh` nennt Befehlsadressen von `S3.EXE` und einige Konstanten, damit das übersetzte Spiel Bildschirmgrößen aus dem
+  Gastspeicher lesen und an bestimmten Stellen den Host aufrufen kann. Das sind Adressen und Zahlen, kein Code.
+- `tools/lift/S3.EXE.patch.tsv` ändert eine Stelle von `S3.EXE`, bevor sie übersetzt wird (wo eine Baustelle „0 %
+  planiert“ anzeigt). Die Datei enthält die Adresse, eine SHA-256-Prüfsumme der Originalbytes, um die richtige Stelle zu erkennen, und die 48
+  Ersatzbytes, die für dieses Projekt geschrieben wurden, aber dieselben Aufrufe wie das Original in anderer Reihenfolge ausführen. Bis
+  zum 24.12.2026 enthielt die Datei statt der Prüfsumme die Originalbytes; sie bleiben in der Git-Historie.
+- Die Analysenotizen in `docs/analyse/ziel1-*.md` zitieren einzelne Befehle von `S3.EXE`.
+- `tools/lift_all.sh`, mit dem Programm für Die Siedler IV entfernt, nannte sechs Befehlsadressen von dessen GfxEngine. Das sind
+  Adressen und Zahlen, kein Code, und sie bleiben in der Git-Historie.
+- Es enthält eine Bibliothek, die aus den *Dateiformaten* von Die Siedler IV abgeleitet ist, `s4/formats-clean`, geschrieben in einem
+  **Clean-Room-Prozess**: Eine Seite schrieb aus der Beobachtung der Formate eine Spezifikation und Testvektoren
+  (synthetische Eingabedateien und erwartete Ergebnisse; kein Code, keine Namen oder Adressen; die Geländetabellen sind aus dem Spiel
+  übernommene Konstanten); ein getrennter Implementierer (ein KI-Programmieragent in einer Sandbox, die nur jenes Repository zeigte)
+  schrieb den Code allein aus Spezifikation und Vektoren. Das Repository dieser Bibliothek hält den Prozess fest (`PROCESS.md`,
+  `PROCESS-LOG.md`), dazu die Belege zu den Vektoren (`vectors/PROVENANCE.md`) und die Prüfung (`REVIEW.md`: Verhalten, differenzielles
+  Fuzzing gegen eine Referenz, Token-Ähnlichkeit). Das verringert die rechtliche Unsicherheit, beseitigt sie aber nicht: Ein
+  Clean-Room-Prozess ist ein Beleg für Unabhängigkeit, keine Garantie, und die Spezifikationsseite hatte den Code des Originals gelesen.
+- Frühere Fassungen des ursprünglichen Projekts enthielten von Hand geschriebene Portierungen einzelner Engine-Funktionen, die nach der
+  Disassemblierung entstanden waren. Sie wurden aus dem Verzeichnisbaum **entfernt**; sie bestehen nur noch in der Historie von dessen
+  privatem Repository. Das Programm, das das Spiel ausführt (`s3/play`), verwendet keine davon.
 
-| In the repository | Not in the repository (git-ignored, local only) |
+## Was das Repository enthält und was nicht
+
+| Im Repository | Nicht im Repository (von Git ignoriert, nur lokal) |
 |---|---|
-| Lifter, runtime, host, front end, tests, tools, docs, the clean-room format library | The game's executables, DLLs, data files, installers (`extracted/`) |
-| Cargo manifests of the generated crates | The generated Rust (`s3/lifted/*/src/`: `S3.EXE` and also the Indeo video codec `ir50_32.dll` of the game, translated like the executable) |
-| `tools/hd`, which makes larger graphics for `s3play --hd` from your copy | Those graphics (`*.s3hd`): they are derived from the game's, treat them like the game's own files |
-| `tools/hd/render_grass.py`, `render_ground.py` and `make_ground.py`, which make the tiles of `--hd-ground eigen` | The rendered tiles and `ground.bin`: their colours come from the game's ground, treat them like the packs |
-| | Decompiler output and Ghidra projects (`export/`, `ghidra/`) |
-| | Screenshots and logs of the game (`logs/`) |
-| Tests and the code that generates test cases | Generated conformance cases (`s4/x86test/src/cases.rs`) |
+| Lifter, Laufzeit, Host, Frontend, Tests, Werkzeuge, Dokumentation, die Clean-Room-Bibliothek für Formate | Ausführbare Dateien, DLLs, Datendateien und Installer des Spiels (`extracted/`) |
+| Cargo-Manifeste der erzeugten Crates | Der erzeugte Rust-Code (`s3/lifted/*/src/`: `S3.EXE` und auch der Indeo-Video-Codec `ir50_32.dll` des Spiels, übersetzt wie die ausführbare Datei) |
+| `tools/hd`, das aus deiner Kopie größere Grafiken für `s3play --hd` erzeugt | Diese Grafiken (`*.s3hd`): Sie sind von denen des Spiels abgeleitet und wie dessen Dateien zu behandeln |
+| `tools/hd/render_grass.py`, `render_ground.py` und `make_ground.py`, die die Kacheln für `--hd-ground eigen` erzeugen | Die gerenderten Kacheln und `ground.bin`: Ihre Farben stammen vom Boden des Spiels; sie sind wie die Pakete zu behandeln |
+| | Ausgaben von Decompilern und Ghidra-Projekte (`export/`, `ghidra/`) |
+| | Screenshots und Protokolle des Spiels (`logs/`) |
+| Tests und der Code, der Testfälle erzeugt | Erzeugte Konformitätsfälle (`s4/x86test/src/cases.rs`) |
 
-Screenshots of the game's art are not committed.
+Screenshots von Grafiken des Spiels werden nicht committet.
 
-## Third-party material
+## Material Dritter
 
-- **Settlers4-Reforged** (a community reverse-engineering project) was consulted for class and function
-  names only. It has no licence; no code was copied from it.
-- **Wine's `sserife.fon`** (the free replacement for the raster font MS Sans Serif, LGPL 2.1+, by the Wine project)
-  is read at run time from a Wine installation on your computer if there is one, for The Settlers III's text. It is
-  not copied into this repository or into a build; without it a TrueType face is used. The Microsoft font itself is
-  not used.
-- **GOG's patched winmm** (`_INMM.dll` in the Settlers III folder) is not used: the host answers the game's calls to it
-  itself, and plays the GOG edition's `Music/TrackNN.ogg` files for the game's CD-audio commands.
-- **ffmpeg** is used only as a test oracle on the developer's machine; no ffmpeg code is part of this
-  project.
-- Rust crates used by the program (among them `sdl3-sys` (with the SDL3 library, zlib licence), `iced-x86`, `ab_glyph`,
-  `symphonia`, `libc`) keep their own licences. Before releasing a binary, check them with
-  `cargo license` or similar. Liberation Sans, used for text, is under the SIL Open Font License.
-- The optional HQ2x presentation filter uses the `hqx` 0.1.1 crate (LGPL-2.1-or-later,
-  https://github.com/hey-jj/hqx). It is a separate Rust dependency, not copied game or ReShade code;
-  the Scale2x path is implemented in this repository.
-- **Super-xBR** by Hyllian (MIT) enlarges the settlers' heads in `tools/hd/superxbr.py`. That file was written after two MIT
-  versions of the method and contains their copyright notices (2015, 2016 Hyllian; 2020 Matthew Schwartz) and the licence.
-- **upscayl-bin** and the **Real-ESRGAN** models `realesr-animevideov3-x2` and `realesrgan-x4plus`: `tools/hd/make_packs.py`
-  only runs the program you installed; neither it nor a model is in this repository. The program (upscayl-ncnn) is under the
-  AGPL-3.0, the Flatpak "Upscaler" that brings it under the GPL-3.0. Real-ESRGAN is published under the BSD 3-Clause
-  licence (2021, Xintao Wang). Its authors name no separate licence for the trained models; according to their documentation
-  the training used the image collections DIV2K, Flickr2K and OST. What follows from that for enlarged pictures has not been
-  clarified here; another reason to keep them to yourself.
-- *The Settlers* and related names are trademarks of their owners. This project is not affiliated
-  with or endorsed by Ubisoft or Blue Byte.
+- **Settlers4-Reforged** (ein Reverse-Engineering-Projekt der Community) wurde nur für Klassen- und Funktionsnamen
+  herangezogen. Es hat keine Lizenz; daraus wurde kein Code kopiert.
+- **`sserife.fon` von Wine** (der freie Ersatz für die Rasterschrift MS Sans Serif, LGPL 2.1+, vom Wine-Projekt)
+  wird zur Laufzeit aus einer Wine-Installation auf deinem Rechner gelesen, falls es eine gibt, für den Text von Die Siedler III. Sie wird
+  weder in dieses Repository noch in einen Build kopiert; ohne sie wird eine TrueType-Schrift verwendet. Die Schrift von Microsoft selbst
+  wird nicht verwendet.
+- **Die angepasste winmm von GOG** (`_INMM.dll` im Ordner von Die Siedler III) wird nicht verwendet: Der Host beantwortet die Aufrufe
+  des Spiels selbst und spielt für dessen CD-Audio-Befehle die Dateien `Music/TrackNN.ogg` der GOG-Ausgabe.
+- **ffmpeg** dient nur als Vergleichsmaßstab für Tests auf dem Rechner der Entwickler; kein Code von ffmpeg ist Teil dieses
+  Projekts.
+- Die vom Programm verwendeten Rust-Crates (darunter `sdl3-sys` (mit der SDL3-Bibliothek, zlib-Lizenz), `iced-x86`, `ab_glyph`,
+  `symphonia`, `libc`) behalten ihre eigenen Lizenzen. Prüfe sie vor der Veröffentlichung einer Binärdatei mit
+  `cargo license` oder Ähnlichem. Liberation Sans, für Text verwendet, steht unter der SIL Open Font License.
+- Der optionale Präsentationsfilter HQ2x verwendet die Crate `hqx` 0.1.1 (LGPL-2.1-or-later,
+  https://github.com/hey-jj/hqx). Sie ist eine eigenständige Rust-Abhängigkeit, kein kopierter Code des Spiels oder von ReShade;
+  der Weg über Scale2x ist in diesem Repository implementiert.
+- **Super-xBR** von Hyllian (MIT) vergrößert die Köpfe der Siedler in `tools/hd/superxbr.py`. Diese Datei wurde nach zwei Fassungen
+  des Verfahrens unter MIT-Lizenz geschrieben und enthält deren Urhebervermerke (2015, 2016 Hyllian; 2020 Matthew Schwartz) und die Lizenz.
+- **upscayl-bin** und die **Real-ESRGAN**-Modelle `realesr-animevideov3-x2` und `realesrgan-x4plus`: `tools/hd/make_packs.py`
+  startet nur das von dir installierte Programm; weder dieses noch ein Modell liegt in diesem Repository. Das Programm (upscayl-ncnn)
+  steht unter der AGPL-3.0, das Flatpak „Upscaler“, das es mitbringt, unter der GPL-3.0. Real-ESRGAN ist unter der BSD-3-Klausel-Lizenz
+  veröffentlicht (2021, Xintao Wang). Seine Autoren nennen keine eigene Lizenz für die trainierten Modelle; laut ihrer Dokumentation
+  wurden für das Training die Bildsammlungen DIV2K, Flickr2K und OST verwendet. Was daraus für vergrößerte Bilder folgt, ist hier
+  nicht geklärt; ein weiterer Grund, sie für dich zu behalten.
+- *Die Siedler* und verwandte Namen sind Marken ihrer Inhaber. Dieses Projekt steht in keiner Verbindung zu Ubisoft oder
+  Blue Byte und wird nicht von ihnen unterstützt.
 
-## Licence of this repository
+## Lizenz dieses Repositorys
 
-MIT (see `LICENSE`, which names the original author and the maintainer of Terra Renovata). It covers the files in this repository. It does not cover the game, the Rust
-generated from your copy of it, or a binary built from that: those remain subject to the rights of the
-game's owners.
+MIT (siehe `LICENSE`; dort sind der ursprüngliche Autor und der Maintainer von Terra Renovata genannt). Sie gilt für die Dateien in diesem
+Repository. Sie gilt nicht für das Spiel, den aus deiner Kopie erzeugten Rust-Code oder eine daraus gebaute Binärdatei: Diese
+unterliegen weiterhin den Rechten der Inhaber des Spiels.
