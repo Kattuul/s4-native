@@ -50,7 +50,9 @@ Bestände auf externe Dienste hochgeladen; die Recherche betraf nur die offiziel
   offiziellen Code abgeleitete Gather-Semantik (Footprint-Reihenfolge).
 - **Messung**: `--bench N` misst je Iteration Submit-Zeit und Gesamtzeit **inklusive echtem
   GPU-Completion-Wait** (blockierendes `device.poll` auf die Submission), serialisiert
-  (Einzelbild-Latenz, kein Pipelining); RSS aus /proc; optional CSV.
+  (Einzelbild-Latenz, kein Pipelining); RSS aus /proc; optional CSV mit den Spalten
+  `device,iteration,submit_ms,total_ms,rss_kb` (die `device`-Spalte unterscheidet CPU- und
+  GPU-Zeilen, die sich Iterationsnummern teilen).
 
 Port-Abweichungen vom offiziellen Sample (bewusst, dokumentiert): RCAS-Ladezugriffe klemmen am
 Bildrand (Sample: rohes `texelFetch`, außerhalb undefiniert); `FSR_RCAS_DENOISE` ist wie im Sample
@@ -115,7 +117,10 @@ Doku begrenzt.
 
 - Die FSR-Zeiten messen den Pass offscreen inkl. GPU-Completion, **ohne** Fenster-Upload/Present;
   Upload/Present werden getrennt mit `probe bench` gemessen (CPU-seitige Aufrufzeiten um die
-  SDL-Aufrufe, keine GPU-Completion — wie in der Messgrundlage festgelegt).
+  SDL-Aufrufe, keine GPU-Completion — wie in der Messgrundlage festgelegt). Präzisierung zum
+  Bench im Prototypen: der Eingabe-Upload (`write_texture`) wird einmal **vor** der Bench-Schleife
+  submitted, der Completion-Wait von **Iteration 0** kann dessen GPU-Zeit noch enthalten —
+  „ohne Upload“ gilt streng ab der zweiten Iteration (Details und Messwerte: Abschnitt 7).
 - Readback-Vergleiche sind keine physischen Monitorpixel; es gibt keinen 4K-Monitor und keine
   >75-Hz-Hardware — 3840×2160 ist eine Textur-/Ausgabegröße, kein Monitor-Nachweis.
 - Synthetische Eingaben werden aus der nativen Referenz per Box-Filter abgeleitet (als Simulation
@@ -125,3 +130,60 @@ Doku begrenzt.
   Bildqualität; Kontaktbögen liegen nur unter dem lokalen Evidence-Pfad (`<evidence-cache>/ap05/`),
   nicht im Repository. FSR 1 ist nicht als Ersatz für fehlende native Details und nicht als
   automatisch bessere Bildqualität darzustellen.
+
+## 7. Review-Nachbetrachtung (Folge-Commit auf `vibe/4k-05-fsr1`)
+
+Ein unabhängiges Review des AP-4K-05-Commits bestätigte Vendor/Lizenz, EASU/RCAS-Port,
+Buffer/Readback/Timing und die begrenzten Evidenzaussagen und meldete Werkzeugbefunde. Der
+Folge-Commit behebt sie; **Produktivcode `s3/`/`s4/` bleibt unverändert**, und die publizierten
+Messwerte aus Abschnitt 6 und dem Evidenzregister (S4-4K-05) bleiben unverändert — je Befund
+begründet:
+
+- **RCAS-only-Binding (`gpu.rs`):** `Method::Rcas` band Binding 0 fest an die EASU-Zwischenstufe,
+  die der übersprungene EASU-Pass nie schreibt — RCAS-only verarbeitete Nullen. Jetzt eine eigene
+  Bindgroup auf `input_view` (rgba8unorm, nur `textureLoad`; das unfilterable-float-Layout
+  akzeptiert das filterable Format). Neuer GPU-Test plus CLI-Lauf `--method rcas --device both
+  --check` auf der Vega: **max_abs_diff 0** bei 320×180 und 1280×720, Ausgabe nicht schwarz
+  (maximaler Kanalwert 255). Bisherige Evidenz nutzte RCAS nur in der Fsr1-Kette (dort war das
+  Binding korrekt) — keine publizierten Werte betroffen.
+- **Uniform-Buffer (`gpu.rs`):** `UNIFORM` allein reicht für `queue.write_buffer` (`set_sharpness`)
+  nicht; beide Konstantenbuffer haben jetzt `UNIFORM | COPY_DST`. Der neue GPU-Test
+  `set_sharpness_reaches_the_gpu` zeigt auf der Vega, dass die geänderte Sharpness ankommt und
+  CPU/GPU weiterhin übereinstimmen. Ändert kein Rendering bestehender Läufe (Sharpness wurde bisher
+  nur bei der Pipeline-Erzeugung gesetzt).
+- **Muster-Grenzfälle (`patterns.rs`, `probe.c`):** `pattern_scale` schrieb bei w≤2 den blauen
+  Nachbarpixel out of bounds (in `probe.c` ein Heap-Overflow, ohne ASAN still — libasan ist lokal
+  nicht installiert), `pattern_pixelart` bei h≥w den Treppenpixel. Beide überspringen den Pixel
+  jetzt; Rust-Port und C bleiben byte-identisch (Cross-Check bei 1×1/2×2/3×3/8×8), und alte wie
+  neue Probe liefern bei 320×180→1280×720 byte-identische Readbacks. Regressionstests für 1×1,
+  2×2, Quadrat und Hochformat; die publizierten Muster-Größen (≥320×180, 16:9) sind unverändert.
+- **CSV (`main.rs`):** neue Spalte `device` (`device,iteration,submit_ms,total_ms,rss_kb`), weil
+  CPU- und GPU-Zeilen bisher dieselbe Iterationsnummer trugen. Die lokalen Bestands-CSVs unter
+  `<evidence-cache>/ap05/probe/` haben noch das alte Format (Single-Device-Läufe) — ihre Werte
+  bleiben gültig, das Format ist im Werkzeug dokumentiert.
+- **Aufrufregeln (`main.rs`):** `--device both` erfordert `--check` und umgekehrt; sonst
+  Aufruffehler mit Exit 2 — kein stiller Erfolg ohne Ausgabedatei mehr. `method rcas` verlangt
+  weiterhin `--out-w/--out-h` gleich der Eingabegröße.
+- **`rawio.rs`:** Der Fehlertext nennt jetzt `--in-w/--in-h` (statt `--width/--height`); PPM-Header
+  mit riesigen Dimensionen oder ohne Bilddaten werden mit geprüfter Arithmetik sauber abgelehnt
+  (vorher waren Unterlauf in der Längenmeldung und u32-Überlauf in `w*h*3`/`w*h*4` möglich).
+  Regressionstests für malformed Header.
+- **RCAS-Summationsreihenfolge (Grenze, bewusst keine Code-Änderung):** Das Official rechnet
+  `(lobe*b + lobe*d + lobe*h + lobe*f + e) * rcpL` (`ffx_fsr1.h`, Zeilen 766–768 der F-Variante),
+  der Port `(lobe*(b+d+h+f) + e) * rcpL` — mathematisch gleich, aber Floating-Point-Addition ist
+  nicht assoziativ: **Abweichungen zum Official-Shader in der letzten ULP sind möglich.** Die
+  interne CPU↔GPU-Kreuzprüfung ist davon nicht betroffen (beide Ports nutzen dieselbe faktorisierte
+  Form); ein pixelweiser Vergleich gegen das Official-Shader wurde nicht durchgeführt.
+- **Bench-Iteration 0 enthält Upload-GPU-Zeit (Präzisierung, keine Nachmessung nötig):** Der
+  Upload wird einmal vor der Schleife submitted; der Completion-Wait von Iteration 0 (erste
+  Iteration, 0-basiert wie die CSV-Spalte `iteration`) kann ihn noch enthalten — „ohne Upload“
+  gilt streng ab Iteration 1 (der zweiten Iteration). Im Spot-Check direkt sichtbar (fsr1
+  720p→4K: Iteration 0 = 3,673 ms, Iteration 1 = 1,848 ms); die Mediane über 30 Iterationen sind
+  davon praktisch unberührt (Spot-Check 1,616 ms gegen publiziert 1,615 ms; EASU 1,052 gegen
+  1,055 ms). Es wurden keine Messwerte nachträglich schön gerechnet.
+- **`edge_mask` (Grenze, bewusst keine Änderung):** Der zirkuläre Offset in `fsr1_compare.py`
+  erzeugt künstliche 1-px-Randkanten; bei 4K vernachlässigbar. Nicht „korrigiert“, damit die
+  publizierten Metriken nicht unklar ändern — hier als Grenze dokumentiert.
+- **CRLF-PPM:** nicht Bestandteil des Vertrags (das Dump-Format schreibt `\n`); keine Erweiterung.
+- **Test-Werkzeug:** `ResourceWarning: unclosed file` in `test_fsr1_compare.py` behoben
+  (Kontextmanager); die Suite läuft jetzt auch mit `-W error::ResourceWarning` fehlerfrei.

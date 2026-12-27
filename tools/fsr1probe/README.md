@@ -24,11 +24,15 @@ die Messwerte im Evidenzregister ([EVIDENZREGISTER.md](../../EVIDENZREGISTER.md)
   Alpha 255.
 - **Bench**: `--bench N` misst je Iteration Submit-Zeit und Gesamtzeit inkl. GPU-Completion,
   optional als CSV (`--csv`); RSS kommt aus /proc.
+- **Tests**: `cargo test -p fsr1probe` enthält CPU-Tests (Referenz, Muster inkl. Tiny-/Hochformat-
+  Grenzfälle, Raw-/PPM-IO inkl. malformed Header, CSV-/Aufrufregeln) sowie GPU-Tests (Fsr1-Kette,
+  RCAS-only, Sharpness-Update), die auf einem verfügbaren Adapter wirklich laufen und sonst mit
+  Hinweis übersprungen werden.
 
 ## Aufruf
 
 ```sh
-fsr1probe info                                    # Adapter lista, Auswahl begründen (Vega statt llvmpipe)
+fsr1probe info                                    # Adapter auflisten, Auswahl begründen (Vega statt llvmpipe)
 fsr1probe pattern <art> <b> <h> <out.raw>         # art: scale pixelart text edges gradient
 fsr1probe run <eingabe> <ausgabe> --in-w W --in-h H --out-w W --out-h H \
     [--method easu|rcas|fsr1] [--sharpness <stops>] [--device cpu|gpu|both] \
@@ -38,6 +42,14 @@ fsr1probe run <eingabe> <ausgabe> --in-w W --in-h H --out-w W --out-h H \
 Eingabe: rohes RGBA8 (braucht `--in-w`/`--in-h`) oder PPM (P6, das Frame-Dump-Format von
 `s3play`, automatisch erkannt). Ausgabe: immer rohes RGBA8. Diagnosetexte sind englisch
 (Fehlersuche, vgl. AGENTS.md). Exit-Codes: 0 ok, 1 Fehler/Check fehlgeschlagen, 2 Aufruf fehlerhaft.
+
+Regeln: `--device both` erfordert `--check` und umgekehrt (mit `both` werden die Ausgaben im
+Speicher verglichen und **keine** Ausgabedatei geschrieben — `both` ohne `--check` wäre ein
+stiller Erfolg, deshalb Aufruffehler mit Exit 2). `method rcas` erhält die Bildgröße, `--out-w`/
+`--out-h` müssen dann der Eingabegröße entsprechen. Die CSV hat die Spalten
+`device,iteration,submit_ms,total_ms,rss_kb`; die `device`-Spalte unterscheidet CPU- und
+GPU-Zeilen, die sich Iterationsnummern teilen (Bestands-CSVs vor diesem Folge-Commit haben noch
+das alte Format ohne `device`-Spalte).
 
 Die Bildvergleiche (Metriken, Kontaktbögen) macht
 [tools/renderer-probe/fsr1_compare.py](../renderer-probe/fsr1_compare.py); dieses Werkzeug liefert
@@ -67,7 +79,9 @@ Clamp-to-Edge ausgewertet (auf der GPU echte `textureGather`-Aufrufe wie im Samp
 ## Grenzen
 
 - Offscreen, ohne Präsentation: die Zeiten messen den FSR-Pass (Submit + GPU-Completion), nicht
-  Upload/Present des Fensters — dafür existiert `tools/renderer-probe/probe bench`.
+  Upload/Present des Fensters — dafür existiert `tools/renderer-probe/probe bench`. Streng
+  genommen enthält Bench-Iteration 0 noch die GPU-Zeit des einmaligen Uploads vor der Schleife;
+  „ohne Upload“ gilt ab der zweiten Iteration (Details: [docs/fsr1-prototype.md](../../docs/fsr1-prototype.md), Abschnitt 7).
 - Die CPU-Referenz ist single-threaded und misst nur sich selbst, nicht eine produktive Integration.
 - Readback ist nicht mit physischen Monitorpixeln gleichzusetzen; kein 4K-Monitor, kein
   >75-Hz-Nachweis (Details: docs/messgrundlage-4k.md).

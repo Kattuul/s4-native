@@ -183,10 +183,10 @@ class TestDerivationAndSheets(unittest.TestCase):
             self.assertTrue(out.exists())
             from PIL import Image as PILImage
 
-            im = PILImage.open(out)
-            self.assertEqual(im.format, "PNG")
-            self.assertGreater(im.width, 100)
-            self.assertGreater(im.height, 24)
+            with PILImage.open(out) as im:
+                self.assertEqual(im.format, "PNG")
+                self.assertGreater(im.width, 100)
+                self.assertGreater(im.height, 24)
 
     def test_write_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as td:

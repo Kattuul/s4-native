@@ -13,7 +13,11 @@ pub fn generate(kind: &str, w: u32, h: u32) -> Result<Vec<u8>, String> {
     if w == 0 || h == 0 {
         return Err("pattern size must be positive".into());
     }
-    let mut px = vec![0u8; (w * h * 4) as usize];
+    let len = (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or("pattern size too large")?;
+    let mut px = vec![0u8; len];
     match kind {
         "scale" => pattern_scale(&mut px, w, h),
         "pixelart" => pattern_pixelart(&mut px, w, h),
@@ -26,7 +30,7 @@ pub fn generate(kind: &str, w: u32, h: u32) -> Result<Vec<u8>, String> {
 }
 
 fn set(px: &mut [u8], w: u32, x: u32, y: u32, r: u8, g: u8, b: u8) {
-    let i = ((y * w + x) * 4) as usize;
+    let i = (y as usize * w as usize + x as usize) * 4;
     px[i] = r;
     px[i + 1] = g;
     px[i + 2] = b;
@@ -37,7 +41,7 @@ fn set(px: &mut [u8], w: u32, x: u32, y: u32, r: u8, g: u8, b: u8) {
 fn pattern_scale(px: &mut [u8], w: u32, h: u32) {
     for y in 0..h {
         for x in 0..w {
-            let i = ((y * w + x) * 4) as usize;
+            let i = (y as usize * w as usize + x as usize) * 4;
             px[i] = ((x * 36) % 256) as u8;
             px[i + 1] = ((y * 36) % 256) as u8;
             px[i + 2] = (((x * 7 + y * 13) % 8) * 36) as u8;
@@ -45,7 +49,11 @@ fn pattern_scale(px: &mut [u8], w: u32, h: u32) {
         }
     }
     set(px, w, w / 2, h / 2, 0, 255, 0); // green centre
-    set(px, w, w / 2 + 1, h / 2, 0, 0, 255); // blue right next to it
+    // Blue right next to it; skipped for w <= 2, where w/2+1 would be out of bounds
+    // (same guard as in probe.c, so both stay byte-identical).
+    if w / 2 + 1 < w {
+        set(px, w, w / 2 + 1, h / 2, 0, 0, 255);
+    }
     set(px, w, 0, 0, 255, 255, 255); // white corner
 }
 
@@ -78,10 +86,14 @@ fn pattern_pixelart(px: &mut [u8], w: u32, h: u32) {
             }
         }
     }
-    // A diagonal staircase edge (tests direction adaptation).
+    // A diagonal staircase edge (tests direction adaptation). The second pixel of each step is
+    // skipped when it would leave the row (portrait/square sizes with h >= w), so tiny and
+    // portrait inputs cannot panic.
     for i in 0..w.min(h) {
         set(px, w, i, i, 230, 230, 230);
-        set(px, w, i + 1, i, 230, 230, 230);
+        if i + 1 < w {
+            set(px, w, i + 1, i, 230, 230, 230);
+        }
     }
 }
 
@@ -209,5 +221,53 @@ mod tests {
     fn unknown_kind_is_an_error() {
         assert!(generate("nope", 4, 4).is_err());
         assert!(generate("scale", 0, 4).is_err());
+    }
+
+    #[test]
+    fn tiny_and_portrait_sizes_do_not_panic() {
+        // Regression: pattern_scale wrote the "blue next to centre" pixel at w/2+1, which is out
+        // of bounds for w <= 2; pattern_pixelart wrote the staircase step at i+1, out of bounds
+        // for h >= w. All kinds must now generate cleanly for 1x1, 2x2, square and portrait.
+        for kind in KINDS {
+            for (w, h) in [(1u32, 1u32), (2, 2), (1, 5), (5, 1), (4, 4), (3, 7), (7, 3)] {
+                let px = generate(kind, w, h).unwrap_or_else(|e| panic!("pattern {kind} {w}x{h}: {e}"));
+                assert_eq!(px.len(), (w * h * 4) as usize, "pattern {kind} {w}x{h} length");
+                assert!(px.chunks_exact(4).all(|p| p[3] == 255), "pattern {kind} {w}x{h} alpha");
+            }
+        }
+    }
+
+    #[test]
+    fn scale_skips_the_blue_pixel_only_when_it_would_be_out_of_bounds() {
+        // w = 2: w/2+1 == 2 == w, so no blue pixel; the green centre stays.
+        let px = generate("scale", 2, 2).unwrap();
+        let at = |x: u32, y: u32| -> [u8; 4] {
+            let i = ((y * 2 + x) * 4) as usize;
+            [px[i], px[i + 1], px[i + 2], px[i + 3]]
+        };
+        assert_eq!(at(1, 1), [0, 255, 0, 255], "green centre at 2x2");
+        assert_eq!(at(0, 0), [255, 255, 255, 255], "white corner at 2x2");
+        // w = 3: w/2+1 == 2 < 3, the blue pixel is set (unchanged behaviour for w >= 3).
+        let px = generate("scale", 3, 3).unwrap();
+        let i = ((1 * 3 + 2) * 4) as usize;
+        assert_eq!(&px[i..i + 4], &[0, 0, 255, 255], "blue pixel at 3x3");
+    }
+
+    #[test]
+    fn pixelart_staircase_stays_in_bounds_for_portrait() {
+        // Regression: at h >= w the last staircase step wrote x = w (out of bounds).
+        // Portrait 3x7: steps at (0,0),(1,0),(1,1),(2,1),(2,2) — x never reaches 3.
+        let px = generate("pixelart", 3, 7).unwrap();
+        let at = |x: u32, y: u32| -> [u8; 4] {
+            let i = ((y * 3 + x) * 4) as usize;
+            [px[i], px[i + 1], px[i + 2], px[i + 3]]
+        };
+        assert_eq!(at(0, 0), [230, 230, 230, 255]);
+        assert_eq!(at(1, 0), [230, 230, 230, 255]);
+        assert_eq!(at(2, 2), [230, 230, 230, 255]);
+        // Landscape 7x3 keeps the full two-pixel steps (behaviour unchanged for w > h).
+        let px = generate("pixelart", 7, 3).unwrap();
+        let i = ((0 * 7 + 1) * 4) as usize;
+        assert_eq!(&px[i..i + 4], &[230, 230, 230, 255], "landscape step pixel");
     }
 }

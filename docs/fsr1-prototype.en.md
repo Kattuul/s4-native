@@ -1,6 +1,6 @@
 # FSR 1 prototype and integration check (AP 4K-05)
 
-**Deutsch** · [English](fsr1-prototype.en.md)
+[Deutsch](fsr1-prototype.md) · **English**
 
 **Status:** work package 4K-05 of 4K-01 to 4K-06. This prototype is deliberately **not** a
 productive renderer change: `s3play`, the presentation boundary (`docs/ARCHITECTURE.en.md`), game
@@ -50,7 +50,9 @@ services; the research covered only the official AMD source.
   (footprint order).
 - **Measurement**: `--bench N` measures submit time and total time **including a real GPU
   completion wait** (blocking `device.poll` on the submission) per iteration, serialized
-  (single-frame latency, no pipelining); RSS from /proc; optional CSV.
+  (single-frame latency, no pipelining); RSS from /proc; optional CSV with the columns
+  `device,iteration,submit_ms,total_ms,rss_kb` (the `device` column distinguishes CPU and GPU
+  rows, which share iteration numbers).
 
 Port deviations from the official sample (deliberate, documented): RCAS loads clamp at the image
 border (sample: raw `texelFetch`, undefined outside); `FSR_RCAS_DENOISE` is inactive exactly as in
@@ -114,7 +116,10 @@ must be resolved. Until then the commit is deliberately limited to prototype, te
 
 - The FSR timings measure the pass offscreen incl. GPU completion, **without** window
   upload/present; upload/present are measured separately with `probe bench` (CPU-side call times
-  around the SDL calls, no GPU completion — as fixed in the measurement rules).
+  around the SDL calls, no GPU completion — as fixed in the measurement rules). Precision about
+  the prototype bench: the input upload (`write_texture`) is submitted once **before** the bench
+  loop, so the completion wait of **iteration 0** can still include that upload's GPU time —
+  "without upload" holds strictly from the second iteration on (details and values: section 7).
 - Readback comparisons are not physical monitor pixels; there is no 4K monitor and no >75 Hz
   hardware — 3840×2160 is a texture/output size, not a monitor proof.
 - Synthetic inputs are derived from the native reference by box filter (labelled as simulation);
@@ -124,3 +129,60 @@ must be resolved. Until then the commit is deliberately limited to prototype, te
   judgment; contact sheets live only under the local evidence path (`<evidence-cache>/ap05/`), not
   in the repository. FSR 1 must not be presented as a replacement for missing native details or
   as automatically better image quality.
+
+## 7. Review follow-up (follow-up commit on `vibe/4k-05-fsr1`)
+
+An independent review of the AP 4K-05 commit confirmed vendor/license, the EASU/RCAS port,
+buffer/readback/timing and the limited evidence statements, and reported tool findings. The
+follow-up commit fixes them; **productive code `s3/`/`s4/` stays unchanged**, and the published
+measurements from section 6 and the evidence register (S4-4K-05) remain unchanged — justified
+per finding:
+
+- **RCAS-only binding (`gpu.rs`):** `Method::Rcas` bound binding 0 permanently to the EASU
+  intermediate, which the skipped EASU pass never writes — RCAS-only processed zeros. Now a
+  dedicated bind group on `input_view` (rgba8unorm, `textureLoad` only; the unfilterable-float
+  layout accepts the filterable format). New GPU test plus CLI run `--method rcas --device both
+  --check` on the Vega: **max_abs_diff 0** at 320×180 and 1280×720, output not black (maximum
+  channel value 255). Previous evidence used RCAS only in the Fsr1 chain (where the binding was
+  correct) — no published values affected.
+- **Uniform buffers (`gpu.rs`):** `UNIFORM` alone is insufficient for `queue.write_buffer`
+  (`set_sharpness`); both constant buffers now have `UNIFORM | COPY_DST`. The new GPU test
+  `set_sharpness_reaches_the_gpu` shows on the Vega that the changed sharpness arrives and
+  CPU/GPU still agree. Changes no rendering of existing runs (sharpness was previously only set
+  at pipeline creation).
+- **Pattern edge cases (`patterns.rs`, `probe.c`):** `pattern_scale` wrote the blue neighbour
+  pixel out of bounds for w≤2 (in `probe.c` a heap overflow, silent without ASAN — libasan is not
+  installed locally), `pattern_pixelart` the staircase pixel for h≥w. Both now skip the pixel;
+  the Rust port and C stay byte-identical (cross-check at 1×1/2×2/3×3/8×8), and old and new probe
+  produce byte-identical readbacks at 320×180→1280×720. Regression tests for 1×1, 2×2, square
+  and portrait; the published pattern sizes (≥320×180, 16:9) are unchanged.
+- **CSV (`main.rs`):** new `device` column (`device,iteration,submit_ms,total_ms,rss_kb`), because
+  CPU and GPU rows previously carried the same iteration number. The existing local CSVs under
+  `<evidence-cache>/ap05/probe/` still have the old format (single-device runs) — their values
+  remain valid, the format is documented in the tool.
+- **Usage rules (`main.rs`):** `--device both` requires `--check` and vice versa; otherwise a
+  usage error with exit 2 — no more silent success without an output file. `method rcas` still
+  requires `--out-w`/`--out-h` equal to the input size.
+- **`rawio.rs`:** the error text now names `--in-w`/`--in-h` (instead of `--width`/`--height`);
+  PPM headers with huge dimensions or without image data are rejected cleanly with checked
+  arithmetic (previously an underflow in the length message and u32 overflow in `w*h*3`/`w*h*4`
+  were possible). Regression tests for malformed headers.
+- **RCAS summation order (limit, deliberately no code change):** the official code computes
+  `(lobe*b + lobe*d + lobe*h + lobe*f + e) * rcpL` (`ffx_fsr1.h`, lines 766–768 of the F variant),
+  the port `(lobe*(b+d+h+f) + e) * rcpL` — mathematically equal, but floating-point addition is
+  not associative: **deviations from the official shader in the last ulp are possible.** The
+  internal CPU↔GPU cross-check is not affected (both ports use the same factored form); a
+  pixel-wise comparison against the official shader was not performed.
+- **Bench iteration 0 contains upload GPU time (precision, no re-measurement needed):** the
+  upload is submitted once before the loop; the completion wait of iteration 0 (the first
+  iteration, 0-based like the CSV column `iteration`) can still include it — "without upload"
+  holds strictly from iteration 1 (the second iteration). Directly visible in the spot check (fsr1
+  720p→4K: iteration 0 = 3.673 ms, iteration 1 = 1.848 ms); the medians over 30 iterations are
+  practically unaffected (spot check 1.616 ms vs published 1.615 ms; EASU 1.052 vs 1.055 ms). No
+  measurements were retroactively beautified.
+- **`edge_mask` (limit, deliberately no change):** the circular offset in `fsr1_compare.py`
+  creates artificial 1-px border edges; negligible at 4K. Not "fixed" so the published metrics do
+  not change unclearly — documented here as a limit.
+- **CRLF PPM:** not part of the contract (the dump format writes `\n`); no extension.
+- **Test tooling:** `ResourceWarning: unclosed file` in `test_fsr1_compare.py` fixed (context
+  manager); the suite now also runs cleanly with `-W error::ResourceWarning`.

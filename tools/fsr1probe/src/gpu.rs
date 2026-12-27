@@ -129,7 +129,11 @@ pub struct FsrGpu {
     easu_pipeline: wgpu::ComputePipeline,
     rcas_pipeline: wgpu::ComputePipeline,
     easu_bg: wgpu::BindGroup,
+    /// RCAS bind group reading the EASU intermediate (the Fsr1 chain).
     rcas_bg: wgpu::BindGroup,
+    /// RCAS bind group reading the uploaded input texture (Rcas-only runs, where the EASU pass
+    /// is skipped and the input lives in `input_tex`, not in the EASU intermediate).
+    rcas_bg_input: wgpu::BindGroup,
     rcas_uniform: wgpu::Buffer,
 }
 
@@ -192,13 +196,16 @@ impl FsrGpu {
         let easu_uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("fsr1-easu-cons"),
             contents: bytemuck::cast_slice(&cons_u32),
-            usage: wgpu::BufferUsages::UNIFORM,
+            // COPY_DST so the constants can be rewritten with queue.write_buffer (set_sharpness
+            // does this for the RCAS uniform; write_buffer requires COPY_DST in addition to
+            // UNIFORM, otherwise the write is a validation error).
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let rcas_con = [fsr1::rcas_constant(sharpness_stops), 0.0f32, 0.0, 0.0];
         let rcas_uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("fsr1-rcas-cons"),
             contents: bytemuck::cast_slice(&rcas_con),
-            usage: wgpu::BufferUsages::UNIFORM,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let easu_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("fsr1-easu"),
@@ -329,6 +336,18 @@ impl FsrGpu {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&rcas_view) },
             ],
         });
+        // Rcas-only variant: binding 0 reads the uploaded input (rgba8unorm, textureLoad only,
+        // so the unfilterable-float layout entry accepts this filterable format). Without this
+        // group a Rcas-only run read the never-written EASU intermediate and produced zeros.
+        let rcas_bg_input = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("fsr1-rcas-bg-input"),
+            layout: &rcas_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&input_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: rcas_uniform.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&rcas_view) },
+            ],
+        });
         Ok(FsrGpu {
             device: device.clone(),
             queue: gpu.queue.clone(),
@@ -343,11 +362,15 @@ impl FsrGpu {
             rcas_pipeline,
             easu_bg,
             rcas_bg,
+            rcas_bg_input,
             rcas_uniform,
         })
     }
 
     /// Update the RCAS sharpness constant (stops) without rebuilding the pipelines.
+    ///
+    /// Uses `queue.write_buffer`, which requires the buffer to have `COPY_DST` in addition to
+    /// `UNIFORM` (both uniform buffers are created with `UNIFORM | COPY_DST` for this reason).
     pub fn set_sharpness(&self, sharpness_stops: f32) {
         let con = [fsr1::rcas_constant(sharpness_stops), 0.0f32, 0.0, 0.0];
         self.queue.write_buffer(&self.rcas_uniform, 0, bytemuck::cast_slice(&con));
@@ -389,12 +412,14 @@ impl FsrGpu {
             pass.dispatch_workgroups(wx, wy, 1);
         }
         if method != Method::Easu {
+            // Rcas-only reads the uploaded input; the Fsr1 chain reads the EASU intermediate.
+            let bg = if method == Method::Rcas { &self.rcas_bg_input } else { &self.rcas_bg };
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("fsr1-rcas-pass"),
                 timestamp_writes: None,
             });
             pass.set_pipeline(&self.rcas_pipeline);
-            pass.set_bind_group(0, &self.rcas_bg, &[]);
+            pass.set_bind_group(0, bg, &[]);
             pass.dispatch_workgroups(wx, wy, 1);
         }
     }
@@ -404,7 +429,10 @@ impl FsrGpu {
     /// per iteration.
     ///
     /// The iterations are serialized (each waits for completion), so this measures single-frame
-    /// latency including GPU completion, not a pipelined throughput.
+    /// latency including GPU completion, not a pipelined throughput. The input upload
+    /// (`queue.write_texture`) is submitted once before the loop; the completion wait of
+    /// iteration 0 can therefore still include that upload's GPU time — "without upload" holds
+    /// strictly from iteration 1 (the second iteration) on.
     pub fn bench(&self, method: Method, iterations: u32) -> Result<Vec<(f64, f64)>, String> {
         let mut out = Vec::with_capacity(iterations as usize);
         for _ in 0..iterations {
@@ -533,6 +561,7 @@ pub type EasuCons = EasuConstants;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::patterns;
 
     #[test]
     fn wgsl_shaders_parse_and_validate() {
@@ -567,5 +596,115 @@ mod tests {
         };
         assert_eq!(back.con0, con.con0);
         assert_eq!(back.con3, con.con3);
+    }
+
+    // ---- GPU tests: they run when an adapter is available (on the reference system the Vega,
+    // RADV/Vulkan) and skip with a note otherwise, so `cargo test` also passes on GPU-less
+    // machines. The performance proof runs stay CLI runs logged in the evidence register. ----
+
+    /// Create a GPU context or return None (test skips) when no adapter/device is available.
+    fn try_gpu() -> Option<Gpu> {
+        match create() {
+            Ok(g) => Some(g),
+            Err(e) => {
+                eprintln!("gpu test skipped, no adapter/device: {e}");
+                None
+            }
+        }
+    }
+
+    /// CPU reference for one method, mirroring the CLI `run` path.
+    fn cpu_reference(img: &[u8], in_w: u32, in_h: u32, out_w: u32, out_h: u32, method: Method, sharpness: f32) -> Vec<u8> {
+        let src = fsr1::u8_to_f32(img);
+        let mut buf = vec![0f32; (out_w * out_h * 4) as usize];
+        match method {
+            Method::Easu => {
+                fsr1::easu(&src, in_w, in_h, &mut buf, out_w, out_h, &fsr1::easu_constants(in_w, in_h, out_w, out_h));
+            }
+            Method::Rcas => {
+                fsr1::rcas(&src, in_w, in_h, &mut buf, sharpness);
+            }
+            Method::Fsr1 => {
+                let mut mid = vec![0f32; (out_w * out_h * 4) as usize];
+                fsr1::easu(&src, in_w, in_h, &mut mid, out_w, out_h, &fsr1::easu_constants(in_w, in_h, out_w, out_h));
+                fsr1::rcas(&mid, out_w, out_h, &mut buf, sharpness);
+            }
+        }
+        fsr1::f32_to_u8(&buf)
+    }
+
+    fn run_gpu(g: &Gpu, img: &[u8], in_w: u32, in_h: u32, out_w: u32, out_h: u32, method: Method, sharpness: f32) -> Vec<u8> {
+        let pipe = FsrGpu::new(g, in_w, in_h, out_w, out_h, sharpness).expect("pipeline creation");
+        pipe.upload(img).expect("upload");
+        pipe.bench(method, 1).expect("one submission");
+        pipe.readback(method).expect("readback")
+    }
+
+    #[test]
+    fn fsr1_chain_gpu_matches_cpu() {
+        let Some(g) = try_gpu() else { return };
+        let (in_w, in_h, out_w, out_h) = (64u32, 48u32, 128u32, 96u32);
+        let img = patterns::generate("edges", in_w, in_h).unwrap();
+        let gpu_out = run_gpu(&g, &img, in_w, in_h, out_w, out_h, Method::Fsr1, 0.2);
+        let cpu_out = cpu_reference(&img, in_w, in_h, out_w, out_h, Method::Fsr1, 0.2);
+        let (max_diff, gt1, gt2) = compare_rgba8(&cpu_out, &gpu_out);
+        assert!(
+            max_diff <= 2,
+            "Fsr1 chain CPU/GPU differ too much: max_abs_diff={max_diff} gt1={gt1} gt2={gt2}"
+        );
+    }
+
+    #[test]
+    fn rcas_only_gpu_matches_cpu_and_is_not_black() {
+        // Regression: Method::Rcas bound the RCAS input to the EASU intermediate, which the
+        // skipped EASU pass never wrote — RCAS-only processed zeros (black output). It must now
+        // bind the uploaded input texture and agree with the CPU reference.
+        let Some(g) = try_gpu() else { return };
+        let (w, h) = (64u32, 48u32);
+        let img = patterns::generate("edges", w, h).unwrap();
+        let gpu_out = run_gpu(&g, &img, w, h, w, h, Method::Rcas, 0.2);
+        let max_channel = gpu_out.iter().copied().max().unwrap_or(0);
+        assert!(
+            max_channel > 32,
+            "RCAS-only GPU output looks black (max channel {max_channel}); wrong input binding?"
+        );
+        let cpu_out = cpu_reference(&img, w, h, w, h, Method::Rcas, 0.2);
+        let (max_diff, gt1, gt2) = compare_rgba8(&cpu_out, &gpu_out);
+        assert!(
+            max_diff <= 2,
+            "RCAS-only CPU/GPU differ too much: max_abs_diff={max_diff} gt1={gt1} gt2={gt2}"
+        );
+    }
+
+    #[test]
+    fn set_sharpness_reaches_the_gpu() {
+        // Regression: the uniform buffers had only UNIFORM usage, so queue.write_buffer (used by
+        // set_sharpness) was a validation error. With UNIFORM|COPY_DST the new sharpness must
+        // change the output and match the CPU reference at the new value.
+        let Some(g) = try_gpu() else { return };
+        let (w, h) = (64u32, 48u32);
+        let img = patterns::generate("edges", w, h).unwrap();
+        let pipe = FsrGpu::new(&g, w, h, w, h, 0.0).expect("pipeline creation");
+        pipe.upload(&img).expect("upload");
+        pipe.bench(Method::Rcas, 1).expect("submission at sharpness 0");
+        let soft = pipe.readback(Method::Rcas).expect("readback at sharpness 0");
+        let cpu_soft = cpu_reference(&img, w, h, w, h, Method::Rcas, 0.0);
+        let (max_diff_soft, _, _) = compare_rgba8(&cpu_soft, &soft);
+        assert!(max_diff_soft <= 2, "sharpness 0 CPU/GPU differ: max_abs_diff={max_diff_soft}");
+
+        pipe.set_sharpness(2.0);
+        pipe.bench(Method::Rcas, 1).expect("submission at sharpness 2");
+        let sharp = pipe.readback(Method::Rcas).expect("readback at sharpness 2");
+        let (max_diff_change, _, _) = compare_rgba8(&soft, &sharp);
+        assert!(
+            max_diff_change > 0,
+            "set_sharpness(2.0) did not change the GPU output; the uniform write did not reach the GPU"
+        );
+        let cpu_sharp = cpu_reference(&img, w, h, w, h, Method::Rcas, 2.0);
+        let (max_diff_sharp, gt1, gt2) = compare_rgba8(&cpu_sharp, &sharp);
+        assert!(
+            max_diff_sharp <= 2,
+            "sharpness 2 CPU/GPU differ too much: max_abs_diff={max_diff_sharp} gt1={gt1} gt2={gt2}"
+        );
     }
 }

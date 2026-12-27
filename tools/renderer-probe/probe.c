@@ -256,8 +256,13 @@ static void pattern_scale(unsigned char *px, int w, int h) {
     }
     unsigned char *set = px + ((size_t)(h / 2) * w + (w / 2)) * 4;
     set[0] = 0; set[1] = 255; set[2] = 0; set[3] = 255;           /* green centre */
-    unsigned char *set2 = px + ((size_t)(h / 2) * w + (w / 2 + 1)) * 4;
-    set2[0] = 0; set2[1] = 0; set2[2] = 255; set2[3] = 255;       /* blue right next to it */
+    /* Blue right next to it; skipped for w <= 2, where w/2+1 would write past the end of the
+     * buffer (heap overflow). Same guard as the Rust port in tools/fsr1probe/src/patterns.rs,
+     * so both patterns stay byte-identical for every size. */
+    if (w / 2 + 1 < w) {
+        unsigned char *set2 = px + ((size_t)(h / 2) * w + (w / 2 + 1)) * 4;
+        set2[0] = 0; set2[1] = 0; set2[2] = 255; set2[3] = 255;
+    }
     unsigned char *corner = px;
     corner[0] = 255; corner[1] = 255; corner[2] = 255; corner[3] = 255; /* white corner */
 }

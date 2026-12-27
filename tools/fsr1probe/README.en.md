@@ -1,6 +1,6 @@
 # fsr1probe — offscreen FSR 1 prototype (AP 4K-05)
 
-**Deutsch** · [English](README.en.md)
+[Deutsch](README.md) · **English**
 
 Small measurement tool for the FSR 1 prototype from work package 4K-05. It belongs to the tools,
 not to the productive code: `s3play` and the presentation boundary remain unchanged. Design,
@@ -24,6 +24,10 @@ integration checks and measurement boundaries are in
   alpha 255.
 - **Bench**: `--bench N` measures submit time and total time incl. GPU completion per iteration,
   optionally as CSV (`--csv`); RSS comes from /proc.
+- **Tests**: `cargo test -p fsr1probe` contains CPU tests (reference, patterns incl. tiny/portrait
+  edge cases, raw/PPM IO incl. malformed headers, CSV/usage rules) as well as GPU tests (Fsr1
+  chain, RCAS-only, sharpness update), which really run on an available adapter and otherwise skip
+  with a note.
 
 ## Usage
 
@@ -38,6 +42,13 @@ fsr1probe run <input> <output> --in-w W --in-h H --out-w W --out-h H \
 Input: raw RGBA8 (needs `--in-w`/`--in-h`) or PPM (P6, the `s3play` frame-dump format,
 auto-detected). Output: always raw RGBA8. Diagnostic text is English (debug output, cf. AGENTS.md).
 Exit codes: 0 ok, 1 error/check failed, 2 usage error.
+
+Rules: `--device both` requires `--check` and vice versa (with `both` the outputs are compared in
+memory and **no** output file is written — `both` without `--check` would be a silent success,
+hence a usage error with exit 2). `method rcas` keeps the image size, so `--out-w`/`--out-h` must
+then equal the input size. The CSV has the columns `device,iteration,submit_ms,total_ms,rss_kb`;
+the `device` column distinguishes CPU and GPU rows, which share iteration numbers (CSVs existing
+before this follow-up commit still have the old format without the `device` column).
 
 Image comparisons (metrics, contact sheets) are done by
 [tools/renderer-probe/fsr1_compare.py](../renderer-probe/fsr1_compare.py); this tool only produces
@@ -67,7 +78,9 @@ clamp-to-edge (on the GPU real `textureGather` calls as in the sample).
 ## Boundaries
 
 - Offscreen, without presentation: the timings measure the FSR pass (submit + GPU completion), not
-  window upload/present — for that, `tools/renderer-probe/probe bench` exists.
+  window upload/present — for that, `tools/renderer-probe/probe bench` exists. Strictly speaking,
+  bench iteration 0 still contains the GPU time of the one-time upload before the loop; "without
+  upload" holds from the second iteration on (details: [docs/fsr1-prototype.md](../../docs/fsr1-prototype.en.md), section 7).
 - The CPU reference is single-threaded and only measures itself, not a productive integration.
 - Readback is not the same as physical monitor pixels; no 4K monitor, no >75 Hz proof (details:
   docs/messgrundlage-4k.en.md).

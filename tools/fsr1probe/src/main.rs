@@ -11,8 +11,12 @@
 //!
 //! `run` options: `--method easu|rcas|fsr1` (default fsr1), `--sharpness <stops>` (default 0.2),
 //! `--device cpu|gpu|both` (default cpu), `--bench <n>` (repeat the pass n times and report
-//! timings), `--csv <file>` (per-iteration timings: iteration,submit_ms,total_ms,rss_kb),
-//! `--check` (with `--device both`: compare CPU and GPU outputs).
+//! timings), `--csv <file>` (per-iteration timings with a device column:
+//! `device,iteration,submit_ms,total_ms,rss_kb`), `--check` (compare CPU and GPU outputs).
+//! `--device both` requires `--check` and vice versa: with `both` the outputs are compared in
+//! memory and no output file is written, so running `both` without `--check` (or `--check`
+//! without `both`) is a usage error (exit 2), never a silent success. `method rcas` keeps the
+//! image size, so `--out-w`/`--out-h` must equal the input size for it.
 //! The input is auto-detected: PPM (P6, the s3play frame-dump format) or raw RGBA8 (needs
 //! `--in-w`/`--in-h`). The output is always raw RGBA8. Exit codes: 0 ok, 1 check failed or run
 //! error, 2 usage error.
@@ -33,6 +37,7 @@ const USAGE: &str = "usage:
       [--method easu|rcas|fsr1] [--sharpness <stops>] [--device cpu|gpu|both]
       [--bench <n>] [--csv <file>] [--check]";
 
+#[derive(Debug)]
 struct RunOptions {
     input: PathBuf,
     output: PathBuf,
@@ -104,7 +109,21 @@ fn parse_run_args(args: &[String]) -> Result<RunOptions, String> {
     if o.bench == 0 {
         return Err("--bench must be at least 1".into());
     }
+    if o.device == "both" && !o.check {
+        return Err("--device both requires --check: the CPU and GPU outputs are compared in memory and no output file is written, so 'both' without '--check' would be a silent success".into());
+    }
+    if o.check && o.device != "both" {
+        return Err("--check requires --device both: it compares the CPU and GPU outputs".into());
+    }
     Ok(o)
+}
+
+/// CSV header and row format for `--csv` (the device column distinguishes CPU and GPU rows,
+/// which share iteration numbers).
+pub const CSV_HEADER: &str = "device,iteration,submit_ms,total_ms,rss_kb";
+
+pub fn csv_row(device: &str, iteration: u32, submit_ms: f64, total_ms: f64, rss_kb: u64) -> String {
+    format!("{device},{iteration},{submit_ms:.3},{total_ms:.3},{rss_kb}")
 }
 
 fn median_mut(v: &mut [f64]) -> f64 {
@@ -184,8 +203,18 @@ fn cmd_pattern(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_run(args: &[String]) -> Result<u8, String> {
-    let o = parse_run_args(args)?;
+/// Error kind of the `run` command: usage errors exit with code 2, runtime failures with code 1.
+enum RunError {
+    Usage(String),
+    Failure(String),
+}
+
+fn cmd_run(args: &[String]) -> Result<u8, RunError> {
+    let o = parse_run_args(args).map_err(RunError::Usage)?;
+    run_with_options(&o).map_err(RunError::Failure)
+}
+
+fn run_with_options(o: &RunOptions) -> Result<u8, String> {
     let img = rawio::read_auto(&o.input, o.in_w, o.in_h)?;
     if o.method == Method::Rcas && (img.w != o.out_w || img.h != o.out_h) {
         return Err("method rcas keeps the image size: --out-w/--out-h must equal the input size".into());
@@ -208,7 +237,7 @@ fn cmd_run(args: &[String]) -> Result<u8, String> {
             if let Some(rss) = rawio::rss_kb() {
                 rss_max = rss_max.max(rss);
             }
-            csv_rows.push(format!("{it},{ms:.3},{ms:.3},{}", rawio::rss_kb().unwrap_or(0)));
+            csv_rows.push(csv_row("cpu", it, ms, ms, rawio::rss_kb().unwrap_or(0)));
         }
         println!("device: cpu (single-threaded reference)");
         stats("cpu submit_ms=total_ms", &submit);
@@ -235,7 +264,7 @@ fn cmd_run(args: &[String]) -> Result<u8, String> {
         let total: Vec<f64> = timings.iter().map(|t| t.1).collect();
         let rss_max = rawio::rss_kb().unwrap_or(0);
         for (it, (s, t)) in timings.iter().enumerate() {
-            csv_rows.push(format!("{it},{s:.3},{t:.3},{}", rawio::rss_kb().unwrap_or(0)));
+            csv_rows.push(csv_row("gpu", it as u32, *s, *t, rawio::rss_kb().unwrap_or(0)));
         }
         stats("gpu submit_ms", &submit);
         stats("gpu total_ms (incl. GPU completion wait)", &total);
@@ -260,7 +289,8 @@ fn cmd_run(args: &[String]) -> Result<u8, String> {
     }
 
     if let Some(csv) = &o.csv {
-        let mut content = String::from("iteration,submit_ms,total_ms,rss_kb\n");
+        let mut content = String::from(CSV_HEADER);
+        content.push('\n');
         for row in &csv_rows {
             content.push_str(row);
             content.push('\n');
@@ -284,7 +314,15 @@ fn main() -> ExitCode {
     let result = match args[0].as_str() {
         "info" => cmd_info().map(|_| 0u8),
         "pattern" => cmd_pattern(&args[1..]).map(|_| 0u8),
-        "run" => cmd_run(&args[1..]),
+        "run" => match cmd_run(&args[1..]) {
+            Ok(code) => Ok(code),
+            Err(RunError::Usage(msg)) => {
+                eprintln!("error: {msg}");
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+            Err(RunError::Failure(msg)) => Err(msg),
+        },
         other => {
             eprintln!("unknown command {other:?}\n{USAGE}");
             return ExitCode::from(2);
@@ -296,5 +334,50 @@ fn main() -> ExitCode {
             eprintln!("error: {e}");
             ExitCode::from(1)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn csv_has_a_device_column() {
+        assert_eq!(CSV_HEADER, "device,iteration,submit_ms,total_ms,rss_kb");
+        assert_eq!(csv_row("cpu", 0, 1.5, 1.5, 1024), "cpu,0,1.500,1.500,1024");
+        assert_eq!(csv_row("gpu", 3, 0.25, 2.5, 2048), "gpu,3,0.250,2.500,2048");
+        // CPU and GPU rows share iteration numbers; the device column keeps them distinct.
+        assert_ne!(csv_row("cpu", 1, 1.0, 1.0, 0), csv_row("gpu", 1, 1.0, 1.0, 0));
+    }
+
+    #[test]
+    fn device_both_requires_check_and_vice_versa() {
+        let base = ["in.raw", "out.raw", "--in-w", "4", "--in-h", "4", "--out-w", "8", "--out-h", "8"];
+        // --device both without --check: usage error, never a silent success without output file.
+        let mut a = base.to_vec();
+        a.extend_from_slice(&["--device", "both"]);
+        let err = parse_run_args(&args(&a)).unwrap_err();
+        assert!(err.contains("--check"), "unexpected error: {err}");
+        // --check without --device both: usage error.
+        let mut b = base.to_vec();
+        b.extend_from_slice(&["--check"]);
+        assert!(parse_run_args(&args(&b)).is_err());
+        let mut c = base.to_vec();
+        c.extend_from_slice(&["--device", "gpu", "--check"]);
+        assert!(parse_run_args(&args(&c)).is_err());
+        // --device both --check: ok.
+        let mut d = base.to_vec();
+        d.extend_from_slice(&["--device", "both", "--check"]);
+        let o = parse_run_args(&args(&d)).unwrap();
+        assert_eq!(o.device, "both");
+        assert!(o.check);
+        // Plain cpu run: ok.
+        let o = parse_run_args(&args(&base)).unwrap();
+        assert_eq!(o.device, "cpu");
+        assert!(!o.check);
     }
 }

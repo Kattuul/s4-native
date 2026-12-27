@@ -15,7 +15,14 @@ pub struct Image {
 
 impl Image {
     pub fn new(w: u32, h: u32, pixels: Vec<u8>) -> Result<Image, String> {
-        if pixels.len() != (w * h * 4) as usize {
+        if w == 0 || h == 0 {
+            return Err("image dimensions must be positive".into());
+        }
+        let want = (w as usize)
+            .checked_mul(h as usize)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or("image dimensions too large")?;
+        if pixels.len() != want {
             return Err(format!("pixel buffer {} bytes does not match {w}x{h} RGBA", pixels.len()));
         }
         Ok(Image { w, h, pixels })
@@ -27,14 +34,20 @@ impl Image {
 /// RGBA8 with the given dimensions.
 pub fn read_auto(path: &Path, raw_w: Option<u32>, raw_h: Option<u32>) -> Result<Image, String> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    decode_auto(&bytes, raw_w, raw_h).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Decode an in-memory buffer like [`read_auto`] does for a file (split out so the format
+/// detection and its error messages are unit-testable without the filesystem).
+pub fn decode_auto(bytes: &[u8], raw_w: Option<u32>, raw_h: Option<u32>) -> Result<Image, String> {
     if bytes.starts_with(b"P6") {
-        parse_ppm(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+        parse_ppm(bytes)
     } else {
         let (w, h) = match (raw_w, raw_h) {
             (Some(w), Some(h)) => (w, h),
-            _ => return Err(format!("{}: raw input needs --width/--height", path.display())),
+            _ => return Err("raw input needs --in-w/--in-h".into()),
         };
-        Image::new(w, h, bytes).map_err(|e| format!("{}: {e}", path.display()))
+        Image::new(w, h, bytes.to_vec())
     }
 }
 
@@ -68,13 +81,27 @@ pub fn parse_ppm(bytes: &[u8]) -> Result<Image, String> {
     if maxval != 255 {
         return Err(format!("unsupported PPM maxval {maxval}"));
     }
-    pos += 1; // the single whitespace after maxval
-    let need = (w * h * 3) as usize;
-    if bytes.len() < pos + need {
+    if w == 0 || h == 0 {
+        return Err("PPM width/height must be positive".into());
+    }
+    // Exactly one whitespace byte after maxval (the s3play dump contract is "\n"; CRLF is not
+    // part of the contract). Guard against a header that ends right after maxval: without this
+    // check `pos + 1` would move past the end and the length math below could underflow.
+    if pos >= bytes.len() {
+        return Err("PPM header ends after maxval without image data".into());
+    }
+    pos += 1;
+    // Checked usize arithmetic: w*h*3 (and w*h*4 below) must not wrap, otherwise a malformed
+    // header with huge dimensions could pass the length check with a wrapped-around size.
+    let npix = (w as usize).checked_mul(h as usize).ok_or("PPM dimensions too large")?;
+    let need = npix.checked_mul(3).ok_or("PPM dimensions too large")?;
+    let end = pos.checked_add(need).ok_or("PPM dimensions too large")?;
+    if bytes.len() < end {
         return Err(format!("PPM data too short: {} < {need}", bytes.len() - pos));
     }
-    let mut pixels = vec![0u8; (w * h * 4) as usize];
-    for (i, chunk) in bytes[pos..pos + need].chunks_exact(3).enumerate() {
+    let px_len = npix.checked_mul(4).ok_or("PPM dimensions too large")?;
+    let mut pixels = vec![0u8; px_len];
+    for (i, chunk) in bytes[pos..end].chunks_exact(3).enumerate() {
         pixels[i * 4] = chunk[0];
         pixels[i * 4 + 1] = chunk[1];
         pixels[i * 4 + 2] = chunk[2];
@@ -130,5 +157,49 @@ mod tests {
     fn raw_size_mismatch_is_an_error() {
         assert!(Image::new(4, 4, vec![0u8; 10]).is_err());
         assert!(Image::new(4, 4, vec![0u8; 64]).is_ok());
+    }
+
+    #[test]
+    fn image_new_rejects_degenerate_and_overflowing_sizes() {
+        assert!(Image::new(0, 4, vec![]).is_err());
+        assert!(Image::new(4, 0, vec![]).is_err());
+        // u32::MAX x u32::MAX would wrap a u32 w*h*4; the checked usize math must error cleanly.
+        let err = Image::new(u32::MAX, u32::MAX, vec![]).unwrap_err();
+        assert!(err.contains("too large"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn ppm_malformed_headers_are_clean_errors() {
+        // Header ends right after maxval (no whitespace, no data): previously `pos + 1` moved
+        // past the end and the length message underflowed (panic in debug builds).
+        assert!(parse_ppm(b"P6\n1 1\n255").is_err());
+        // Whitespace after maxval but no data at all.
+        assert!(parse_ppm(b"P6\n1 1\n255\n").is_err());
+        // Huge dimensions: w*h wraps in u32 (65536*65536 == 2^32 == 0 mod 2^32); the checked
+        // arithmetic must reject this instead of accepting an empty image or panicking.
+        let mut huge = b"P6\n65536 65536\n255\n".to_vec();
+        huge.extend_from_slice(&[0u8; 16]);
+        assert!(parse_ppm(&huge).is_err());
+        // Zero dimensions are rejected.
+        assert!(parse_ppm(b"P6\n0 0\n255\n").is_err());
+        assert!(parse_ppm(b"P6\n0 5\n255\n").is_err());
+        // Truncated token list.
+        assert!(parse_ppm(b"P6\n2").is_err());
+        assert!(parse_ppm(b"").is_err());
+    }
+
+    #[test]
+    fn decode_auto_names_the_right_options_and_decodes_raw() {
+        // The raw-input error must name the CLI options --in-w/--in-h (not --width/--height).
+        let err = decode_auto(&[1u8, 2, 3, 4], None, None).unwrap_err();
+        assert!(err.contains("--in-w/--in-h"), "unexpected error: {err}");
+        assert!(!err.contains("--width"), "unexpected error: {err}");
+        let img = decode_auto(&[1u8, 2, 3, 4], Some(1), Some(1)).unwrap();
+        assert_eq!((img.w, img.h), (1, 1));
+        assert_eq!(img.pixels, vec![1, 2, 3, 4]);
+        // A P6 magic routes to the PPM parser even when raw dims are given.
+        assert!(decode_auto(b"P6\n1 1\n255\n\x00\x01\x02", Some(9), Some(9)).is_ok());
+        // Raw size mismatch stays an error.
+        assert!(decode_auto(&[1u8, 2, 3], Some(1), Some(1)).is_err());
     }
 }
