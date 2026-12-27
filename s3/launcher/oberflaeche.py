@@ -315,7 +315,7 @@ class Fenster(Adw.ApplicationWindow):
         )
         self.kopftitel.add_css_class("kopftitel")
         self.kopfzusatz = Gtk.Label(
-            label="Für Die Siedler III", xalign=0, ellipsize=Pango.EllipsizeMode.END,
+            label="– für Die Siedler III", xalign=0, ellipsize=Pango.EllipsizeMode.END,
         )
         self.kopfzusatz.add_css_class("kopfzusatz")
         self.kopftext = Gtk.Box(
