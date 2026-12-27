@@ -1874,7 +1874,10 @@ mod tests {
 
     #[test]
     fn window_size_explicit_output_is_capped_to_the_desktop() {
-        // A 4K request on a 4K desktop yields exactly 3840x2160 (true 4K presentation).
+        // A 4K request with a usable area of exactly 3840x2160 yields that size. Note: the real
+        // usable area can be smaller than the monitor's pixel size (panel/taskbar), so a windowed
+        // 4K request is then capped below 3840x2160; full screen reaches 4K through the display
+        // mode chosen by SDL_GetClosestFullscreenDisplayMode, not through this window size.
         assert_eq!(window_size((1280, 720), Some((3840, 2160)), (3840, 2160)), (3840, 2160));
         // On a smaller desktop the request is capped to the usable bounds (documented, and the
         // info row of S4_PERF_CSV reports the truth) — no window reaching past the screen edge.

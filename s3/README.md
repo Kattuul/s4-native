@@ -51,7 +51,7 @@ so groß wie das Spielbild. `--output 3840x2160` präsentiert das logische 1280�
 `--scale` (Letterbox, definierte Skalierung — keine native Detailstufe), mit `--hd --hd-factor 3` setzt das Spiel es nativ in
 3840×2160 zusammen. Spielauflösung, Kartenausschnitt, Mauskoordinaten und Savegames bleiben unverändert; passt die Wunschgröße
 nicht auf den Monitor, wird sie auf die sichtbare Fläche begrenzt (zweisprachige Meldung; die `info`-Zeile von `S4_PERF_CSV`
-zeigt Wunsch (`wanted_output=`) und Ist-Zustand (`output=`, `window=`). Im Vollbild wird der nächsten Modus zur Wunschgröße
+zeigt Wunsch (`wanted_output=`) und Ist-Zustand (`output=`, `window=`)). Im Vollbild wird der nächste Modus zur Wunschgröße
 gewählt. Eine physische 4K-Ausgabe braucht einen 4K-Monitor; ohne ihn bleibt 3840×2160 synthetisch/offen (siehe
 `EVIDENZREGISTER.md` S4-4K-03).
 
