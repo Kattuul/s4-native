@@ -80,6 +80,7 @@ braucht GTK 4, libadwaita und PyGObject; siehe [s3/launcher/README.md](s3/launch
 | Größere Grafiken (`--hd`) | Funktionieren in der GOG-Ausgabe. Leiste und Menüs werden nur verdoppelt; Schiffe im Spiel nicht gesehen |
 | Tag und Nacht (`--day-night`) | Experimentell; nur in automatisierten Läufen geprüft, nicht auf einem echten Bildschirm |
 | Launcher | Mit einer Attrappe anstelle des Spiels getestet; ein Start des echten Spiels (HD) von Hand. Ein Screenreader wurde nicht ausprobiert |
+| Deutsch und Englisch (Launcher, Meldungen von `s3play`) | Beide Sprachen automatisiert ohne das Spiel getestet. Nicht geprüft: das echte Spiel, auch nicht die englischen Zeilen im Speichermenü |
 | Zeichnen in der Rate des Monitors | Gemessen bei 75 Hz auf einem echten Monitor und bei 144 Hz nur ohne Fenster. Nicht geprüft: ein echter Monitor über 75 Hz |
 | Originale 4:3-Modi (640×480, 800×600, 1024×768) | Funktionieren und bleiben verfügbar |
 | Kampagnen-Briefings, Intro-Film, LAN | Vom ursprünglichen Projekt als funktionierend gemeldet; hier nicht erneut geprüft |
