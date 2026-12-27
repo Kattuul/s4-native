@@ -77,10 +77,10 @@ class Startbefehl(Basis):
         janein = (False, True)
         for w in itertools.product(
             janein, janein, janein, janein, janein, janein, janein,
-            kern.BILDRATE, kern.FILTER, kern.SKALIERUNG, kern.HD_BODEN,
+            kern.BILDRATE, kern.FILTER, kern.SKALIERUNG, kern.HD_BODEN, kern.RENDERER,
         ):
-            hd_da, hd, breit, maus, namen, nacht, voll, rate, filt, skal, boden = w
-            e = Einstellungen(hd, breit, maus, namen, "primary", voll, rate, filt, skal, boden, tag_nacht=nacht)
+            hd_da, hd, breit, maus, namen, nacht, voll, rate, filt, skal, boden, renderer = w
+            e = Einstellungen(hd, breit, maus, namen, "primary", voll, rate, filt, skal, boden, tag_nacht=nacht, renderer=renderer)
             a = kern.argumente(kern.wirksam(e, hd_da))
             an = hd and hd_da
             self.assertEqual("--hd" in a, an)
@@ -99,16 +99,40 @@ class Startbefehl(Basis):
             self.assertEqual("--slot-names" in a, namen)
             self.assertEqual("--mouse-scroll" in a, maus)
             self.assertEqual("--day-night" in a, nacht)
+            # Nur eine Abweichung von auto wird übergeben; die Vorgabe bleibt ohne Option.
+            self.assertEqual("--renderer" in a, renderer != "auto")
+            if renderer != "auto":
+                self.assertEqual(option(a, "--renderer"), renderer)
 
     def test_fremde_variablen(self):
         basis = {"S3_HD": "1", "S4_SCALE": "integer", "S3_WINDOWED": "1", "S4_FONT": "/f",
-                 "S3_HD_DIR": "/alt", "PATH": "/bin", "LD_LIBRARY_PATH": "/x"}
+                 "S3_HD_DIR": "/alt", "S4_RENDERER": "vulkan", "PATH": "/bin", "LD_LIBRARY_PATH": "/x"}
         self.assertEqual(kern.umgebung(ORIGINAL, Path("/hd"), basis), {"S4_FONT": "/f", "PATH": "/bin"})
         env = kern.umgebung(replace(ORIGINAL, hd=True), Path("/hd"), basis)
         self.assertEqual(env["S3_HD_DIR"], "/hd")
         self.assertEqual(env["SDL_RENDER_DRIVER"], "opengl,vulkan,software")
         self.assertNotIn("S3_HD", env)
         self.assertNotIn("S3_HD_BODEN", env)
+
+    def test_renderer_auswahl(self):
+        # auto bleibt ohne Option, damit Startbefehl und HD-Kette unverändert bleiben.
+        self.assertNotIn("--renderer", kern.argumente(kern.wirksam(ORIGINAL, True)))
+        for r in kern.RENDERER:
+            a = kern.argumente(kern.wirksam(replace(ORIGINAL, renderer=r), True))
+            if r == "auto":
+                self.assertNotIn("--renderer", a)
+            else:
+                self.assertEqual(option(a, "--renderer"), r)
+        # Die HD-Kette bleibt auch bei gewähltem Renderer gesetzt; --renderer hat dort Vorrang.
+        env = kern.umgebung(replace(ORIGINAL, hd=True, renderer="vulkan"), Path("/hd"), {})
+        self.assertEqual(env["SDL_RENDER_DRIVER"], "opengl,vulkan,software")
+        # Ein unbekannter Wert in der Konfiguration fällt auf die Vorgabe zurück.
+        d = self.p.einstellungen
+        d.parent.mkdir(parents=True)
+        d.write_text("[launcher]\nrenderer=gpu\n")
+        e, hinweise = kern.laden(d)
+        self.assertEqual(e, ORIGINAL)
+        self.assertEqual(len(hinweise), 1)
 
     def test_bodendatei_nur_mit_hd(self):
         basis = {"S3_HD_BODEN": "/alt"}
@@ -158,7 +182,7 @@ class Konfiguration(Basis):
         self.assertFalse(self.p.einstellungen.parent.exists())
 
     def test_hin_und_zurueck(self):
-        e = Einstellungen(True, True, True, True, 'Beispiel 27" %x', False, "60", "hq2x", "linear", "hard", "/hd ü", "/s", True, "en")
+        e = Einstellungen(True, True, True, True, 'Beispiel 27" %x', False, "60", "hq2x", "linear", "hard", "/hd ü", "/s", True, "en", renderer="vulkan")
         kern.speichern(self.p.einstellungen, e)
         self.assertEqual(kern.laden(self.p.einstellungen), (e, []))
         self.assertEqual([x.name for x in self.p.einstellungen.parent.iterdir()], ["s3-launcher.conf"])

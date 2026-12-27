@@ -45,6 +45,12 @@ Karte: Die eigene Uhr des Spiels behält ihren festen Schritt von 64 ms, Spielge
 Das Scrollen am Bildrand (`ScrollMode` 1) bewegt die Karte bei der Vorgabe `ScrollSpeed` 5 so schnell wie mit 60 Hz; bei der langsamsten
 Einstellung, 1, war es bei 144 Hz etwa 13 % langsamer.
 
+`s3play --renderer auto|opengl|vulkan|software` (oder `S4_RENDERER`; Vorgabe `auto`) wählt den SDL-Renderer, der das Bild zeigt.
+`auto` übergibt keinen Namen an SDL, sodass `SDL_RENDER_DRIVER` und danach SDLs eigene Reihenfolge wie bisher entscheiden; das
+Programm protokolliert den tatsächlich aktiven Renderer. Die Präzedenz ist `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` >
+SDL-Vorgabe. Ein erzwungener Renderer, den SDL nicht erzeugen kann, endet mit einer Meldung und Exit-Code 1, statt still auf ein
+anderes Backend auszuweichen. Zur Präsentationsgrenze und einem späteren Backend-Wechsel siehe `docs/ARCHITECTURE.md`.
+
 `s3play --lang auto|de|en` (oder `S3_LANG`; Vorgabe `auto`) wählt die Sprache der Meldungen, von `--help` und der Zeilen, die
 `--slot-names` im Speichermenü ergänzt. `auto` nimmt Deutsch, wenn das System auf Deutsch eingestellt ist oder keine Sprache nennt, sonst
 Englisch. Die Texte des Spiels selbst ändern sich nicht. Ausgaben zur Fehlersuche und `--display list` sind immer englisch.

@@ -105,6 +105,26 @@ den Sprung über Pointer Constraints nach). Ein Platzhalterbild wird gezeichnet,
 Weil alles Plattformabhängige im Frontend SDL ist, muss eine Portierung auf ein anderes Betriebssystem nur
 die Host-Schicht portieren (`s4/host`: Reservierung des Adressraums, Dateipfade, Sockets, Threads).
 
+### Die Präsentationsgrenze
+
+Gast und Bildausgabe sind durch eine feste Grenze getrennt: Der Gast veröffentlicht sein Bild als
+`s4_host::present::Frame` — RGBA8, `w * h * 4` Bytes — mit den Texten darauf und der Szenennummer über
+`s4_host::present` (`s4/host/src/present.rs`). Alles, was daraus Fensterpixel macht, liegt im Frontend:
+die Renderer-Wahl und -Erzeugung (`s3/play/src/renderer.rs`), die Skalierung und Letterbox (`Scale`),
+das Zeichnen in `s3/play/src/main.rs` und die Umrechnung der Mauskoordinaten dort. Spiellogik,
+Gastkoordinaten und Savegames kennen diese Seite nicht; ein späterer Backend-Wechsel ersetzt die
+SDL-Aufrufe hinter dieser Grenze, nicht den Vertrag.
+
+Der Renderer ist ausdrücklich wählbar: `s3play --renderer auto|opengl|vulkan|software` (Variable
+`S4_RENDERER`, ebenso im Launcher unter „Erweitert“). Die Präzedenz ist `--renderer` >
+`S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL-Vorgabe. `auto` ist die Vorgabe und übergibt keinen Namen an
+SDL — dann entscheiden `SDL_RENDER_DRIVER` und danach SDLs eigene Reihenfolge genau wie vorher. Eine
+erzwungene Wahl schlägt `SDL_RENDER_DRIVER`, weil SDL die Variable nur ohne Namensangabe liest.
+Lässt sich ein erzwungener Renderer nicht erzeugen, endet das Programm mit einer zweisprachigen
+Meldung und Exit-Code 1, statt still auf ein anderes Backend auszuweichen; der tatsächlich aktive
+Renderer wird mit `SDL_GetRendererName` protokolliert. SDL besitzt weiterhin Surface und Swapchain;
+ein eigener Vulkan-Pfad gehört nicht zu dieser Grenze.
+
 ## 5. Dateiformate
 
 Das Programm braucht einige Dateiformate des Spiels selbst (WAV-Ton für den Miles-Shim, PNG für

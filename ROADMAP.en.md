@@ -52,7 +52,7 @@ Terra Renovata ("the renewed land") makes The Settlers III playable on current L
 
 **Acceptance:** Vulkan can be selected explicitly; the software path works unchanged; resizing and monitor changes are handled; validation errors and format deviations are fixed or documented; image comparisons and measurement conditions are available.
 
-**Status (2026-12-27):** Not started. The game draws on the CPU.
+**Status (2026-12-27):** The presentation boundary is fixed (`docs/ARCHITECTURE.en.md`, section "The presentation boundary"): the guest publishes RGBA8 pictures (`s4_host::present::Frame`); renderer, scaling, letterbox and mouse coordinates live in the front end, and a backend swap leaves game logic, guest coordinates and savegames unchanged. `s3play --renderer auto|opengl|vulkan|software` selects the SDL renderer explicitly (default `auto` = previous behaviour; precedence `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL default), logs the active renderer, and on a forced unavailable renderer exits with a bilingual message and code 1 instead of silently falling back. Under Wayland with SDL 3.4.22 (Vega 56), `auto` and the launcher chain choose opengl; forced `vulkan` and `software` run (details and limits: `S3-RENDERER`). The game itself still draws on the CPU. Open: an actual Vulkan presentation path with device and surface selection, swapchain, resizing, validation, frame pacing and image comparisons.
 
 ## Goal 4: High-resolution graphics and text
 

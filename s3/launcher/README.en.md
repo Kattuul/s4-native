@@ -3,8 +3,8 @@
 [Deutsch](README.md) · **English**
 
 A small window for choosing the options of `s3play` and starting The Settlers III: original or HD graphics, 4:3 or widescreen,
-mouse scrolling, named save slots, day and night (experimental), and under "Advanced" the monitor, drawing rate, filter and folders. Its texts are in
-German or English. It does not install, build or change the game.
+mouse scrolling, named save slots, day and night (experimental), and under "Advanced" the monitor, drawing rate, renderer, filter
+and folders. Its texts are in German or English. It does not install, build or change the game.
 
 ## Requirements
 
@@ -27,6 +27,10 @@ At the first start, choose the game folder. The launcher looks for `s3play` in `
 switches between them. "HD ground" there chooses the ground: soft, hard or redesigned. The tiles for the redesigned one are
 read from `~/.local/share/s3-native/hd/ground.bin`. Its settings are in `~/.config/s3-native/s3-launcher.conf`, the output of the game in
 `~/.local/state/s3-native/s3-launcher.log`.
+
+Under "Advanced", "Renderer" chooses the game's SDL renderer. The default "As before" passes no option, so with HD the chain
+`SDL_RENDER_DRIVER=opengl,vulkan,software` applies unchanged; any other choice goes to `s3play` as `--renderer` and takes precedence
+over the chain there. `s3play` logs the active renderer in the log.
 
 ### Language
 

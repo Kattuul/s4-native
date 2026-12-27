@@ -171,6 +171,18 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual(self.gespeichert(), kern.ORIGINAL)
         self.assertTrue(f.vier_drei.knopf.get_active())
 
+    def test_renderer_zeile(self):
+        f = self.oeffnen()
+        self.assertEqual([w for w, _ in f.renderer.eintraege], ["auto", "opengl", "vulkan", "software"])
+        self.assertEqual(f.renderer.get_selected(), 0)
+        self.assertNotIn("--renderer", f.befehl_zeile.get_subtitle())
+        f.renderer.set_selected(2)
+        self.assertEqual(self.gespeichert().renderer, "vulkan")
+        self.assertIn("--renderer vulkan", f.befehl_zeile.get_subtitle())
+        f.renderer.set_selected(0)
+        self.assertEqual(self.gespeichert().renderer, "auto")
+        self.assertNotIn("--renderer", f.befehl_zeile.get_subtitle())
+
     def _punkte_pruefen(self, f, hd, breit, wann):
         """Anzeige, Zustand und Rahmen jeder Karte müssen zusammenpassen."""
         for karte, soll in ((f.original, not hd), (f.hd, hd), (f.vier_drei, not breit), (f.breitbild, breit)):

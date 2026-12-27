@@ -105,6 +105,26 @@ the warp through pointer constraints). A placeholder frame is drawn until the ga
 Because everything platform-specific in the front end is SDL, a port to another operating system only has
 to port the host layer (`s4/host`: address-space reservation, file paths, sockets, threads).
 
+### The presentation boundary
+
+Guest and picture output are separated by a fixed boundary: the guest publishes its picture as
+`s4_host::present::Frame` — RGBA8, `w * h * 4` bytes — with the texts on it and the scene number
+through `s4_host::present` (`s4/host/src/present.rs`). Everything that turns that into window pixels
+lives in the front end: the renderer choice and creation (`s3/play/src/renderer.rs`), scaling and
+letterbox (`Scale`), the drawing in `s3/play/src/main.rs` and the mouse-coordinate conversion there.
+Game logic, guest coordinates and savegames never see this side; a later backend swap replaces the
+SDL calls behind this boundary, not the contract.
+
+The renderer is explicitly selectable: `s3play --renderer auto|opengl|vulkan|software` (variable
+`S4_RENDERER`, likewise in the launcher under "Advanced"). Precedence is `--renderer` >
+`S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL default. `auto` is the default and passes no name to SDL —
+then `SDL_RENDER_DRIVER` and afterwards SDL's own order decide exactly as before. A forced choice
+beats `SDL_RENDER_DRIVER`, because SDL reads that variable only when no name is passed. If a forced
+renderer cannot be created, the program ends with a bilingual message and exit code 1 instead of
+silently falling back to another backend; the renderer actually active is logged with
+`SDL_GetRendererName`. SDL still owns surface and swapchain; an own Vulkan path is not part of this
+boundary.
+
 ## 5. File formats
 
 The program needs a few of the game's file formats itself (WAV sound for the Miles shim, PNG for

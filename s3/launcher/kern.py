@@ -24,6 +24,7 @@ FILTER = ("none", "scale2x", "hq2x")
 SKALIERUNG = ("pixelart", "linear", "nearest", "integer")
 BILDRATE = ("auto", "60")
 HD_BODEN = ("soft", "hard", "eigen")
+RENDERER = ("auto", "opengl", "vulkan", "software")
 
 # Dateien, die tools/hd/make_packs.py erzeugt.
 HD_DATEIEN = tuple(
@@ -126,6 +127,7 @@ class Einstellungen:
     spielordner: str = ""
     tag_nacht: bool = False
     sprache: str = "auto"
+    renderer: str = "auto"
 
 
 ORIGINAL = Einstellungen()
@@ -135,6 +137,7 @@ _AUSWAHL = {
     "skalierung": SKALIERUNG,
     "hd_boden": HD_BODEN,
     "sprache": SPRACHEN,
+    "renderer": RENDERER,
 }
 _JA_NEIN = {"ja": True, "nein": False}
 _ABSCHNITT = "launcher"
@@ -460,6 +463,10 @@ def argumente(e: Einstellungen) -> list[str]:
     a = ["--resolution", "1280x720" if e.breitbild else "auto"]
     a += ["--filter", e.filter, "--scale", e.skalierung]
     a += ["--display", e.monitor, "--refresh", e.bildrate]
+    if e.renderer != "auto":
+        # Nur eine Abweichung von auto wird übergeben: Bei der Vorgabe bleiben Startbefehl und
+        # HD-Kette unverändert, und ein älteres s3play würde die Option ablehnen.
+        a += ["--renderer", e.renderer]
     if not e.vollbild:
         a.append("--windowed")
     if e.spielstaende:
@@ -538,7 +545,7 @@ def _mit_home(text: str, home: str) -> str:
 # Variablen, die s3play etwas einschalten oder ändern, ohne dass eine Option es zurücknimmt.
 STOERENDE_VARIABLEN = (
     "S3_HD", "S3_HD_TEXT", "S3_HD_CHECK", "S3_SLOT_NAMES", "S3_MOUSE_SCROLL", "S3_WINDOWED", "S4_VSYNC",
-    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT",
+    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT", "S4_RENDERER",
 )
 
 

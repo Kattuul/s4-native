@@ -33,6 +33,12 @@ SKALIERUNG = (
 BODEN = (("soft", merken("Weich")), ("hard", merken("Hart")), ("eigen", merken("Neu gestaltet")))
 BODEN_FEHLT = (*BODEN[:2], ("eigen", merken("Neu (fehlt)")))
 BILDRATE = (("auto", merken("Wie der Monitor")), ("60", merken("60 Hz wie bisher")))
+RENDERER = (
+    ("auto", merken("Wie bisher")),
+    ("opengl", merken("OpenGL")),
+    ("vulkan", merken("Vulkan")),
+    ("software", merken("Software")),
+)
 MONITORE = (("largest", merken("Größter Monitor")), ("primary", merken("Hauptmonitor")))
 # Die Namen der Sprachen bleiben unübersetzt, damit jeder seine findet.
 SPRACHE = (("auto", merken("Wie das System")), ("de", merken("Deutsch")), ("en", merken("English")))
@@ -480,6 +486,9 @@ class Fenster(Adw.ApplicationWindow):
             tr("_Vollbild"), tr("Im Spiel jederzeit mit Alt+Eingabe umschaltbar"), "vollbild"
         )
         self.bildrate = auswahl(tr("_Bildrate"), tr("So oft wird das Bild neu gezeichnet"), BILDRATE, "bildrate")
+        self.renderer = auswahl(
+            tr("R_enderer"), tr("Welches SDL-Backend das Bild auf den Monitor bringt"), RENDERER, "renderer"
+        )
         self.filter = auswahl(tr("_Kantenfilter"), tr("Glättet die Kanten der Originalgrafik"), FILTER, "filter")
         self.skalierung = auswahl(
             tr("_Skalierung"), tr("So wird das Bild auf Monitorgröße gebracht"), SKALIERUNG, "skalierung"
@@ -516,7 +525,7 @@ class Fenster(Adw.ApplicationWindow):
         seite = Adw.PreferencesPage()
         self.grafik_gruppe = Adw.PreferencesGroup(title=tr("Grafik"))
         for gruppe, zeilen in (
-            (Adw.PreferencesGroup(title=tr("Bildschirm")), (self.monitor, self.vollbild, self.bildrate)),
+            (Adw.PreferencesGroup(title=tr("Bildschirm")), (self.monitor, self.vollbild, self.bildrate, self.renderer)),
             (self.grafik_gruppe, (
                 self.filter, self.skalierung, self.boden, self.pakete, self.hd_zeile,
             )),
@@ -639,6 +648,7 @@ class Fenster(Adw.ApplicationWindow):
         # Während des Spiels bliebe eine Umstellung für das Spiel ohne Wirkung.
         self.sprache.set_sensitive(not (self.lauf or self.startet))
         self.bildrate.setzen(uebersetzt(BILDRATE), e.bildrate)
+        self.renderer.setzen(uebersetzt(RENDERER), e.renderer)
         self.filter.setzen(uebersetzt(FILTER), w.filter)
         self.filter.set_sensitive(not w.hd and w.skalierung != "integer")
         self.skalierung.setzen(uebersetzt(SKALIERUNG[:3] if w.hd else SKALIERUNG), w.skalierung)

@@ -52,7 +52,7 @@ Terra Renovata („das erneuerte Land“) macht Die Siedler III auf aktuellen Li
 
 **Abnahme:** Vulkan ist ausdrücklich auswählbar; der Softwarepfad funktioniert unverändert; Resize und Monitorwechsel sind behandelt; Validierungsfehler und Formatabweichungen sind behoben oder dokumentiert; Bildvergleiche und Messbedingungen liegen vor.
 
-**Stand (27.12.2026):** Noch nicht begonnen. Das Spiel zeichnet auf der CPU.
+**Stand (27.12.2026):** Die Präsentationsgrenze ist festgelegt (`docs/ARCHITECTURE.md`, Abschnitt „Die Präsentationsgrenze“): Der Gast veröffentlicht RGBA8-Bilder (`s4_host::present::Frame`); Renderer, Skalierung, Letterbox und Mauskoordinaten liegen im Frontend, und ein Backend-Wechsel lässt Spiellogik, Gastkoordinaten und Savegames unverändert. `s3play --renderer auto|opengl|vulkan|software` wählt den SDL-Renderer ausdrücklich (Vorgabe `auto` = bisheriges Verhalten; Präzedenz `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL-Vorgabe), protokolliert den aktiven Renderer und bricht bei einem erzwungenen nicht verfügbaren mit zweisprachiger Meldung und Exit-Code 1 ab, statt still auszuweichen. Unter Wayland mit SDL 3.4.22 (Vega 56) wählen `auto` und die Launcher-Kette opengl; erzwungenes `vulkan` und `software` laufen (Details und Grenzen: `S3-RENDERER`). Das Spiel selbst zeichnet weiterhin auf der CPU. Offen: ein eigentlicher Vulkan-Präsentationspfad mit Geräte- und Surface-Auswahl, Swapchain, Größenänderung, Validierung, Frame-Pacing und Bildvergleichen.
 
 ## Ziel 4: Hochauflösende Grafik und Schrift
 

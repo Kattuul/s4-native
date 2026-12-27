@@ -1,4 +1,4 @@
-//! Plays the lifted Settlers III: `s3play [game dir] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--windowed]`.
+//! Plays the lifted Settlers III: `s3play [game dir] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|software] [--windowed]`.
 //!
 //! The game runs on its own thread (the lifted code, with the Windows functions it imports implemented
 //! by `s4-host`); this thread owns the SDL3 window: it shows the guest's screen, turns SDL's mouse,
@@ -19,12 +19,14 @@ mod daynight;
 mod filter;
 mod gamestate;
 mod mousescroll;
+mod renderer;
 mod slotmenu;
 mod slotnames;
 mod wide;
 
 use filter::Filter;
 use lang::{say, tr};
+use renderer::{Choice, Scale, sdl_error};
 use s4_host::{present, user32};
 use sdl3_sys::everything::*;
 use std::ffi::{c_int, c_void, CStr, CString};
@@ -139,12 +141,8 @@ fn printable(key: u32, upper: bool, shift: bool) -> Option<char> {
     Some(FROM.find(c).and_then(|i| TO.chars().nth(i)).unwrap_or(c))
 }
 
-fn sdl_error() -> String {
-    unsafe { CStr::from_ptr(SDL_GetError()).to_string_lossy().into_owned() }
-}
-
 impl App {
-    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, fullscreen: bool, wide: Option<(u32, u32)>, display: SDL_DisplayID) -> App {
+    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, renderer_choice: Choice, fullscreen: bool, wide: Option<(u32, u32)>, display: SDL_DisplayID) -> App {
         let title = CString::new(std::env::var("S4_TITLE").unwrap_or_else(|_| "The Settlers III (native)".into())).unwrap();
         // Vollbild wird erst nach der Positionierung auf dem Ziel-Monitor aktiviert.
         let flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -175,8 +173,18 @@ impl App {
                 }
                 SDL_SetWindowFullscreen(window, true);
             }
-            let renderer = SDL_CreateRenderer(window, null());
-            assert!(!renderer.is_null(), "cannot create a renderer: {}", sdl_error());
+            // Ein erzwungener Renderer, den SDL nicht erzeugen kann, endet mit zweisprachiger
+            // Meldung und Exit-Code 1, statt still auf ein anderes Backend auszuweichen.
+            let renderer = match renderer::create(window, renderer_choice) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            };
+            // Der tatsächlich aktive Renderer, damit Default und Launcher-Kette nicht nur vermutet werden.
+            let active = renderer::name(renderer);
+            say!("Renderer: {active}", "renderer: {active}");
             // VSync standardmaessig an (Present an die Monitor-Hz koppeln), S4_VSYNC=0 schaltet ab.
             let vsync = std::env::var("S4_VSYNC").map(|v| v != "0").unwrap_or(true);
             if vsync {
@@ -933,53 +941,6 @@ impl App {
     }
 }
 
-/// How the game's picture is scaled to the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Scale {
-    /// Sharp pixels at integer scales, smooth edges in between (SDL 3.4; nearest on older SDL).
-    PixelArt,
-    /// Smooth (bilinear).
-    Linear,
-    /// Hard pixels at any scale.
-    Nearest,
-    /// Hard pixels, only whole-number scales (black borders around).
-    Integer,
-}
-
-impl Scale {
-    fn parse(s: &str) -> Result<Scale, String> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "" | "pixelart" | "sharp" => Ok(Scale::PixelArt),
-            "linear" | "smooth" => Ok(Scale::Linear),
-            "nearest" => Ok(Scale::Nearest),
-            "integer" => Ok(Scale::Integer),
-            o => Err(tr!("unbekannte Skalierung {o:?}: möglich sind pixelart, linear, nearest oder integer", "unknown scale {o:?}: use pixelart, linear, nearest or integer")),
-        }
-    }
-
-    fn presentation(self) -> SDL_RendererLogicalPresentation {
-        if self == Scale::Integer { SDL_LOGICAL_PRESENTATION_INTEGER_SCALE } else { SDL_LOGICAL_PRESENTATION_LETTERBOX }
-    }
-
-    unsafe fn apply(self, texture: *mut SDL_Texture) {
-        unsafe {
-            match self {
-                Scale::PixelArt => {
-                    if !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART) {
-                        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
-                    }
-                }
-                Scale::Linear => {
-                    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
-                }
-                Scale::Nearest | Scale::Integer => {
-                    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
-                }
-            }
-        }
-    }
-}
-
 /// `--refresh`: `None` for `auto` (the display's rate), else a fixed rate in Hz.
 fn parse_refresh(s: &str) -> Result<Option<f32>, String> {
     match s.trim().to_ascii_lowercase().as_str() {
@@ -1063,6 +1024,9 @@ fn main() {
     let mut resolution = std::env::var("S3_RESOLUTION").ok();
     let mut scale = std::env::var("S4_SCALE").ok();
     let mut filter = std::env::var("S4_FILTER").ok();
+    // Im Gegensatz zu den anderen Optionen bleiben Befehlszeile und Variable hier getrennt,
+    // weil ihre Präzedenz Teil des Vertrags ist (renderer::choose).
+    let mut renderer_cli = None;
     let mut windowed = std::env::var_os("S3_WINDOWED").is_some();
     let mut display_sel = std::env::var("S3_DISPLAY").ok();
     let mut slot_names = std::env::var("S3_SLOT_NAMES").is_ok_and(|v| v == "1");
@@ -1078,6 +1042,7 @@ fn main() {
         match a.as_str() {
             "--scale" => scale = args.next(),
             "--filter" => filter = args.next(),
+            "--renderer" => renderer_cli = args.next(),
             "--lang" => _ = args.next(), // see above
             "--resolution" => resolution = args.next(),
             "--display" => display_sel = args.next(),
@@ -1109,6 +1074,10 @@ fn main() {
         std::process::exit(2)
     });
     let filter = Filter::parse(filter.as_deref().unwrap_or("")).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2)
+    });
+    let renderer_choice = renderer::choose(renderer_cli.as_deref(), std::env::var("S4_RENDERER").ok().as_deref()).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(2)
     });
@@ -1214,7 +1183,7 @@ fn main() {
     if filter != Filter::None {
         say!("Filter: {} (Textur {}-fach; Koordinaten des Spiels unverändert)", "filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
     }
-    let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, !windowed, wide, target_id);
+    let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, renderer_choice, !windowed, wide, target_id);
     app.refresh = refresh;
     app.follow_refresh();
     if hd {

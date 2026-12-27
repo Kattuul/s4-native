@@ -82,6 +82,7 @@ braucht GTK 4, libadwaita und PyGObject; siehe [s3/launcher/README.md](s3/launch
 | Launcher | Mit einer Attrappe anstelle des Spiels getestet; ein Start des echten Spiels (HD) von Hand. Ein Screenreader wurde nicht ausprobiert |
 | Deutsch und Englisch (Launcher, Meldungen von `s3play`) | Beide Sprachen automatisiert ohne das Spiel getestet; Englisch samt den Zeilen im Speichermenü von Hand mit dem echten Spiel. Ein Screenreader wurde nicht ausprobiert |
 | Zeichnen in der Rate des Monitors | Gemessen bei 75 Hz auf einem echten Monitor und bei 144 Hz nur ohne Fenster. Nicht geprüft: ein echter Monitor über 75 Hz |
+| Renderer-Auswahl (`--renderer auto|opengl|vulkan|software`) | Umgesetzt und unter Wayland mit SDL 3.4.22 gemessen (Vega 56): `auto` und die Launcher-Kette wählen opengl, erzwungenes `vulkan` und `software` laufen; der aktive Renderer wird protokolliert. Ein eigentlicher Vulkan-Präsentationspfad fehlt noch |
 | Originale 4:3-Modi (640×480, 800×600, 1024×768) | Funktionieren und bleiben verfügbar |
 | Kampagnen-Briefings, Intro-Film, LAN | Vom ursprünglichen Projekt als funktionierend gemeldet; hier nicht erneut geprüft |
 
