@@ -262,9 +262,10 @@ const PROP_VK_GRAPHICS_QUEUE: &CStr = c"SDL.renderer.vulkan.graphics_queue_famil
 const PROP_VK_PRESENT_QUEUE: &CStr = c"SDL.renderer.vulkan.present_queue_family_index";
 const PROP_VK_SWAPCHAIN_IMAGE_COUNT: &CStr = c"SDL.renderer.vulkan.swapchain_image_count";
 
-/// The spec-fixed prefix of `VkPhysicalDeviceProperties` (vulkan_core.h). The call writes the whole
-/// struct, so the buffer behind the pointer is generously sized (4096 bytes; the full struct is
-/// around 1 kB in current headers) and only this prefix is read.
+/// The spec-fixed prefix of `VkPhysicalDeviceProperties` (vulkan_core.h): the fields up to and
+/// including `pipelineCacheUUID`, at their spec offsets (measured against the Khronos header bundled
+/// with SDL 3.4.18, VK_HEADER_VERSION 282: deviceName at 20, pipelineCacheUUID at 276, prefix size
+/// 292 — no padding anywhere, every field is 4-aligned).
 #[repr(C)]
 struct VkPhysicalDevicePropertiesPrefix {
     api_version: u32,
@@ -275,6 +276,19 @@ struct VkPhysicalDevicePropertiesPrefix {
     device_name: [u8; 256], // VK_MAX_PHYSICAL_DEVICE_NAME_SIZE
     pipeline_cache_uuid: [u8; 16], // VK_UUID_SIZE
 }
+
+/// The buffer `vkGetPhysicalDeviceProperties` writes into.
+///
+/// The call writes the FULL struct — prefix plus `VkPhysicalDeviceLimits` and
+/// `VkPhysicalDeviceSparseProperties` — not just the prefix, so the buffer must hold all of it.
+/// Measured against the Khronos header bundled with SDL 3.4.18 (VK_HEADER_VERSION 282):
+/// `sizeof(VkPhysicalDeviceProperties)` = 824 bytes (limits at offset 296, sparseProperties at 800);
+/// 4096 bytes leave a margin of almost 5x, which also covers newer headers with added limit fields.
+/// `align(16)` matters: the full struct needs alignment 8 (it contains uint64 fields) and the prefix
+/// alignment 4, while a plain `[u8; N]` only guarantees alignment 1 — casting that to the struct
+/// pointer and writing/reading through it would be undefined behaviour.
+#[repr(C, align(16))]
+struct VulkanPropertiesBuffer([u8; 4096]);
 
 /// Vulkan facts about the active renderer, as far as SDL's properties and a read-only
 /// `vkGetPhysicalDeviceProperties` query report them. Handles themselves are never stored here.
@@ -414,9 +428,11 @@ unsafe fn vulkan_info(props: SDL_PropertiesID) -> Option<VulkanInfo> {
             let raw = get_proc(instance as VkInstance, c"vkGetPhysicalDeviceProperties".as_ptr());
             if let Some(f) = raw {
                 let query: unsafe extern "system" fn(VkPhysicalDevice, *mut VkPhysicalDevicePropertiesPrefix) = std::mem::transmute(f);
-                let mut buf = [0u8; 4096];
-                query(physical as VkPhysicalDevice, buf.as_mut_ptr() as *mut VkPhysicalDevicePropertiesPrefix);
-                let p = &*(buf.as_ptr() as *const VkPhysicalDevicePropertiesPrefix);
+                // Aligned buffer (see VulkanPropertiesBuffer): the call writes the full 824-byte
+                // struct, we read back only the spec-fixed prefix.
+                let mut buf = VulkanPropertiesBuffer([0; 4096]);
+                query(physical as VkPhysicalDevice, buf.0.as_mut_ptr() as *mut VkPhysicalDevicePropertiesPrefix);
+                let p = &*(buf.0.as_ptr() as *const VkPhysicalDevicePropertiesPrefix);
                 api_version = p.api_version;
                 driver_version = p.driver_version;
                 vendor_id = p.vendor_id;
@@ -647,6 +663,25 @@ mod tests {
             assert_eq!(bpp, 32);
             assert_eq!(channel_masks(f), Some((r, g, b, a)), "{:#x}", f.0);
         }
+    }
+
+    #[test]
+    fn vulkan_properties_buffer_layout() {
+        // The buffer must hold the full struct the call writes and be aligned for the prefix we
+        // read back; casting a merely byte-aligned array to the struct pointer would be UB.
+        assert_eq!(std::mem::size_of::<VulkanPropertiesBuffer>(), 4096);
+        assert_eq!(std::mem::align_of::<VulkanPropertiesBuffer>(), 16);
+        assert!(std::mem::align_of::<VulkanPropertiesBuffer>() >= std::mem::align_of::<VkPhysicalDevicePropertiesPrefix>());
+        // Measured against the Khronos header bundled with SDL 3.4.18 (VK_HEADER_VERSION 282):
+        // the full VkPhysicalDeviceProperties is 824 bytes with alignment 8, so 4096 bytes hold it
+        // with a wide margin and align(16) covers both the full struct (8) and the prefix (4).
+        assert!(std::mem::size_of::<VulkanPropertiesBuffer>() >= 824);
+        // The prefix fields sit at their spec offsets, with no padding before deviceName.
+        assert_eq!(std::mem::size_of::<VkPhysicalDevicePropertiesPrefix>(), 292);
+        assert_eq!(std::mem::align_of::<VkPhysicalDevicePropertiesPrefix>(), 4);
+        assert_eq!(std::mem::offset_of!(VkPhysicalDevicePropertiesPrefix, device_type), 16);
+        assert_eq!(std::mem::offset_of!(VkPhysicalDevicePropertiesPrefix, device_name), 20);
+        assert_eq!(std::mem::offset_of!(VkPhysicalDevicePropertiesPrefix, pipeline_cache_uuid), 276);
     }
 
     #[test]
