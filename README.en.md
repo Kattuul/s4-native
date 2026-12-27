@@ -62,11 +62,12 @@ out: the game saves into its own folder, and without `--slot-names` a click on a
 | `--day-night` | Experimental: night falls on the map along the game's own clock |
 | `--display list\|primary\|largest\|<index>\|<name>` | Choose the monitor |
 | `--filter scale2x\|hq2x` | Optional pixel-art filter |
+| `--lang auto\|de\|en` | Language of the messages; the default is the system's language |
 
 For example: `s3play /path/to/the/s3/game --resolution 1280x720 --slot-names --mouse-scroll`. `s3play --help` lists every
 option, and [s3/README.md](s3/README.en.md) describes most of them in detail.
 
-`s3/launcher/s3-launcher.sh` opens a window (in German) for choosing these options and starting the game. It needs GTK 4,
+`s3/launcher/s3-launcher.sh` opens a window (in German or English) for choosing these options and starting the game. It needs GTK 4,
 libadwaita and PyGObject; see [s3/launcher/README.md](s3/launcher/README.en.md).
 
 ## Status
@@ -78,6 +79,7 @@ libadwaita and PyGObject; see [s3/launcher/README.md](s3/launcher/README.en.md).
 | Larger graphics (`--hd`) | Work in the GOG edition. Panel and menus are only doubled; ships not seen in the game |
 | Day and night (`--day-night`) | Experimental; checked in automated runs only, not on a real screen |
 | Launcher | Tested with a stand-in for the game; one start of the real game (HD) by hand. A screen reader has not been tried |
+| German and English (launcher, messages of `s3play`) | Both languages tested automatically without the game. Not checked: the real game, including the English lines in the save menu |
 | Drawing at the monitor's rate | Measured at 75 Hz on a real monitor, and at 144 Hz only without a window. Not checked: a real monitor above 75 Hz |
 | Original 4:3 modes (640×480, 800×600, 1024×768) | Work, and stay available |
 | Campaign briefings, intro movie, LAN | Reported as working by the original project; not checked again here |

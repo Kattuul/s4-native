@@ -12,6 +12,7 @@
 //! output pixels), where its pixels start (64 bits, a multiple of 4), 8 bytes nothing. Pixels: RGBA for a picture,
 //! followed by brightness and share of the clothes (a byte each) if there are any; the coverage (a byte) for a shadow.
 
+use crate::lang::{pick, say};
 use crate::season::Season;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -81,7 +82,7 @@ fn parse(b: &'static [u8], name: &str, or: &str) -> Option<Pack> {
     let u16 = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
     let u32 = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
     if b.len() < 16 || &b[..8] != b"S3HD0001" || b.len() < 16 + 40 * u32(8) as usize || b.as_ptr() as usize % 4 != 0 {
-        eprintln!("hd: {name} is not a pack of large graphics; {or}");
+        say!("hd: {name} ist kein Paket mit großen Grafiken; {or}", "hd: {name} is not a pack of large graphics; {or}");
         return None;
     }
     let n = u32(8) as usize;
@@ -94,7 +95,7 @@ fn parse(b: &'static [u8], name: &str, or: &str) -> Option<Pack> {
         let at = u32(e + 24) as usize | (u32(e + 28) as usize) << 32;
         let size = w * h * if kind == 0 { 1 } else if clothes != 0 { 6 } else { 4 };
         let Some(pixels) = at.checked_add(size).and_then(|end| b.get(at..end)).filter(|_| at % 4 == 0) else {
-            eprintln!("hd: {name} is damaged at graphic {i}");
+            say!("hd: {name} ist bei Grafik {i} beschädigt", "hd: {name} is damaged at graphic {i}");
             continue;
         };
         let clothes = (clothes != 0).then_some(clothes);
@@ -133,13 +134,13 @@ impl Packs {
     fn open_with(dir: PathBuf, seasons: bool, season: Option<Season>) -> Packs {
         let any = any_packs(&dir) || seasons && Season::ALL.iter().any(|s| any_packs(&dir.join(s.name())));
         if any {
-            eprintln!("hd: large graphics from {}", dir.display());
+            say!("hd: große Grafiken aus {}", "hd: large graphics from {}", dir.display());
             return Packs { dir: Some(dir), season, files: HashMap::new() };
         }
-        eprintln!("hd: no large graphics in {}; the game's own are doubled instead.", dir.display());
-        eprintln!("hd: make them from your copy of the game: tools/hd/make_packs.py <game folder> (see s3/README.md)");
+        say!("hd: keine großen Grafiken in {}; stattdessen werden die des Spiels verdoppelt.", "hd: no large graphics in {}; the game's own are doubled instead.", dir.display());
+        say!("hd: So entstehen sie aus deiner Kopie des Spiels: tools/hd/make_packs.py <Spielordner> (siehe s3/README.md)", "hd: make them from your copy of the game: tools/hd/make_packs.py <game folder> (see s3/README.en.md)");
         if seasons {
-            eprintln!("hd: season packs lie in its subfolders spring, summer, autumn, winter (tools/hd/make_packs.py --season)");
+            say!("hd: Pakete je Jahreszeit liegen in den Unterordnern spring, summer, autumn, winter (tools/hd/make_packs.py --season)", "hd: season packs lie in its subfolders spring, summer, autumn, winter (tools/hd/make_packs.py --season)");
         }
         Packs::default()
     }
@@ -184,9 +185,9 @@ impl Packs {
         if let Some(dir) = &self.dir {
             let sub = dir.join(season.name());
             if any_packs(&sub) {
-                eprintln!("hd: season {}: large graphics from {}", season.name(), sub.display());
+                say!("hd: Jahreszeit {}: große Grafiken aus {}", "hd: season {}: large graphics from {}", season.name(), sub.display());
             } else {
-                eprintln!("hd: season {}: no packs in {}; the packs without a season apply", season.name(), sub.display());
+                say!("hd: Jahreszeit {}: keine Pakete in {}; es gelten die ohne Jahreszeit", "hd: season {}: no packs in {}; the packs without a season apply", season.name(), sub.display());
             }
         }
     }
@@ -213,8 +214,8 @@ impl Packs {
                 None => dir.join(format!("{file:02}.s3hd")),
             };
             let or = match season {
-                Some(_) => "the pack without a season applies instead",
-                None => "the game's own graphics are doubled instead",
+                Some(_) => pick("es gilt das Paket ohne Jahreszeit", "the pack without a season applies instead"),
+                None => pick("stattdessen wird die Grafik des Spiels verdoppelt", "the game's own graphics are doubled instead"),
             };
             match map(&path) {
                 Ok(b) => parse(b, &path.display().to_string(), or).unwrap_or_default(),

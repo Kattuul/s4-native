@@ -4,6 +4,7 @@
 //! Kantenlänge (128 mal Vergrößerung), u32 Anzahl (11), dann je Kachel Kante mal Kante Punkte zu vier Byte (Rot, Grün, Blau,
 //! Relief). Reihenfolge: Gras, Sand, Erde, Fels, Schnee, Schlamm, Wüste, Sumpf, Lava, Weg, Wasser.
 use crate::karte::*;
+use crate::lang::tr;
 const M: usize = 11; // gras sand erde fels schnee schlamm wueste sumpf lava weg wasser
 const WUE: usize = 6;
 const SU: usize = 7;
@@ -31,7 +32,7 @@ impl Kacheln {
         let n = k * k;
         let zahl = |o: usize| b.get(o..o + 4).map(|v| u32::from_le_bytes(v.try_into().unwrap()) as usize);
         if (zahl(0), zahl(4)) != (Some(k), Some(M)) || b.len() != 8 + M * n * 4 {
-            return Err(format!("not {M} tiles of {k} x {k}"));
+            return Err(tr!("keine {M} Kacheln mit {k} x {k} Punkten", "not {M} tiles of {k} x {k}"));
         }
         let k = k as i32;
         let px: Vec<[f32; 4]> = b[8..].chunks_exact(4).map(|p| [p[0] as f32, p[1] as f32, p[2] as f32, p[3] as f32 / 255.0]).collect();

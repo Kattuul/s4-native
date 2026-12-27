@@ -55,7 +55,9 @@ Das Spiel speichert in seinen Ordner `Save/`. Einstellungen, die das Spiel in de
 - Spielstände: optionale Namen für die Speicherslots, mit Rückfrage vor dem Überschreiben. Das Format der Spielstände bleibt.
 - Steuerung: optionales Bewegen der Karte mit mittlerer Maustaste und Mausrad.
 - Nicht geprüft: Kampagnen, Mehrspieler und Filme im Breitbild; echte Monitore über 75 Hz.
-- Launcher: wählt Optionen und Spielordner und startet `s3play`. Seine Texte sind deutsch. Er baut das Spiel nicht.
+- Launcher: wählt Optionen und Spielordner und startet `s3play`. Er baut das Spiel nicht.
+- Sprache: Launcher und Meldungen von `s3play` auf Deutsch oder Englisch, nach der Sprache des Systems oder nach Wahl. Die Texte des
+  Spiels selbst bleiben, wie sie sind.
 - Nicht verfügbar: ein größerer Kartenausschnitt als 1280×720, Rendering auf der GPU, Online-Spiel, Touch-Bedienung.
 - Einschränkungen: Nur die GOG-Ausgabe 1.60 wird unterstützt. Spielinhalte, übersetzter Code und gebaute Programme dürfen nicht
   veröffentlicht werden.

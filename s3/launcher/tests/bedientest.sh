@@ -2,6 +2,7 @@
 # Startet den Launcher über s3-launcher.sh auf einem unsichtbaren Bildschirm,
 # bedient ihn nur mit der Tastatur und liest die zugänglichen Namen aus.
 # Nutzt den normalen Sitzungsbus, weil nur dort der Barrierefreiheitsdienst läuft.
+# S3_LANG=en prüft die englische Oberfläche, sonst gilt die deutsche.
 # Läuft nach einem Fehler weiter und endet dann mit Code 1.
 set -euo pipefail
 HIER="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -10,6 +11,13 @@ if [ "${1:-}" != innen ]; then
     export GDK_BACKEND=x11 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory ADW_DISABLE_PORTAL=1
     export PYTHONDONTWRITEBYTECODE=1
     exec xvfb-run -d -s "-screen 0 1280x1000x24" bash "$HIER/bedientest.sh" innen
+fi
+export S3_LANG="${S3_LANG:-de}"
+# Buchstaben mit Alt für Erweitert, Breitbild, Maus, Slotnamen, Tag und Nacht, HD-Boden.
+if [ "$S3_LANG" = en ]; then
+    ERWEITERT=a BREIT=w MAUS=m NAMEN=n NACHT=d BODEN=o BREITBILD="Widescreen 16:9"
+else
+    ERWEITERT=e BREIT=b MAUS=k NAMEN=n NACHT=t BODEN=o BREITBILD="Breitbild 16:9"
 fi
 FEHLER=0
 fehler() { echo "FEHLER: $1"; FEHLER=$((FEHLER + 1)); }
@@ -32,7 +40,7 @@ sleep 1
 xdotool windowfocus "$W"
 python3 -W ignore "$HIER/namen.py" "$PID" || fehler "zugängliche Namen"
 taste() { xdotool key --clearmodifiers "$1"; sleep 0.3; }
-taste alt+e; sleep 0.5
+taste "alt+$ERWEITERT"; sleep 0.5
 python3 -W ignore "$HIER/namen.py" "$PID" || fehler "zugängliche Namen, Erweitert"
 taste Escape; sleep 0.5
 gewaehlt() {
@@ -40,14 +48,14 @@ gewaehlt() {
     if [ "$ist" = "$1" ]; then echo "Auswahl angesagt: $ist"; else fehler "angesagt '$ist' statt '$1'"; fi
 }
 gewaehlt "Original, 4:3"
-taste alt+h; taste alt+b; gewaehlt "HD, Breitbild 16:9"
+taste alt+h; taste "alt+$BREIT"; gewaehlt "HD, $BREITBILD"
 taste alt+o; taste alt+4; gewaehlt "Original, 4:3"
 # Alt+Buchstabe verschiebt den Fokus nicht, er steht noch auf „Original“.
 taste Right; taste space; gewaehlt "HD, 4:3"
 taste Left; taste space; gewaehlt "Original, 4:3"
-taste alt+h; taste alt+b; taste alt+k; taste alt+n; taste alt+t
+taste alt+h; taste "alt+$BREIT"; taste "alt+$MAUS"; taste "alt+$NAMEN"; taste "alt+$NACHT"
 # Boden unter „Erweitert“ umstellen: Liste öffnen, zum letzten Eintrag, bestätigen.
-taste alt+e; sleep 0.5; taste alt+o; sleep 0.3; taste End; taste Return; taste Escape; sleep 0.5
+taste "alt+$ERWEITERT"; sleep 0.5; taste "alt+$BODEN"; sleep 0.3; taste End; taste Return; taste Escape; sleep 0.5
 cat "$T/.config/s3-native/s3-launcher.conf" || fehler "keine Einstellungen gespeichert"
 taste alt+s
 sleep 0.2

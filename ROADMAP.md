@@ -164,6 +164,14 @@ Noch nicht eingeplant; Umfang und Reihenfolge sind offen.
 
 **Noch zu prüfen:** Slotnamen im Breitbild und das Beenden der Partie, während ein Name getippt wird.
 
+### Programmtexte auf Deutsch und Englisch
+
+**Wunsch:** Launcher und Meldungen von `s3play` in beiden Sprachen des Repositorys, Deutsch zuerst.
+
+**Stand (27.12.2026):** Umgesetzt. Die Sprache folgt dem System, wählbar im Launcher und mit `--lang`. Automatisiert ohne das Spiel getestet. Belege: `S3-LAUNCHER`.
+
+**Noch zu prüfen:** ein Start mit dem echten Spiel in beiden Sprachen, die englischen Zeilen im Speichermenü und ein Screenreader.
+
 ## Querschnitt und Abschlusskriterium
 
 - Vor Implementierungsbeginn den jeweiligen Ist-Zustand und offene Fragen in `EVIDENZREGISTER.md` festhalten.

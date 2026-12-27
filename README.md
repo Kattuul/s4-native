@@ -63,11 +63,12 @@ einen Slot diesen ohne Rückfrage.
 | `--day-night` | Experimentell: Auf der Karte wird es entlang der Spieluhr Nacht |
 | `--display list\|primary\|largest\|<index>\|<name>` | Monitor auswählen |
 | `--filter scale2x\|hq2x` | Optionaler Pixel-Art-Filter |
+| `--lang auto\|de\|en` | Sprache der Meldungen; Vorgabe ist die Sprache des Systems |
 
 Zum Beispiel: `s3play /path/to/the/s3/game --resolution 1280x720 --slot-names --mouse-scroll`. `s3play --help` nennt alle
 Optionen, [s3/README.md](s3/README.md) beschreibt die meisten davon ausführlich.
 
-`s3/launcher/s3-launcher.sh` öffnet ein Fenster (auf Deutsch), in dem du diese Optionen auswählst und das Spiel startest. Es
+`s3/launcher/s3-launcher.sh` öffnet ein Fenster (deutsch oder englisch), in dem du diese Optionen auswählst und das Spiel startest. Es
 braucht GTK 4, libadwaita und PyGObject; siehe [s3/launcher/README.md](s3/launcher/README.md).
 
 ## Status
@@ -79,6 +80,7 @@ braucht GTK 4, libadwaita und PyGObject; siehe [s3/launcher/README.md](s3/launch
 | Größere Grafiken (`--hd`) | Funktionieren in der GOG-Ausgabe. Leiste und Menüs werden nur verdoppelt; Schiffe im Spiel nicht gesehen |
 | Tag und Nacht (`--day-night`) | Experimentell; nur in automatisierten Läufen geprüft, nicht auf einem echten Bildschirm |
 | Launcher | Mit einer Attrappe anstelle des Spiels getestet; ein Start des echten Spiels (HD) von Hand. Ein Screenreader wurde nicht ausprobiert |
+| Deutsch und Englisch (Launcher, Meldungen von `s3play`) | Beide Sprachen automatisiert ohne das Spiel getestet. Nicht geprüft: das echte Spiel, auch nicht die englischen Zeilen im Speichermenü |
 | Zeichnen in der Rate des Monitors | Gemessen bei 75 Hz auf einem echten Monitor und bei 144 Hz nur ohne Fenster. Nicht geprüft: ein echter Monitor über 75 Hz |
 | Originale 4:3-Modi (640×480, 800×600, 1024×768) | Funktionieren und bleiben verfügbar |
 | Kampagnen-Briefings, Intro-Film, LAN | Vom ursprünglichen Projekt als funktionierend gemeldet; hier nicht erneut geprüft |

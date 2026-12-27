@@ -17,6 +17,7 @@ These rules apply equally to people and automated tools. They are expressly **LL
 - Every document exists twice: `NAME.md` in German, `NAME.en.md` in English, with a switch line below the title. Whoever changes one version changes the other in the same commit.
 - Where the two differ, the German version applies. Exception: in `s4/formats-clean` the English original is authoritative, because it documents the clean-room process.
 - `LICENSE` stays unchanged and in English only. The issue templates hold both languages in one form, German first.
+- Program texts exist in both languages too: messages of `s3play` with `say!`/`tr!` (`s3/play/src/lang.rs`), texts of the launcher with `tr` and an entry in `s3/launcher/englisch.py`. Only debugging output is in English alone.
 
 ## Preserve the architecture
 - Original game code is lifted locally; handwritten and generated code stay separate.

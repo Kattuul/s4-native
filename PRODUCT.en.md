@@ -51,7 +51,9 @@ writable: the game saves into its `Save/` folder. Settings the game keeps in the
 - Saves: optional names for the save slots, with a question before overwriting. The save files keep their format.
 - Controls: optional map scrolling with the middle mouse button and the wheel.
 - Not verified: campaigns, multiplayer and movies in widescreen; real monitors above 75 Hz.
-- Launcher: chooses the options and the game folder and starts `s3play`. Its texts are in German. It does not build the game.
+- Launcher: chooses the options and the game folder and starts `s3play`. It does not build the game.
+- Language: launcher and messages of `s3play` in German or English, following the system's language or a choice. The game's own texts
+  stay as they are.
 - Not available: a map view larger than 1280×720, GPU rendering, online play, touch control.
 - Constraints: only the GOG edition 1.60 is supported. No game content, translated code or built program may be published.
 

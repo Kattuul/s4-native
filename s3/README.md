@@ -45,6 +45,10 @@ Karte: Die eigene Uhr des Spiels behält ihren festen Schritt von 64 ms, Spielge
 Das Scrollen am Bildrand (`ScrollMode` 1) bewegt die Karte bei der Vorgabe `ScrollSpeed` 5 so schnell wie mit 60 Hz; bei der langsamsten
 Einstellung, 1, war es bei 144 Hz etwa 13 % langsamer.
 
+`s3play --lang auto|de|en` (oder `S3_LANG`; Vorgabe `auto`) wählt die Sprache der Meldungen, von `--help` und der Zeilen, die
+`--slot-names` im Speichermenü ergänzt. `auto` nimmt Deutsch, wenn das System auf Deutsch eingestellt ist oder keine Sprache nennt, sonst
+Englisch. Die Texte des Spiels selbst ändern sich nicht. Ausgaben zur Fehlersuche und `--display list` sind immer englisch.
+
 Mit `s3play --slot-names` (oder `S3_SLOT_NAMES=1`; standardmäßig aus) kannst du die Speicherslots im Speichermenü des Spiels benennen:
 Slot anklicken, Namen tippen, Enter drücken; Escape bricht ab. Ein belegter Slot fragt nach, bevor er überschrieben wird. Die Namen
 erscheinen auch in der Ladeliste. Die Slots stehen etwas weiter auseinander als im Original. Die Namen liegen in

@@ -89,6 +89,8 @@ The publication state follows solely from the Git history and remotes, not from 
 
 **Addendum (2026-12-27, Ubuntu 25.10 container, stand-in instead of the game):** After the new name "Terra Renovata" in the window title and header image, 34/34 core tests, 18/18 interface tests and the keyboard test passed. Search locations, settings file and application identifier are unchanged. **Level: confirmed for these tests**, not checked with the real game.
 
+**Addendum (2026-12-27, Ubuntu 26.04 container, GTK 4.22, libadwaita 1.9, stand-in instead of the game):** The launcher and the messages of `s3play` exist in German and English. 39/39 core tests and 21/21 interface tests passed, and the keyboard test in German and in English with no control without a name. 96/96 tests of `s3-play` passed with placeholders for the lifted code; option errors and start messages were called up in both languages. **Level: confirmed for these tests.** Not checked: the real game, including the English lines in the save menu (their width was only calculated with Liberation Sans and is below that of the German ones).
+
 **Limits:** With the version in this repository only one start of the game is evidenced (HD, 1280×720), "Original" and 4:3 not yet. The clone tested contained no built `s3play`; the search in `target/` has been checked only with the stand-in. Not checked: screen reader, a real crash (only simulated ones), other distributions, older versions of GTK and libadwaita. The CI does not run the launcher's tests.
 
 ### S3-HD

@@ -16,23 +16,30 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 import kern
+from sprache import aktuell, einstellen, merken, tr
 
 HIER = Path(__file__).resolve().parent
 KENNUNG = "io.github.kattuul.S3Launcher"
 NAME = "Terra Renovata"
 BAUBEFEHL = "cargo build --release -p s3-play"
 
-FILTER = (("none", "Aus"), ("scale2x", "Scale2x"), ("hq2x", "HQ2x"))
+FILTER = (("none", merken("Aus")), ("scale2x", merken("Scale2x")), ("hq2x", merken("HQ2x")))
 SKALIERUNG = (
-    ("pixelart", "Pixelgrafik"),
-    ("linear", "Weich"),
-    ("nearest", "Hart"),
-    ("integer", "Ganzzahlig"),
+    ("pixelart", merken("Pixelgrafik")),
+    ("linear", merken("Weich")),
+    ("nearest", merken("Hart")),
+    ("integer", merken("Ganzzahlig")),
 )
-BODEN = (("soft", "Weich"), ("hard", "Hart"), ("eigen", "Neu gestaltet"))
-BODEN_FEHLT = (*BODEN[:2], ("eigen", "Neu (fehlt)"))
-BILDRATE = (("auto", "Wie der Monitor"), ("60", "60 Hz wie bisher"))
-MONITORE = (("largest", "Größter Monitor"), ("primary", "Hauptmonitor"))
+BODEN = (("soft", merken("Weich")), ("hard", merken("Hart")), ("eigen", merken("Neu gestaltet")))
+BODEN_FEHLT = (*BODEN[:2], ("eigen", merken("Neu (fehlt)")))
+BILDRATE = (("auto", merken("Wie der Monitor")), ("60", merken("60 Hz wie bisher")))
+MONITORE = (("largest", merken("Größter Monitor")), ("primary", merken("Hauptmonitor")))
+# Die Namen der Sprachen bleiben unübersetzt, damit jeder seine findet.
+SPRACHE = (("auto", merken("Wie das System")), ("de", merken("Deutsch")), ("en", merken("English")))
+
+
+def uebersetzt(eintraege) -> list[tuple[str, str]]:
+    return [(wert, tr(beschriftung)) for wert, beschriftung in eintraege]
 
 
 def benennen(widget: Gtk.Widget, name: str, beschreibung: str = "") -> None:
@@ -262,6 +269,8 @@ class Fenster(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, pfade: kern.Pfade):
         super().__init__(application=app, title=NAME, default_width=760, default_height=920)
         self.app, self.p = app, pfade
+        einstellen(kern.laden(pfade.einstellungen)[0].sprache)
+        # Noch einmal, jetzt mit Hinweisen in der gewählten Sprache.
         self.e, self.hinweise = kern.laden(pfade.einstellungen)
         self._defekt_sichern = bool(self.hinweise)
         self.lage: kern.Lage | None = None
@@ -275,12 +284,9 @@ class Fenster(Adw.ApplicationWindow):
         self._zuletzt_monitore = 0.0
         self._startsperre = threading.Lock()
 
-        self.ansicht = Adw.NavigationView()
-        self.ansicht.add(self._startseite())
-        self.ansicht.add(self._erweitert())
-        self.toasts = Adw.ToastOverlay(child=self.ansicht)
+        self.toasts = Adw.ToastOverlay()
         self.set_content(self.toasts)
-        self.set_default_widget(self.startknopf)
+        self._aufbauen()
 
         self.stil = Adw.StyleManager.get_default()
         self.stil.connect("notify::dark", self._farben)
@@ -295,14 +301,45 @@ class Fenster(Adw.ApplicationWindow):
         self._zeigen()
         if self.hinweise:
             self.hinweis.zeigen(
-                "Einstellungen geprüft",
+                tr("Einstellungen geprüft"),
                 "\n".join(self.hinweise),
-                [("Ver_standen", self.hinweis.schliessen)],
+                [(tr("Ver_standen"), self.hinweis.schliessen)],
             )
         self.pruefen(monitore=True)
         (self.hd if self.e.hd else self.original).knopf.grab_focus()
 
     # --- Aufbau ----------------------------------------------------------
+
+    def _aufbauen(self) -> None:
+        """Baut beide Seiten in der eingestellten Sprache."""
+        self.ansicht = Adw.NavigationView()
+        self.ansicht.add(self._startseite())
+        self.ansicht.add(self._erweitert())
+        self.toasts.set_child(self.ansicht)
+        self.set_default_widget(self.startknopf)
+        # GTK vergisst den Standardknopf, sobald die Startseite verdeckt ist.
+        self.ansicht.find_page("start").connect(
+            "shown", lambda _s: self.set_default_widget(self.startknopf)
+        )
+
+    def _sprache_waehlen(self, wahl: str) -> None:
+        if self._still:
+            return
+        self._uebernehmen(replace(self.e, sprache=wahl))
+        vorher = aktuell()
+        if einstellen(wahl) != vorher:
+            # Erst nach dem Signal, das von einer Zeile der alten Seite kommt.
+            GLib.idle_add(self._neu_aufbauen)
+
+    def _neu_aufbauen(self) -> bool:
+        self._aufbauen()
+        self._farben()
+        self._anordnen()
+        self._textgroesse()
+        self._zeigen()
+        self.ansicht.replace_with_tags(["start", "erweitert"])
+        self.sprache.grab_focus()
+        return GLib.SOURCE_REMOVE
 
     def _startseite(self) -> Adw.NavigationPage:
         self.kopfbild = Kopfbild(0, 150)
@@ -312,7 +349,7 @@ class Fenster(Adw.ApplicationWindow):
         )
         self.kopftitel.add_css_class("kopftitel")
         self.kopfzusatz = Gtk.Label(
-            label="– für Die Siedler III", xalign=0, ellipsize=Pango.EllipsizeMode.END,
+            label=tr("– für Die Siedler III"), xalign=0, ellipsize=Pango.EllipsizeMode.END,
         )
         self.kopfzusatz.add_css_class("kopfzusatz")
         self.kopftext = Gtk.Box(
@@ -333,25 +370,25 @@ class Fenster(Adw.ApplicationWindow):
         self.fehlt = Meldung("alarm", "dialog-warning-symbolic")
         self.hinweis = Meldung("hinweis", "dialog-information-symbolic")
 
-        self.original = Karte("_Original", "Unveränderte Spielgrafik", "original.svg", None)
-        self.hd = Karte("_HD", "Doppelte Auflösung", "hd.svg", self.original)
-        self.vier_drei = Karte("_4:3", "Originalformat", None, None)
-        self.breitbild = Karte("_Breitbild 16:9", "1280 × 720, hochskaliert", None, self.vier_drei)
+        self.original = Karte(tr("_Original"), tr("Unveränderte Spielgrafik"), "original.svg", None)
+        self.hd = Karte(tr("_HD"), tr("Doppelte Auflösung"), "hd.svg", self.original)
+        self.vier_drei = Karte(tr("_4:3"), tr("Originalformat"), None, None)
+        self.breitbild = Karte(tr("_Breitbild 16:9"), tr("1280 × 720, hochskaliert"), None, self.vier_drei)
         self._karte_verbinden(self.original, hd=False)
         self._karte_verbinden(self.hd, hd=True)
         self._karte_verbinden(self.vier_drei, breitbild=False)
         self._karte_verbinden(self.breitbild, breitbild=True)
 
         self.maus = self._schalter(
-            "_Karte mit der Maus bewegen", "Rad scrollt, mittlere Taste zieht", "maus"
+            tr("_Karte mit der Maus bewegen"), tr("Rad scrollt, mittlere Taste zieht"), "maus"
         )
         self.namen = self._schalter(
-            "Spielstände be_nennen", "Fragt vor dem Überschreiben nach", "spielstaende"
+            tr("Spielstände be_nennen"), tr("Fragt vor dem Überschreiben nach"), "spielstaende"
         )
         self.tag_nacht = self._schalter(
-            "_Tag und Nacht (experimentell)", "Nachts wird die Karte dunkler und bläulich", "tag_nacht"
+            tr("_Tag und Nacht (experimentell)"), tr("Nachts wird die Karte dunkler und bläulich"), "tag_nacht"
         )
-        self.komfort = Adw.PreferencesGroup(title="Komfort")
+        self.komfort = Adw.PreferencesGroup(title=tr("Komfort"))
         self.komfort.add(self.maus)
         self.komfort.add(self.namen)
         self.komfort.add(self.tag_nacht)
@@ -363,8 +400,8 @@ class Fenster(Adw.ApplicationWindow):
         self.paare: list[Gtk.Box] = []
         for kind in (
             self.absturz, self.fehlt, self.hinweis,
-            self._kartengruppe("Grafik", self.original, self.hd),
-            self._kartengruppe("Bildformat", self.vier_drei, self.breitbild),
+            self._kartengruppe(tr("Grafik"), self.original, self.hd),
+            self._kartengruppe(tr("Bildformat"), self.vier_drei, self.breitbild),
             self.komfort,
         ):
             inhalt.append(kind)
@@ -373,13 +410,13 @@ class Fenster(Adw.ApplicationWindow):
             child=Adw.Clamp(child=inhalt, maximum_size=760, tightening_threshold=760),
         )
 
-        erweitert = Gtk.Button(label="_Erweitert", use_underline=True, valign=Gtk.Align.CENTER)
+        erweitert = Gtk.Button(label=tr("_Erweitert"), use_underline=True, valign=Gtk.Align.CENTER)
         erweitert.connect("clicked", lambda _k: self.ansicht.push_by_tag("erweitert"))
         self.status = Gtk.Label(
             hexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
             justify=Gtk.Justification.CENTER, accessible_role=Gtk.AccessibleRole.STATUS,
         )
-        self.startknopf = Gtk.Button(label="Spiel _starten", use_underline=True, valign=Gtk.Align.CENTER)
+        self.startknopf = Gtk.Button(label=tr("Spiel _starten"), use_underline=True, valign=Gtk.Align.CENTER)
         self.startknopf.add_css_class("suggested-action")
         self.startknopf.connect("clicked", lambda _k: self.starten())
         self.fusszeile = Gtk.Box(spacing=12)
@@ -421,7 +458,7 @@ class Fenster(Adw.ApplicationWindow):
     def _erweitert(self) -> Adw.NavigationPage:
         def auswahl(titel, untertitel, eintraege, feld):
             return Auswahlzeile(
-                titel, untertitel, eintraege, lambda wert: self._umgestellt(**{feld: wert})
+                titel, untertitel, uebersetzt(eintraege), lambda wert: self._umgestellt(**{feld: wert})
             )
 
         def knopfzeile(titel, untertitel, beschriftung, aufruf, name):
@@ -438,47 +475,54 @@ class Fenster(Adw.ApplicationWindow):
             zeile.knopf = knopf
             return zeile
 
-        self.monitor = auswahl("_Monitor", "", MONITORE, "monitor")
+        self.monitor = auswahl(tr("_Monitor"), "", MONITORE, "monitor")
         self.vollbild = self._schalter(
-            "_Vollbild", "Im Spiel jederzeit mit Alt+Eingabe umschaltbar", "vollbild"
+            tr("_Vollbild"), tr("Im Spiel jederzeit mit Alt+Eingabe umschaltbar"), "vollbild"
         )
-        self.bildrate = auswahl("_Bildrate", "So oft wird das Bild neu gezeichnet", BILDRATE, "bildrate")
-        self.filter = auswahl("_Kantenfilter", "Glättet die Kanten der Originalgrafik", FILTER, "filter")
+        self.bildrate = auswahl(tr("_Bildrate"), tr("So oft wird das Bild neu gezeichnet"), BILDRATE, "bildrate")
+        self.filter = auswahl(tr("_Kantenfilter"), tr("Glättet die Kanten der Originalgrafik"), FILTER, "filter")
         self.skalierung = auswahl(
-            "_Skalierung", "So wird das Bild auf Monitorgröße gebracht", SKALIERUNG, "skalierung"
+            tr("_Skalierung"), tr("So wird das Bild auf Monitorgröße gebracht"), SKALIERUNG, "skalierung"
         )
-        self.boden = auswahl("HD-B_oden", "", BODEN, "hd_boden")
+        self.boden = auswahl(tr("HD-B_oden"), "", BODEN, "hd_boden")
         self.pakete = Auswahlzeile(
-            "_Grafikpakete", "Aussehen von Bäumen, Waren, Tieren und Gebäuden mit HD",
-            (("", "Keine gefunden"),), lambda wert: self.hd_ordner_setzen(Path(wert)),
+            tr("_Grafikpakete"), tr("Aussehen von Bäumen, Waren, Tieren und Gebäuden mit HD"),
+            (("", tr("Keine gefunden")),), lambda wert: self.hd_ordner_setzen(Path(wert)),
         )
         self.hd_zeile = knopfzeile(
-            "HD-Pakete", "", "Ordner _wählen", self._hd_waehlen, "Ordner mit HD-Paketen wählen"
+            tr("HD-Pakete"), "", tr("Ordner _wählen"), self._hd_waehlen, tr("Ordner mit HD-Paketen wählen")
         )
         self.befehl_zeile = knopfzeile(
-            "Startbefehl", "", "Ko_pieren", self._befehl_kopieren, "Startbefehl kopieren"
+            tr("Startbefehl"), "", tr("Ko_pieren"), self._befehl_kopieren, tr("Startbefehl kopieren")
         )
         self.spiel_zeile = knopfzeile(
-            "Spieldateien", "", "Ordner wä_hlen", self._spiel_waehlen, "Spielordner wählen"
+            tr("Spieldateien"), "", tr("Ordner wä_hlen"), self._spiel_waehlen, tr("Spielordner wählen")
         )
         self.protokoll_zeile = knopfzeile(
-            "Protokoll", kern.anzeige(self.p.protokoll), "Ö_ffnen", self._protokoll_oeffnen,
-            "Protokoll öffnen",
+            tr("Protokoll"), kern.anzeige(self.p.protokoll), tr("Ö_ffnen"), self._protokoll_oeffnen,
+            tr("Protokoll öffnen"),
         )
         zurueck = knopfzeile(
-            "Alles auf Original zurücksetzen", "Spielstände bleiben erhalten", "_Zurücksetzen",
-            self._zuruecksetzen, "Alles auf Original zurücksetzen",
+            tr("Alles auf Original zurücksetzen"), tr("Spielstände bleiben erhalten"), tr("_Zurücksetzen"),
+            self._zuruecksetzen, tr("Alles auf Original zurücksetzen"),
+        )
+
+        # Nennt beide Sprachen, damit die Zeile auch in der falschen zu finden ist.
+        self.sprache = Auswahlzeile(
+            tr("Sp_rache (Language)"), tr("Für den Launcher und die Meldungen des Spielprogramms"),
+            uebersetzt(SPRACHE), self._sprache_waehlen,
         )
 
         seite = Adw.PreferencesPage()
-        self.grafik_gruppe = Adw.PreferencesGroup(title="Grafik")
+        self.grafik_gruppe = Adw.PreferencesGroup(title=tr("Grafik"))
         for gruppe, zeilen in (
-            (Adw.PreferencesGroup(title="Bildschirm"), (self.monitor, self.vollbild, self.bildrate)),
+            (Adw.PreferencesGroup(title=tr("Bildschirm")), (self.monitor, self.vollbild, self.bildrate)),
             (self.grafik_gruppe, (
                 self.filter, self.skalierung, self.boden, self.pakete, self.hd_zeile,
             )),
+            (Adw.PreferencesGroup(title=tr("Sprache")), (self.sprache,)),
             (
-                Adw.PreferencesGroup(title="Hilfe bei Problemen"),
+                Adw.PreferencesGroup(title=tr("Hilfe bei Problemen")),
                 (self.befehl_zeile, self.protokoll_zeile, self.spiel_zeile, zurueck),
             ),
         ):
@@ -487,7 +531,7 @@ class Fenster(Adw.ApplicationWindow):
             seite.add(gruppe)
         rahmen = Adw.ToolbarView(content=seite)
         rahmen.add_top_bar(Adw.HeaderBar())
-        return Adw.NavigationPage(title="Erweitert", tag="erweitert", child=rahmen)
+        return Adw.NavigationPage(title=tr("Erweitert"), tag="erweitert", child=rahmen)
 
     # --- Darstellung -----------------------------------------------------
 
@@ -553,12 +597,12 @@ class Fenster(Adw.ApplicationWindow):
     def _paketliste(self) -> list[tuple[str, str]]:
         """Gefundene Ordner mit Paketen, benannt nach dem Unterordner, sonst mit ihrem Pfad."""
         if self.lage is None or self.lage.hd is None:
-            return [("", "Keine gefunden")]
+            return [("", tr("Keine gefunden"))]
         ordner = self.lage.hd_auswahl
         if self.lage.hd.ordner not in ordner:
             ordner = (*ordner, self.lage.hd.ordner)
         namen = [
-            "Standardordner" if o in self.p.hd_orte
+            tr("Standardordner") if o in self.p.hd_orte
             else o.name.replace("-", " ") if o.parent in self.p.hd_orte else ""
             for o in ordner
         ]
@@ -579,40 +623,46 @@ class Fenster(Adw.ApplicationWindow):
         self.vollbild.set_active(e.vollbild)
         moeglich = self._hd_moeglich()
         self.hd.knopf.set_sensitive(moeglich)
-        self.hd.beschreiben("Doppelte Auflösung" if moeglich else "Pakete fehlen, siehe Erweitert")
+        self.hd.beschreiben(tr("Doppelte Auflösung") if moeglich else tr("Pakete fehlen, siehe Erweitert"))
 
-        eintraege = list(MONITORE) + [(m.auswahl, m.text) for m in self.monitore]
+        eintraege = uebersetzt(MONITORE) + [(m.auswahl, m.text) for m in self.monitore]
         if e.monitor not in [x for x, _ in eintraege]:
             angeschlossen = kern.monitor_angeschlossen(e.monitor, self.monitore)
-            zusatz = "" if angeschlossen else " (nicht angeschlossen)"
+            zusatz = "" if angeschlossen else " " + tr("(nicht angeschlossen)")
             eintraege.append((e.monitor, f"{e.monitor}{zusatz}"))
         self.monitor.setzen(eintraege, e.monitor)
         if w.monitor != e.monitor:
-            self.monitor.set_subtitle("Nicht angeschlossen, es gilt der größte Monitor")
+            self.monitor.set_subtitle(tr("Nicht angeschlossen, es gilt der größte Monitor"))
         else:
-            self.monitor.set_subtitle("Hier erscheint das Spiel")
-        self.bildrate.setzen(BILDRATE, e.bildrate)
-        self.filter.setzen(FILTER, w.filter)
+            self.monitor.set_subtitle(tr("Hier erscheint das Spiel"))
+        self.sprache.setzen(uebersetzt(SPRACHE), e.sprache)
+        # Während des Spiels bliebe eine Umstellung für das Spiel ohne Wirkung.
+        self.sprache.set_sensitive(not (self.lauf or self.startet))
+        self.bildrate.setzen(uebersetzt(BILDRATE), e.bildrate)
+        self.filter.setzen(uebersetzt(FILTER), w.filter)
         self.filter.set_sensitive(not w.hd and w.skalierung != "integer")
-        self.skalierung.setzen(SKALIERUNG[:3] if w.hd else SKALIERUNG, w.skalierung)
-        self.boden.setzen(BODEN if self._boden_da() else BODEN_FEHLT, e.hd_boden)
+        self.skalierung.setzen(uebersetzt(SKALIERUNG[:3] if w.hd else SKALIERUNG), w.skalierung)
+        self.boden.setzen(uebersetzt(BODEN if self._boden_da() else BODEN_FEHLT), e.hd_boden)
         self.boden.set_sensitive(w.hd)
         if w.hd_boden != e.hd_boden:
             self.boden.set_subtitle(
-                f"{kern.anzeige(self.p.boden)} fehlt oder ist beschädigt, es gilt der weiche Boden"
+                tr(
+                    "{datei} fehlt oder ist beschädigt, es gilt der weiche Boden",
+                    datei=kern.anzeige(self.p.boden),
+                )
             )
         else:
-            self.boden.set_subtitle("Aussehen des Geländes und seiner Übergänge")
+            self.boden.set_subtitle(tr("Aussehen des Geländes und seiner Übergänge"))
         self.pakete.setzen(
             self._paketliste(), str(lage.hd.ordner) if lage and lage.hd else ""
         )
         self.pakete.set_sensitive(lage is not None and lage.hd is not None)
         if w.hd:
-            grund = "Mit HD bleibt der Kantenfilter aus und „Ganzzahlig“ entfällt: Beides passt nur zur Originalgrafik."
+            grund = tr("Mit HD bleibt der Kantenfilter aus und „Ganzzahlig“ entfällt: Beides passt nur zur Originalgrafik.")
         elif w.skalierung == "integer":
-            grund = "Bei ganzzahliger Skalierung bleibt der Kantenfilter aus. HD-Boden wirkt nur mit HD-Grafik."
+            grund = tr("Bei ganzzahliger Skalierung bleibt der Kantenfilter aus. HD-Boden wirkt nur mit HD-Grafik.")
         else:
-            grund = "HD-Boden wirkt nur mit HD-Grafik."
+            grund = tr("HD-Boden wirkt nur mit HD-Grafik.")
         self.grafik_gruppe.set_description(grund)
 
         self.hd_zeile.set_subtitle(self._hd_text())
@@ -620,7 +670,7 @@ class Fenster(Adw.ApplicationWindow):
         self.befehl_zeile.set_subtitle(self._befehl())
         unbekannt = lage is not None and lage.spiel is not None and not lage.exe_bekannt
         self.komfort.set_description(
-            "Diese S3.EXE ist eine unbekannte Fassung. HD und Komfort können wirkungslos bleiben."
+            tr("Diese S3.EXE ist eine unbekannte Fassung. HD und Komfort können wirkungslos bleiben.")
             if unbekannt else None
         )
         self._stand()
@@ -628,40 +678,40 @@ class Fenster(Adw.ApplicationWindow):
 
     def _hd_text(self) -> str:
         if self.lage is None:
-            return "Wird geprüft …"
+            return tr("Wird geprüft …")
         hd = self.lage.hd
         verloren = self.e.hd_ordner and (hd is None or hd.ordner != Path(self.e.hd_ordner))
-        vorweg = "Im gewählten Ordner liegen keine Pakete mehr.\n" if verloren else ""
+        vorweg = tr("Im gewählten Ordner liegen keine Pakete mehr.") + "\n" if verloren else ""
         if hd is None:
-            return vorweg + "Nicht gefunden. HD ist gesperrt, bis du einen Ordner mit Paketen (.s3hd) wählst."
+            return vorweg + tr("Nicht gefunden. HD ist gesperrt, bis du einen Ordner mit Paketen (.s3hd) wählst.")
         return f"{vorweg}{kern.anzeige(hd.ordner)}\n{hd.text}"
 
     def _spiel_text(self) -> str:
         if self.lage is None:
-            return "Wird geprüft …"
-        return kern.anzeige(self.lage.spiel) if self.lage.spiel else "Nicht gefunden"
+            return tr("Wird geprüft …")
+        return kern.anzeige(self.lage.spiel) if self.lage.spiel else tr("Nicht gefunden")
 
     def _stand(self) -> None:
         """Statustext, Startsperre und das Banner für fehlende Dateien."""
         lage = self.lage
         if self.lauf or self.startet:
-            status = "Das Spiel läuft" if self.lauf else "Spiel startet …"
+            status = tr("Das Spiel läuft") if self.lauf else tr("Spiel startet …")
         elif lage is None:
-            status = "Dateien werden geprüft …"
+            status = tr("Dateien werden geprüft …")
         elif not lage.programm:
-            status = "Spielprogramm fehlt"
+            status = tr("Spielprogramm fehlt")
         elif lage.spiel is None:
-            status = "Spieldateien fehlen"
+            status = tr("Spieldateien fehlen")
         elif self.laeuft_fremd:
-            status = "Das Spiel läuft bereits"
+            status = tr("Das Spiel läuft bereits")
         elif lage.hd is None:
-            status = "Spiel gefunden, HD-Pakete fehlen"
+            status = tr("Spiel gefunden, HD-Pakete fehlen")
         elif self.e.hd and self.e.hd_boden == "eigen" and lage.boden is None:
-            status = "Neuer HD-Boden fehlt, es gilt der weiche"
+            status = tr("Neuer HD-Boden fehlt, es gilt der weiche")
         elif lage.hd.vollstaendig:
-            status = "Spiel und HD-Pakete gefunden"
+            status = tr("Spiel und HD-Pakete gefunden")
         else:
-            status = "Spiel gefunden, HD-Pakete unvollständig"
+            status = tr("Spiel gefunden, HD-Pakete unvollständig")
         self.status.set_label(status)
         frei = not (self.lauf or self.startet or self.laeuft_fremd)
         self.startknopf.set_sensitive(frei and lage is not None and lage.startbereit)
@@ -670,25 +720,31 @@ class Fenster(Adw.ApplicationWindow):
             self.fehlt.schliessen()
         elif not self.p.skript.is_file():
             self.fehlt.zeigen(
-                "Startskript nicht gefunden",
-                f"Es fehlt {kern.anzeige(self.p.skript)}. Hole die Datei aus dem Projekt zurück.",
-                [("Erneut _prüfen", self.pruefen)],
+                tr("Startskript nicht gefunden"),
+                tr(
+                    "Es fehlt {datei}. Hole die Datei aus dem Projekt zurück.",
+                    datei=kern.anzeige(self.p.skript),
+                ),
+                [(tr("Erneut _prüfen"), self.pruefen)],
             )
         elif not lage.programm:
             self.fehlt.zeigen(
-                "Spielprogramm nicht gefunden",
-                "Baue es im Ordner dieses Repositorys, wie in s3/README.md beschrieben: erst "
-                f"tools/lift_s3.sh mit deinem Spielordner, dann\n{BAUBEFEHL}",
+                tr("Spielprogramm nicht gefunden"),
+                tr(
+                    "Baue es im Ordner dieses Repositorys, wie in s3/README.md beschrieben: erst "
+                    "tools/lift_s3.sh mit deinem Spielordner, dann\n{befehl}",
+                    befehl=BAUBEFEHL,
+                ),
                 [
-                    ("Baubefehl _kopieren", lambda: self._kopieren(BAUBEFEHL, "Baubefehl kopiert")),
-                    ("Erneut _prüfen", self.pruefen),
+                    (tr("Baubefehl _kopieren"), lambda: self._kopieren(BAUBEFEHL, tr("Baubefehl kopiert"))),
+                    (tr("Erneut _prüfen"), self.pruefen),
                 ],
             )
         else:
             self.fehlt.zeigen(
-                "Spieldateien nicht gefunden",
-                "Wähle den Ordner, in dem dein Spiel installiert ist. Darin liegt die Datei S3.EXE.",
-                [("Spielordner _wählen", self._spiel_waehlen), ("Erneut _prüfen", self.pruefen)],
+                tr("Spieldateien nicht gefunden"),
+                tr("Wähle den Ordner, in dem dein Spiel installiert ist. Darin liegt die Datei S3.EXE."),
+                [(tr("Spielordner _wählen"), self._spiel_waehlen), (tr("Erneut _prüfen"), self.pruefen)],
             )
 
     def melden(self, inhalt: str) -> Adw.Toast:
@@ -717,17 +773,20 @@ class Fenster(Adw.ApplicationWindow):
         try:
             kern.speichern(self.p.einstellungen, e)
         except OSError as fehler:
-            self.melden(f"Einstellungen nicht gespeichert: {fehler.strerror}")
+            self.melden(tr("Einstellungen nicht gespeichert: {grund}", grund=fehler.strerror))
         self._zeigen()
 
     def _zuruecksetzen(self) -> None:
         vorher = self.e
         self._uebernehmen(
-            replace(kern.ORIGINAL, hd_ordner=vorher.hd_ordner, spielordner=vorher.spielordner)
+            replace(
+                kern.ORIGINAL, hd_ordner=vorher.hd_ordner, spielordner=vorher.spielordner,
+                sprache=vorher.sprache,
+            )
         )
-        toast = self.melden("Alles auf Original zurückgesetzt")
-        toast.set_button_label("_Rückgängig")
-        toast.connect("button-clicked", lambda _t: self._uebernehmen(vorher))
+        toast = self.melden(tr("Alles auf Original zurückgesetzt"))
+        toast.set_button_label(tr("_Rückgängig"))
+        toast.connect("button-clicked", lambda _t: self._uebernehmen(replace(vorher, sprache=self.e.sprache)))
 
     def _befehl(self) -> str:
         lage = self.lage
@@ -742,11 +801,11 @@ class Fenster(Adw.ApplicationWindow):
         self.melden(meldung)
 
     def _befehl_kopieren(self) -> None:
-        self._kopieren(self._befehl(), "Startbefehl kopiert")
+        self._kopieren(self._befehl(), tr("Startbefehl kopiert"))
 
     def _protokoll_oeffnen(self) -> None:
         if not self.p.protokoll.is_file():
-            self.melden("Es gibt noch kein Protokoll. Es entsteht beim ersten Start.")
+            self.melden(tr("Es gibt noch kein Protokoll. Es entsteht beim ersten Start."))
             return
 
         def fertig(quelle, ergebnis):
@@ -754,7 +813,7 @@ class Fenster(Adw.ApplicationWindow):
                 quelle.launch_finish(ergebnis)
             except GLib.Error as fehler:
                 if not fehler.matches(Gtk.DialogError.quark(), Gtk.DialogError.DISMISSED):
-                    self.melden("Das Protokoll ließ sich nicht öffnen")
+                    self.melden(tr("Das Protokoll ließ sich nicht öffnen"))
 
         datei = Gio.File.new_for_path(str(self.p.protokoll))
         Gtk.FileLauncher.new(datei).launch(self, None, fertig)
@@ -772,18 +831,18 @@ class Fenster(Adw.ApplicationWindow):
             if datei and datei.get_path():
                 aufruf(Path(datei.get_path()))
             else:
-                self.melden("Dieser Ordner ist nicht auf diesem Rechner erreichbar")
+                self.melden(tr("Dieser Ordner ist nicht auf diesem Rechner erreichbar"))
 
         dialog.select_folder(self, None, fertig)
 
     def _hd_waehlen(self) -> None:
         beginn = self.lage.hd.ordner if self.lage and self.lage.hd else None
-        self._ordner_waehlen("Ordner mit HD-Paketen wählen", beginn, self.hd_ordner_setzen)
+        self._ordner_waehlen(tr("Ordner mit HD-Paketen wählen"), beginn, self.hd_ordner_setzen)
 
     def hd_ordner_setzen(self, ordner: Path) -> None:
         hd = kern.hd_pruefen(ordner)
         if hd is None:
-            self.melden("In diesem Ordner liegen keine HD-Pakete (.s3hd)")
+            self.melden(tr("In diesem Ordner liegen keine HD-Pakete (.s3hd)"))
             return
         if self.lage is not None:
             self.lage = replace(self.lage, hd=hd)
@@ -792,11 +851,11 @@ class Fenster(Adw.ApplicationWindow):
 
     def _spiel_waehlen(self) -> None:
         beginn = self.lage.spiel if self.lage else None
-        self._ordner_waehlen("Spielordner wählen", beginn, self.spielordner_setzen)
+        self._ordner_waehlen(tr("Spielordner wählen"), beginn, self.spielordner_setzen)
 
     def spielordner_setzen(self, ordner: Path) -> None:
         if not kern.spielordner_gueltig(ordner):
-            self.melden("In diesem Ordner liegt keine S3.EXE")
+            self.melden(tr("In diesem Ordner liegt keine S3.EXE"))
             return
         gewaehlt = "" if ordner == self.p.spiel else str(ordner)
         self._uebernehmen(replace(self.e, spielordner=gewaehlt))
@@ -896,9 +955,9 @@ class Fenster(Adw.ApplicationWindow):
         self.app.release()
         if isinstance(fehler, OSError):
             self._alarm(
-                "Das Spiel ließ sich nicht starten",
+                tr("Das Spiel ließ sich nicht starten"),
                 fehler.strerror or str(fehler),
-                [("_Protokoll öffnen", self._protokoll_oeffnen)],
+                [(tr("_Protokoll öffnen"), self._protokoll_oeffnen)],
             )
         self._stand()
         self.pruefen()
@@ -925,12 +984,12 @@ class Fenster(Adw.ApplicationWindow):
         self.ansicht.pop_to_tag("start")
         self.set_visible(True)
         self.present()
-        knoepfe = [("_Protokoll öffnen", self._protokoll_oeffnen)]
+        knoepfe = [(tr("_Protokoll öffnen"), self._protokoll_oeffnen)]
         if lauf.hd:
-            knoepfe.insert(0, ("_Mit Original-Grafik starten", lambda: self.starten(original=True)))
+            knoepfe.insert(0, (tr("_Mit Original-Grafik starten"), lambda: self.starten(original=True)))
         self._alarm(
-            "Das Spiel wurde unerwartet beendet",
-            "Das Protokoll zeigt, was zuletzt passiert ist.",
+            tr("Das Spiel wurde unerwartet beendet"),
+            tr("Das Protokoll zeigt, was zuletzt passiert ist."),
             knoepfe,
         )
         self.pruefen()

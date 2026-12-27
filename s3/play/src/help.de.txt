@@ -1,0 +1,24 @@
+Aufruf: s3play [Spielordner] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<Nummer>|<Name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
+  --resolution  Bildschirmmodus des Spiels (Vorgabe auto: der größte, der auf den Bildschirm passt; keep: wie im Spiel eingestellt;
+                1072x600 (wide) oder 1280x720: Breitbild 16:9 mit der Oberfläche von 800x600, Menüs bleiben 800x600, F3 ist aus)
+  --scale       Skalierung des fertigen Bildes durch SDL (Vorgabe pixelart)
+  --filter      vergrößert Pixelgrafik vorab auf das Doppelte (Vorgabe none; Variable S4_FILTER)
+  --display     Monitor für das Spiel (Vorgabe primary: Hauptmonitor; largest: die meisten Bildpunkte; list: alle anzeigen)
+  --refresh     so oft zeichnet das Spiel (Vorgabe auto: so oft wie der Monitor; 60: wie bisher; Variable S3_REFRESH)
+  --windowed    startet im Fenster (Vorgabe Vollbild; Alt+Eingabe wechselt)
+  --slot-names  Speicherslots im Speichermenü benennen; fragt vor dem Überschreiben nach (Variable S3_SLOT_NAMES=1)
+  --mouse-scroll  Karte mit der mittleren Taste ziehen, mit dem Rad scrollen (Umschalt: seitwärts; Variable S3_MOUSE_SCROLL=1)
+  --day-night   experimentell: Auf der Karte wird es entlang der Spieluhr Nacht, ein Tag dauert etwa 8 Minuten;
+                Leiste und Texte bleiben hell (Vorgabe aus; Variable S3_DAY_NIGHT=1; mit S3_DAY_NIGHT_AT=15000 bleibt es Mitternacht)
+  --hd          Objekte auf der Karte in doppelter Auflösung, aus Paketen von tools/hd/make_packs.py (S3_HD_DIR, Vorgabe
+                ~/.local/share/s3-native/hd); ohne Pakete die des Spiels, verdoppelt (Vorgabe aus; Variable S3_HD=1).
+                Rollen oder die Menütaste schaltet das im Spiel aus und ein, mit Umschalt den Boden
+  --hd-ground   soft|hard|eigen: Boden der Karte mit --hd, geglättet (Vorgabe mit Paketen), verdoppelt oder neu gezeichnet
+                aus eigenen Kacheln (S3_HD_BODEN=<Datei>, siehe s3/README.md; Variable S3_HD_GROUND)
+  --hd-text     sharp|doubled: Texte mit --hd in doppelter Auflösung (Vorgabe) oder verdoppelt (Variable S3_HD_TEXT)
+  --hd-seasons  mit --hd: Grafiken nach Jahreszeit; zuerst gelten die Pakete in S3_HD_DIR/<Jahreszeit>/ (spring, summer, autumn,
+                winter), dann die ohne Jahreszeit, dann die Grafik des Spiels, verdoppelt (Vorgabe aus; Variable S3_HD_SEASONS=1).
+                Die Jahreszeit folgt der Spieluhr (S3_HD_SEASON_YEAR: Uhr-Einheiten je Jahr) oder steht fest
+                (S3_HD_SEASON=<Jahreszeit>). In den geprüften Ladefällen (G0) beginnt die Uhr bei 0, also im Frühling; Grenzen: S3-CLOCK.
+  --lang        auto|de|en: Sprache dieser Meldungen und der Zusätze von --slot-names im Speichermenü, Deutsch oder Englisch
+                (Vorgabe auto: Sprache des Systems; Variable S3_LANG)
