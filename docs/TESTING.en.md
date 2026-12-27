@@ -79,7 +79,7 @@ check. The fallback chain of partial packs is tested in `s3/play/src/hdpack.rs` 
 
 **Renderer probe (AP 3.6, extended in AP 4K-01):** `tools/renderer-probe/run.sh [result-dir]` builds the probe tool against the system SDL3 and runs the
 synthetic image-comparison and runtime matrix on the real display session (one process per case, bounded by `timeout`, cleaned
-environment; results by default under `/tmp/renderer-probe` and not committed). `python3 tools/renderer-probe/analyze.py <result-dir>`
+environment; results by default in a local probe evidence directory outside the repository and not committed). `python3 tools/renderer-probe/analyze.py <result-dir>`
 compares the backends (exact equality vs. documented sampling rounding differences) and computes the bench statistics
 (median/p95/p99, outliers) separately for VSync off and on. AP 4K-01 added the `modes` mode (monitor-rate inventory), the bench
 column `rss_kb` (memory) and a synthetic 2×/3×/4K section in `run.sh`. AP 4K-05 extended the `scale` mode by an optional input-file argument (raw RGBA, backward compatible) so SDL scaling and FSR can be compared on identical input. For real game runs, `s3play` writes a measurement CSV with

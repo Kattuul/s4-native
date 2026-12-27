@@ -127,7 +127,7 @@ Doku begrenzt.
   gekennzeichnet); reale Szenen stammen aus echten Läufen mit identischem Skript (Details je Lauf
   im Evidenzregister).
 - Automatisierte Metriken (PSNR, Kanten-PSNR, MAE) ersetzen kein Maintainer-Urteil zur
-  Bildqualität; Kontaktbögen liegen nur unter dem lokalen Evidence-Pfad (`<evidence-cache>/ap05/`),
+  Bildqualität; Kontaktbögen liegen nur im lokalen Evidence-Pfad von AP 4K-05 außerhalb des Repositories,
   nicht im Repository. FSR 1 ist nicht als Ersatz für fehlende native Details und nicht als
   automatisch bessere Bildqualität darzustellen.
 
@@ -158,8 +158,8 @@ begründet:
   neue Probe liefern bei 320×180→1280×720 byte-identische Readbacks. Regressionstests für 1×1,
   2×2, Quadrat und Hochformat; die publizierten Muster-Größen (≥320×180, 16:9) sind unverändert.
 - **CSV (`main.rs`):** neue Spalte `device` (`device,iteration,submit_ms,total_ms,rss_kb`), weil
-  CPU- und GPU-Zeilen bisher dieselbe Iterationsnummer trugen. Die lokalen Bestands-CSVs unter
-  `<evidence-cache>/ap05/probe/` haben noch das alte Format (Single-Device-Läufe) — ihre Werte
+  CPU- und GPU-Zeilen bisher dieselbe Iterationsnummer trugen. Die lokalen Bestands-CSVs im lokalen Probe-Evidence-Verzeichnis von AP 4K-05 außerhalb des
+  Repositories haben noch das alte Format (Single-Device-Läufe) — ihre Werte
   bleiben gültig, das Format ist im Werkzeug dokumentiert.
 - **Aufrufregeln (`main.rs`):** `--device both` erfordert `--check` und umgekehrt; sonst
   Aufruffehler mit Exit 2 — kein stiller Erfolg ohne Ausgabedatei mehr. `method rcas` verlangt

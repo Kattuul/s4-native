@@ -5,7 +5,7 @@
 Quelltext eines reproduzierbaren Messwerkzeugs für die Bild- und Laufzeitvergleiche an der
 Präsentationsgrenze (`s3play --renderer auto|opengl|vulkan|gpu|software`). Nur der Quelltext
 gehört ins Repository; gebaute Binaries, Logs, Rohbilder und CSVs bleiben außerhalb (Standard:
-`/tmp/renderer-probe`) und werden nicht committet. Die Messgrundlage für reale Spielläufe
+ein lokaler Probe-Evidence-Pfad außerhalb des Repositories) und werden nicht committet. Die Messgrundlage für reale Spielläufe
 (`S4_PERF_CSV`, Auswertung `analyze_game.py`) und die Abnahmekriterien für die 2×/3×/4K-Vergleiche
 stehen in [docs/messgrundlage-4k.md](../../docs/messgrundlage-4k.md).
 

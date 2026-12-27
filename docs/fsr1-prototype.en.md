@@ -126,7 +126,7 @@ must be resolved. Until then the commit is deliberately limited to prototype, te
   real scenes come from real runs with identical scripts (details per run in the evidence
   register).
 - Automated metrics (PSNR, edge PSNR, MAE) do not replace the maintainer's image quality
-  judgment; contact sheets live only under the local evidence path (`<evidence-cache>/ap05/`), not
+  judgment; contact sheets live only in the local evidence path of AP 4K-05 outside the repository, not
   in the repository. FSR 1 must not be presented as a replacement for missing native details or
   as automatically better image quality.
 
@@ -157,8 +157,8 @@ per finding:
   produce byte-identical readbacks at 320×180→1280×720. Regression tests for 1×1, 2×2, square
   and portrait; the published pattern sizes (≥320×180, 16:9) are unchanged.
 - **CSV (`main.rs`):** new `device` column (`device,iteration,submit_ms,total_ms,rss_kb`), because
-  CPU and GPU rows previously carried the same iteration number. The existing local CSVs under
-  `<evidence-cache>/ap05/probe/` still have the old format (single-device runs) — their values
+  CPU and GPU rows previously carried the same iteration number. The existing local CSVs in the local probe evidence directory of AP 4K-05 outside the
+  repository still have the old format (single-device runs) — their values
   remain valid, the format is documented in the tool.
 - **Usage rules (`main.rs`):** `--device both` requires `--check` and vice versa; otherwise a
   usage error with exit 2 — no more silent success without an output file. `method rcas` still

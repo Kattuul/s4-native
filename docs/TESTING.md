@@ -79,7 +79,7 @@ Die Rückgriffskette partieller Pakete ist in `s3/play/src/hdpack.rs` getestet (
 
 **Renderer-Probe (AP 3.6, erweitert in AP 4K-01):** `tools/renderer-probe/run.sh [ergebnis-ordner]` baut das Probe-Werkzeug gegen das System-SDL3 und fährt die
 synthetische Bildvergleichs- und Laufzeitmatrix auf der realen Display-Session (ein Prozess je Fall, `timeout`-begrenzt, bereinigte
-Umgebung; Ergebnisse standardmäßig unter `/tmp/renderer-probe` und nicht committet). `python3 tools/renderer-probe/analyze.py
+Umgebung; Ergebnisse standardmäßig in einem lokalen Probe-Evidence-Verzeichnis außerhalb des Repositories und nicht committet). `python3 tools/renderer-probe/analyze.py
 <ergebnis-ordner>` vergleicht die Backends (exakte Gleichheit vs. dokumentierte Sampling-Rundungsdifferenzen) und rechnet die
 Bench-Statistiken (Median/p95/p99, Ausreißer) getrennt für VSync aus und an. AP 4K-01 ergänzte den Modus `modes` (Monitor-Raten-Inventar),
 die Bench-Spalte `rss_kb` (Speicher) und eine synthetische 2×/3×/4K-Sektion in `run.sh`. AP 4K-05 erweiterte den `scale`-Modus um einen optionalen Eingabedatei-Parameter (rohes RGBA, abwärtskompatibel), damit SDL-Skalierung und FSR auf identischer Eingabe verglichen werden können. Für reale Spielläufe schreibt `s3play` mit

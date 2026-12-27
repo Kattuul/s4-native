@@ -5,7 +5,7 @@
 Source of a reproducible measurement tool for the image and runtime comparisons at the
 presentation boundary (`s3play --renderer auto|opengl|vulkan|gpu|software`). Only the source
 belongs in the repository; built binaries, logs, raw frames and CSVs stay outside (default:
-`/tmp/renderer-probe`) and are never committed. The measurement basis for real game runs
+local probe evidence path outside the repository) and are never committed. The measurement basis for real game runs
 (`S4_PERF_CSV`, analysis `analyze_game.py`) and the acceptance criteria for the 2×/3×/4K
 comparisons are in [docs/messgrundlage-4k.en.md](../../docs/messgrundlage-4k.en.md).
 
