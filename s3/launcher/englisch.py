@@ -90,6 +90,7 @@ TEXTE = {
     "Wie bisher": "As before",
     "OpenGL": "OpenGL",
     "Vulkan": "Vulkan",
+    "SDL-GPU": "SDL-GPU",
     "Software": "Software",
     "_Kantenfilter": "_Edge filter",
     "Glättet die Kanten der Originalgrafik": "Smooths the edges of the original graphics",

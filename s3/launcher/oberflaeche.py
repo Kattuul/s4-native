@@ -37,6 +37,7 @@ RENDERER = (
     ("auto", merken("Wie bisher")),
     ("opengl", merken("OpenGL")),
     ("vulkan", merken("Vulkan")),
+    ("gpu", merken("SDL-GPU")),
     ("software", merken("Software")),
 )
 MONITORE = (("largest", merken("Größter Monitor")), ("primary", merken("Hauptmonitor")))

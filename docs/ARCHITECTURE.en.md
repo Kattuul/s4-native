@@ -115,14 +115,17 @@ letterbox (`Scale`), the drawing in `s3/play/src/main.rs` and the mouse-coordina
 Game logic, guest coordinates and savegames never see this side; a later backend swap replaces the
 SDL calls behind this boundary, not the contract.
 
-The renderer is explicitly selectable: `s3play --renderer auto|opengl|vulkan|software` (variable
-`S4_RENDERER`, likewise in the launcher under "Advanced"). Precedence is `--renderer` >
+The renderer is explicitly selectable: `s3play --renderer auto|opengl|vulkan|gpu|software` (variable
+`S4_RENDERER`, likewise in the launcher under "Advanced"; `gpu` is the SDL_GPU renderer, AP 3.5). Precedence is `--renderer` >
 `S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL default. `auto` is the default and passes no name to SDL —
 then `SDL_RENDER_DRIVER` and afterwards SDL's own order decide exactly as before. A forced choice
 beats `SDL_RENDER_DRIVER`, because SDL reads that variable only when no name is passed. If a forced
 renderer cannot be created, the program ends with a bilingual message and exit code 1 instead of
 silently falling back to another backend; the renderer actually active is logged with
-`SDL_GetRendererName`. SDL still owns surface and swapchain; an own Vulkan path is not part of this
+`SDL_GetRendererName`. After a real creation or draw failure of `auto`, the finite fallback chain
+opengl → vulkan → gpu → software follows (AP 3.5: `gpu` between vulkan and software, mirroring SDL's
+own driver order; software stays the last reference path), each entry at most once, with a bilingual
+warning. SDL still owns surface and swapchain; an own Vulkan path is not part of this
 boundary.
 
 The state of the boundary can be inspected: `s3play --renderer list` (also `S4_RENDERER=list`) shows
@@ -134,21 +137,29 @@ output, English): active name, available drivers, real output size in pixels
 the natively supported texture formats and the output colorspace; for Vulkan additionally through the
 SDL properties and a read-only `vkGetPhysicalDeviceProperties` query (reached through SDL's own Vulkan
 loader, `SDL_Vulkan_GetVkGetInstanceProcAddr`): device name, type, vendor/device ID, driver and API
-version, graphics/present queue family, swapchain image count and whether a surface exists. Raw
+version, graphics/present queue family, swapchain image count and whether a surface exists; for the
+SDL_GPU renderer (`gpu`) additionally through SDL's GPU API (renderer property
+`SDL.renderer.gpu.device`, `SDL_GetGPUDeviceDriver`, `SDL_GetGPUDeviceProperties`): backend driver,
+device name, driver name, version and info (AP 3.5). Raw
 pointers (instance, device, surface) never appear in these logs.
 
 **Texture format contract.** The guest publishes byte-wise RGBA8 — every pixel the bytes R, G, B, A in
 that memory order, the fourth byte is 255 (`s4/host/src/ddraw.rs`). The front end uploads those bytes
-unchanged into a streaming texture in the format `FRAME_FORMAT` (`s3/play/src/renderer.rs`): on
-little-endian hosts XBGR8888, whose 32-bit value lies in memory as R, G, B, X — exactly the guest's
-byte sequence, fourth byte unused. The similarly named RGBA8888 would lie in memory as A, B, G, R and
-swap the channels; unit tests secure the memory order and the format acceptance against synthetic
-format lists. At start-up the front end checks whether the active renderer lists `FRAME_FORMAT`
-among its native formats (`SDL.renderer.texture_formats`). If it is missing, the program reports that
-bilingually instead of letting the deviation pass silently: SDL does not fail, but substitutes a
-"closest" native format and converts on every upload (SDL_render.c, `GetClosestSupportedFormat`; the
+unchanged into a streaming texture whose format it chooses per renderer from that renderer's native
+format list (`renderer::select_frame_format`, AP 3.5): when the preferred format is listed natively —
+on little-endian hosts ABGR8888, whose 32-bit value lies in memory as R, G, B, A, exactly the guest's
+byte sequence including alpha —, it is chosen (native on Vulkan and thus without the previous
+per-upload conversion; XBGR8888 is not native there). Otherwise the contractual fallback `FRAME_FORMAT`
+XBGR8888 stays (memory order R, G, B, X, fourth byte unused). The similarly named RGBA8888 would lie in memory as A, B, G, R and
+swap the channels; unit tests secure the memory order, the selection against synthetic format lists
+and the format acceptance. If the chosen format is not native (software lists neither), the program
+reports that bilingually instead of letting the deviation pass silently: SDL does not fail, but
+substitutes a "closest" native format and converts on every upload (SDL_render.c, `GetClosestSupportedFormat`; the
 conversion is mask-based, so colours stay correct — checked with an external read-back probe on
-Vulkan, OpenGL and software, see `EVIDENZREGISTER.en.md`, `S3-RENDERER-INFO`). Not to be confused with
+Vulkan, OpenGL, SDL_GPU and software, see `EVIDENZREGISTER.en.md`, `S3-RENDERER-INFO` and
+`S3-RENDERER-GPU`). The texture explicitly gets `SDL_BLENDMODE_NONE` (checked): an alpha-carrying
+format like ABGR8888 would otherwise default to BLEND, the previous XBGR8888 to NONE — identical with
+the guest alpha 255, and NONE keeps the rendering bit-exact regardless of the format choice. Not to be confused with
 SDL's internal swapchain choice: the Vulkan backend itself prefers `VK_FORMAT_B8G8R8A8_UNORM` with
 `VK_COLORSPACE_SRGB_NONLINEAR_KHR` for SDR — a different layer than the texture the front end creates.
 

@@ -45,7 +45,7 @@ Karte: Die eigene Uhr des Spiels behält ihren festen Schritt von 64 ms, Spielge
 Das Scrollen am Bildrand (`ScrollMode` 1) bewegt die Karte bei der Vorgabe `ScrollSpeed` 5 so schnell wie mit 60 Hz; bei der langsamsten
 Einstellung, 1, war es bei 144 Hz etwa 13 % langsamer.
 
-`s3play --renderer auto|opengl|vulkan|software` (oder `S4_RENDERER`; Vorgabe `auto`) wählt den SDL-Renderer, der das Bild zeigt.
+`s3play --renderer auto|opengl|vulkan|gpu|software` (oder `S4_RENDERER`; Vorgabe `auto`) wählt den SDL-Renderer, der das Bild zeigt (`gpu` ist der SDL_GPU-Renderer).
 `auto` übergibt keinen Namen an SDL, sodass `SDL_RENDER_DRIVER` und danach SDLs eigene Reihenfolge wie bisher entscheiden; das
 Programm protokolliert den tatsächlich aktiven Renderer. Die Präzedenz ist `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` >
 SDL-Vorgabe. Ein erzwungener Renderer, den SDL nicht erzeugen kann, endet mit einer Meldung und Exit-Code 1, statt still auf ein

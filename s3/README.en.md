@@ -43,7 +43,7 @@ rate. `--refresh 60` is the behaviour before this option. Only drawing and map s
 own clock keeps its fixed step of 64 ms, so its speed and the settlers' animations stay the same. Edge scrolling (`ScrollMode` 1)
 moves the map as fast as at 60 Hz with the default `ScrollSpeed` 5; at the slowest setting, 1, it was about 13 % slower at 144 Hz.
 
-`s3play --renderer auto|opengl|vulkan|software` (or `S4_RENDERER`; default `auto`) chooses the SDL renderer that shows the picture.
+`s3play --renderer auto|opengl|vulkan|gpu|software` (or `S4_RENDERER`; default `auto`) chooses the SDL renderer that shows the picture (`gpu` is the SDL_GPU renderer).
 `auto` passes no name to SDL, so `SDL_RENDER_DRIVER` and afterwards SDL's own order decide as before; the program logs the renderer
 actually active. Precedence is `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL default. A forced renderer that SDL cannot
 create exits with a message and code 1 instead of silently falling back to another backend. `s3play --renderer list` (also

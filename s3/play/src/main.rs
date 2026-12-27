@@ -1,4 +1,4 @@
-//! Plays the lifted Settlers III: `s3play [game dir] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|software|list] [--windowed]`.
+//! Plays the lifted Settlers III: `s3play [game dir] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|gpu|software|list] [--windowed]`.
 //!
 //! The game runs on its own thread (the lifted code, with the Windows functions it imports implemented
 //! by `s4-host`); this thread owns the SDL3 window: it shows the guest's screen, turns SDL's mouse,
@@ -58,6 +58,9 @@ struct App {
     renderer_requested: Choice,
     /// Everything tried so far (the initial attempt plus each fallback); bounds the finite chain.
     renderer_tried: Vec<Choice>,
+    /// The upload format selected for the active renderer from its native format list
+    /// (renderer::select_frame_format, AP 3.5); recomputed on every renderer (re)creation.
+    frame_format: SDL_PixelFormat,
     /// Consecutive failed draws; at the limit the failure policy acts (AP 3.4).
     failures: renderer::FailureGuard,
     /// VSync wanted (default on, `S4_VSYNC=0` off); re-applied to every new renderer.
@@ -249,6 +252,7 @@ impl App {
             holdings,
             renderer_requested: renderer_choice,
             renderer_tried: tried,
+            frame_format: renderer::FRAME_FORMAT,
             failures: renderer::FailureGuard::new(renderer::DRAW_FAILURE_LIMIT),
             vsync_wanted,
             injection: renderer::PresentInjection::from_env(),
@@ -330,19 +334,23 @@ impl App {
             }
             let filter_factor = self.filter.factor() as c_int;
             SDL_SetRenderLogicalPresentation(self.renderer, 800 * filter_factor, 600 * filter_factor, self.scale.presentation());
-            // The texture format contract: the guest's byte-wise RGBA frames go into a streaming
-            // texture of FRAME_FORMAT. When the active renderer does not list that format natively,
-            // SDL does not fail: it silently substitutes a "closest" native format and converts every
-            // upload (SDL_render.c, GetClosestSupportedFormat; colours stay correct because the
-            // conversion is mask-based — checked with an external read-back probe). Make that
-            // deviation visible instead of letting it pass silently. Per renderer, so repeated
-            // after a controlled switch.
+            // The texture format contract (AP 3.5): the guest's byte-wise RGBA frames go into a
+            // streaming texture whose format is selected per renderer from its native format list
+            // (renderer::select_frame_format): the preferred format when listed natively — no
+            // per-upload conversion — otherwise the contractual fallback. When the selected format
+            // is not native, SDL does not fail: it silently substitutes a "closest" native format
+            // and converts every upload (SDL_render.c, GetClosestSupportedFormat; colours stay
+            // correct because the conversion is mask-based — checked with an external read-back
+            // probe). Make that deviation visible instead of letting it pass silently. Per
+            // renderer, so repeated after a controlled switch.
             let info = renderer::info(self.renderer);
-            if !renderer::accepts_frame_format(&info.texture_formats) {
+            let (format, native) = renderer::select_frame_format(&info.texture_formats);
+            self.frame_format = format;
+            if !native {
                 say!(
-                    "Hinweis: der Renderer {active:?} führt das Bildformat {} nicht nativ (nativ: {}); SDL ersetzt es still durch ein Ersatzformat und konvertiert bei jedem Upload",
-                    "note: the renderer {active:?} does not list the picture format {} natively (native: {}); SDL silently substitutes another format and converts on every upload",
-                    renderer::format_name(renderer::FRAME_FORMAT),
+                    "Hinweis: der Renderer {active:?} führt das gewählte Bildformat {} nicht nativ (nativ: {}); SDL ersetzt es still durch ein Ersatzformat und konvertiert bei jedem Upload",
+                    "note: the renderer {active:?} does not list the selected picture format {} natively (native: {}); SDL silently substitutes another format and converts on every upload",
+                    renderer::format_name(format),
                     info.texture_formats.iter().map(|f| renderer::format_name(*f)).collect::<Vec<_>>().join(", ")
                 );
             }
@@ -1199,16 +1207,29 @@ impl App {
             };
             if self.texture.is_null() || self.shown != (source.w, source.h) {
                 self.destroy_texture();
-                // Frame pixels are byte-wise RGBA; FRAME_FORMAT stores them in memory order R, G, B
-                // on this host (see renderer.rs for the contract and its test).
-                let texture = SDL_CreateTexture(self.renderer, renderer::FRAME_FORMAT, SDL_TEXTUREACCESS_STREAMING, fw as c_int, fh as c_int);
+                // Frame pixels are byte-wise RGBA; the selected format stores them in memory order
+                // R, G, B on this host (see renderer.rs for the contract, the per-renderer selection
+                // and its tests). The blend mode is set explicitly to NONE: an alpha-carrying format
+                // (the preferred ABGR8888) would otherwise default to BLEND (SDL_render.c), while
+                // the previous fixed XBGR8888 defaulted to NONE — with the guest's contractual
+                // alpha 255 both are identical, and NONE keeps today's rendering bit-exact
+                // regardless of the format choice (AP 3.5).
+                let texture = SDL_CreateTexture(self.renderer, self.frame_format, SDL_TEXTUREACCESS_STREAMING, fw as c_int, fh as c_int);
                 if texture.is_null() {
                     return Err(("texture creation", sdl_error()));
+                }
+                if !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE) {
+                    let e = sdl_error();
+                    SDL_DestroyTexture(texture);
+                    return Err(("texture blend mode", e));
                 }
                 self.texture = texture;
                 self.holdings.create(renderer::Resource::Texture).expect("holdings invariant: texture creation");
                 if std::env::var_os("S4_RENDERER_TRACE").is_some() {
-                    eprintln!("renderer trace: create texture {fw}x{fh}");
+                    eprintln!(
+                        "renderer trace: create texture {fw}x{fh} format {} blend none",
+                        renderer::format_name(self.frame_format)
+                    );
                 }
                 self.scale.apply(self.texture);
                 // Input and cursor coordinates stay in guest pixels; only SDL's render

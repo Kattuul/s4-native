@@ -24,7 +24,7 @@ FILTER = ("none", "scale2x", "hq2x")
 SKALIERUNG = ("pixelart", "linear", "nearest", "integer")
 BILDRATE = ("auto", "60")
 HD_BODEN = ("soft", "hard", "eigen")
-RENDERER = ("auto", "opengl", "vulkan", "software")
+RENDERER = ("auto", "opengl", "vulkan", "gpu", "software")
 
 # Dateien, die tools/hd/make_packs.py erzeugt.
 HD_DATEIEN = tuple(

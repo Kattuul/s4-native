@@ -173,12 +173,15 @@ class Oberflaeche(unittest.TestCase):
 
     def test_renderer_zeile(self):
         f = self.oeffnen()
-        self.assertEqual([w for w, _ in f.renderer.eintraege], ["auto", "opengl", "vulkan", "software"])
+        self.assertEqual([w for w, _ in f.renderer.eintraege], ["auto", "opengl", "vulkan", "gpu", "software"])
         self.assertEqual(f.renderer.get_selected(), 0)
         self.assertNotIn("--renderer", f.befehl_zeile.get_subtitle())
         f.renderer.set_selected(2)
         self.assertEqual(self.gespeichert().renderer, "vulkan")
         self.assertIn("--renderer vulkan", f.befehl_zeile.get_subtitle())
+        f.renderer.set_selected(3)
+        self.assertEqual(self.gespeichert().renderer, "gpu")
+        self.assertIn("--renderer gpu", f.befehl_zeile.get_subtitle())
         f.renderer.set_selected(0)
         self.assertEqual(self.gespeichert().renderer, "auto")
         self.assertNotIn("--renderer", f.befehl_zeile.get_subtitle())

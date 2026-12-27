@@ -126,10 +126,13 @@ class Startbefehl(Basis):
         # Die HD-Kette bleibt auch bei gewähltem Renderer gesetzt; --renderer hat dort Vorrang.
         env = kern.umgebung(replace(ORIGINAL, hd=True, renderer="vulkan"), Path("/hd"), {})
         self.assertEqual(env["SDL_RENDER_DRIVER"], "opengl,vulkan,software")
+        # gpu ist seit AP 3.5 eine gültige Wahl und wird durchgereicht.
+        a = kern.argumente(kern.wirksam(replace(ORIGINAL, renderer="gpu"), True))
+        self.assertEqual(option(a, "--renderer"), "gpu")
         # Ein unbekannter Wert in der Konfiguration fällt auf die Vorgabe zurück.
         d = self.p.einstellungen
         d.parent.mkdir(parents=True)
-        d.write_text("[launcher]\nrenderer=gpu\n")
+        d.write_text("[launcher]\nrenderer=bogus\n")
         e, hinweise = kern.laden(d)
         self.assertEqual(e, ORIGINAL)
         self.assertEqual(len(hinweise), 1)

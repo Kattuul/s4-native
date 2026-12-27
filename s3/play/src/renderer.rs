@@ -72,18 +72,21 @@ pub enum Choice {
     Auto,
     Opengl,
     Vulkan,
+    /// The SDL_GPU renderer (SDL_RENDER_DRIVER=gpu); on Linux a Vulkan-based backend (AP 3.5).
+    Gpu,
     Software,
 }
 
 impl Choice {
-    /// `auto|opengl|vulkan|software`; an empty value means `auto`.
+    /// `auto|opengl|vulkan|gpu|software`; an empty value means `auto`.
     pub fn parse(s: &str) -> Result<Choice, String> {
         match s.trim().to_ascii_lowercase().as_str() {
             "" | "auto" => Ok(Choice::Auto),
             "opengl" => Ok(Choice::Opengl),
             "vulkan" => Ok(Choice::Vulkan),
+            "gpu" => Ok(Choice::Gpu),
             "software" => Ok(Choice::Software),
-            o => Err(tr!("unbekannter Renderer {o:?}: möglich sind auto, opengl, vulkan oder software", "unknown renderer {o:?}: use auto, opengl, vulkan or software")),
+            o => Err(tr!("unbekannter Renderer {o:?}: möglich sind auto, opengl, vulkan, gpu oder software", "unknown renderer {o:?}: use auto, opengl, vulkan, gpu or software")),
         }
     }
 
@@ -93,6 +96,7 @@ impl Choice {
             Choice::Auto => None,
             Choice::Opengl => Some("opengl"),
             Choice::Vulkan => Some("vulkan"),
+            Choice::Gpu => Some("gpu"),
             Choice::Software => Some("software"),
         }
     }
@@ -186,18 +190,38 @@ pub unsafe fn create(window: *mut SDL_Window, choice: Choice) -> Result<*mut SDL
 // --- The texture format contract -------------------------------------------
 //
 // The guest publishes byte-wise RGBA8: every pixel is the four bytes R, G, B, A in memory order
-// (`s4_host::present::Frame`). The front end uploads those bytes unchanged into a streaming texture,
-// so the SDL format it requests must store a pixel exactly as R, G, B in memory order. On a
-// little-endian host that is XBGR8888 (its 32-bit value 0xXXBBGGRR lies in memory as R, G, B, X; the
-// guest's fourth byte is not used). The similarly named RGBA8888 would lie in memory as A, B, G, R
-// and swap the colours — the contract test below guards exactly that confusion.
+// (`s4_host::present::Frame`), the fourth byte 255. The front end uploads those bytes unchanged
+// into a streaming texture, so the SDL format it requests must store a pixel exactly as R, G, B
+// in memory order. Two 32-bit formats qualify on a little-endian host:
+// - ABGR8888: its 32-bit value 0xAABBGGRR lies in memory as R, G, B, A — the full guest byte
+//   sequence including the alpha byte (PREFERRED_FRAME_FORMAT, AP 3.5).
+// - XBGR8888: 0xXXBBGGRR lies in memory as R, G, B, X — the guest's fourth byte lands in an
+//   unused byte (FRAME_FORMAT, the contractual fallback).
+// The similarly named RGBA8888 would lie in memory as A, B, G, R and swap the colours — the
+// contract test below guards exactly that confusion. Which of the two the front end requests
+// depends on the active renderer's native format list (select_frame_format): the preferred format
+// when the renderer lists it natively (no per-upload conversion), otherwise the contractual
+// fallback, which SDL then silently substitutes with a "closest" native format and converts on
+// every upload — reported visibly at start-up instead of passing silently.
 
-/// The texture format the front end requests for the guest's byte-wise RGBA frames.
+/// The texture format the front end requests for the guest's byte-wise RGBA frames when no
+/// better native choice exists (the contractual fallback).
 #[cfg(target_endian = "little")]
 pub const FRAME_FORMAT: SDL_PixelFormat = SDL_PIXELFORMAT_XBGR8888;
 /// On a big-endian host the same memory byte sequence R, G, B, A is RGBA8888.
 #[cfg(target_endian = "big")]
 pub const FRAME_FORMAT: SDL_PixelFormat = SDL_PIXELFORMAT_RGBA8888;
+
+/// The preferred upload format (AP 3.5): on little-endian ABGR8888, whose memory order R, G, B, A
+/// matches the guest's byte sequence exactly — alpha byte included — and which the Vulkan renderer
+/// (unlike XBGR8888) lists natively, avoiding SDL's per-upload conversion there. On big-endian it
+/// is RGBA8888, the same format as the fallback. Chosen per renderer by [`select_frame_format`]
+/// only when the renderer lists it natively.
+#[cfg(target_endian = "little")]
+pub const PREFERRED_FRAME_FORMAT: SDL_PixelFormat = SDL_PIXELFORMAT_ABGR8888;
+/// On a big-endian host the memory sequence R, G, B, A is RGBA8888 (identical to the fallback).
+#[cfg(target_endian = "big")]
+pub const PREFERRED_FRAME_FORMAT: SDL_PixelFormat = SDL_PIXELFORMAT_RGBA8888;
 
 /// The channel masks (R, G, B, A) of the 32-bit RGBA-family formats, as `SDL_pixels.h` defines them
 /// (cross-checked against `SDL_GetMasksForPixelFormat` in the tests); a zero alpha mask marks an
@@ -248,6 +272,20 @@ pub fn accepts_frame_format(formats: &[SDL_PixelFormat]) -> bool {
     formats.iter().any(|f| *f == FRAME_FORMAT)
 }
 
+/// The upload format for a renderer's native format list (AP 3.5), as `(format, native)`:
+/// [`PREFERRED_FRAME_FORMAT`] when the renderer lists it natively — the upload then needs no
+/// conversion — otherwise the contractual [`FRAME_FORMAT`]. `native` says whether the returned
+/// format itself is in the list; when it is not, SDL substitutes a closest native format and
+/// converts every upload (colours stay correct, mask-based), and the front end reports that
+/// visibly. Pure function over the reported list, unit-tested with synthetic lists.
+pub fn select_frame_format(formats: &[SDL_PixelFormat]) -> (SDL_PixelFormat, bool) {
+    if formats.iter().any(|f| *f == PREFERRED_FRAME_FORMAT) {
+        (PREFERRED_FRAME_FORMAT, true)
+    } else {
+        (FRAME_FORMAT, accepts_frame_format(formats))
+    }
+}
+
 // --- State information about the active renderer ----------------------------
 
 // The property names are the stable strings from SDL_render.h (sdl3-sys does not generate the
@@ -261,6 +299,13 @@ const PROP_VK_PHYSICAL_DEVICE: &CStr = c"SDL.renderer.vulkan.physical_device";
 const PROP_VK_GRAPHICS_QUEUE: &CStr = c"SDL.renderer.vulkan.graphics_queue_family_index";
 const PROP_VK_PRESENT_QUEUE: &CStr = c"SDL.renderer.vulkan.present_queue_family_index";
 const PROP_VK_SWAPCHAIN_IMAGE_COUNT: &CStr = c"SDL.renderer.vulkan.swapchain_image_count";
+// SDL_GPU renderer (AP 3.5): the device pointer property SDL_render_gpu.c sets, and the device
+// property strings SDL_gpu.h defines (SDL_GetGPUDeviceProperties, available since SDL 3.4.0).
+const PROP_GPU_DEVICE: &CStr = c"SDL.renderer.gpu.device";
+const PROP_GPU_DEVICE_NAME: &CStr = c"SDL.gpu.device.name";
+const PROP_GPU_DRIVER_NAME: &CStr = c"SDL.gpu.device.driver_name";
+const PROP_GPU_DRIVER_VERSION: &CStr = c"SDL.gpu.device.driver_version";
+const PROP_GPU_DRIVER_INFO: &CStr = c"SDL.gpu.device.driver_info";
 
 /// The spec-fixed prefix of `VkPhysicalDeviceProperties` (vulkan_core.h): the fields up to and
 /// including `pipelineCacheUUID`, at their spec offsets (measured against the Khronos header bundled
@@ -311,6 +356,25 @@ pub struct VulkanInfo {
     pub surface: bool,
 }
 
+/// SDL_GPU facts about the active renderer (AP 3.5), as far as SDL's own GPU API reports them:
+/// the backend driver name (`SDL_GetGPUDeviceDriver`) and the device property strings
+/// (`SDL_GetGPUDeviceProperties`: name, driver name, driver version, driver info). The strings
+/// are driver-reported and unstandardised (SDL_gpu.h says so itself); they are logged as
+/// reported, never parsed. The device handle itself is never stored or logged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GpuInfo {
+    /// The SDL_GPU backend driver, e.g. "vulkan" on Linux.
+    pub driver: String,
+    /// `SDL.gpu.device.name`, e.g. the Vulkan deviceName ("AMD Radeon RX Vega (RADV VEGA10)").
+    pub device_name: String,
+    /// `SDL.gpu.device.driver_name`.
+    pub driver_name: String,
+    /// `SDL.gpu.device.driver_version`.
+    pub driver_version: String,
+    /// `SDL.gpu.device.driver_info`.
+    pub driver_info: String,
+}
+
 /// Everything the front end can ask SDL about the active renderer, without raw pointers.
 /// (No `Debug` derive: the SDL binding types implement it only behind a feature.)
 #[derive(Clone)]
@@ -334,6 +398,8 @@ pub struct Info {
     pub output_colorspace: i64,
     /// Present only for the Vulkan renderer.
     pub vulkan: Option<VulkanInfo>,
+    /// Present only for the SDL_GPU renderer (AP 3.5).
+    pub gpu: Option<GpuInfo>,
 }
 
 /// The name of an `SDL_RendererLogicalPresentation` value for the trace.
@@ -459,6 +525,34 @@ unsafe fn vulkan_info(props: SDL_PropertiesID) -> Option<VulkanInfo> {
     }
 }
 
+/// The SDL_GPU facts of a renderer, or `None` when it is not the SDL_GPU renderer. Reached through
+/// the device pointer property SDL_render_gpu.c sets on the renderer; all queries are read-only
+/// (`SDL_GetGPUDeviceDriver`, `SDL_GetGPUDeviceProperties` string properties). No handle is stored
+/// or logged; unset strings stay empty.
+unsafe fn gpu_info(props: SDL_PropertiesID) -> Option<GpuInfo> {
+    unsafe {
+        let device = SDL_GetPointerProperty(props, PROP_GPU_DEVICE.as_ptr(), null_mut()) as *mut SDL_GPUDevice;
+        if device.is_null() {
+            return None;
+        }
+        let text = |p: *const std::ffi::c_char| -> String {
+            if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().into_owned() }
+        };
+        let driver = text(SDL_GetGPUDeviceDriver(device));
+        let dp = SDL_GetGPUDeviceProperties(device);
+        let prop = |name: &CStr| -> String {
+            if dp == 0 { String::new() } else { text(SDL_GetStringProperty(dp, name.as_ptr(), null())) }
+        };
+        Some(GpuInfo {
+            driver,
+            device_name: prop(PROP_GPU_DEVICE_NAME),
+            driver_name: prop(PROP_GPU_DRIVER_NAME),
+            driver_version: prop(PROP_GPU_DRIVER_VERSION),
+            driver_info: prop(PROP_GPU_DRIVER_INFO),
+        })
+    }
+}
+
 /// Everything SDL reports about the active renderer. Call on the thread that owns the renderer.
 pub unsafe fn info(renderer: *mut SDL_Renderer) -> Info {
     unsafe {
@@ -483,6 +577,7 @@ pub unsafe fn info(renderer: *mut SDL_Renderer) -> Info {
             texture_formats: texture_formats(props),
             output_colorspace: SDL_GetNumberProperty(props, PROP_OUTPUT_COLORSPACE.as_ptr(), 0),
             vulkan: vulkan_info(props),
+            gpu: gpu_info(props),
         }
     }
 }
@@ -509,11 +604,14 @@ pub fn trace(info: &Info) {
     );
     let names: Vec<String> = info.texture_formats.iter().map(|f| format_name(*f)).collect();
     eprintln!("renderer trace: texture formats ({}): {}", names.len(), names.join(", "));
+    let (selected, native) = select_frame_format(&info.texture_formats);
     eprintln!(
-        "renderer trace: frame format {} (memory order {}) accepted: {}",
-        format_name(FRAME_FORMAT),
-        memory_order(FRAME_FORMAT).map(|o| String::from_utf8_lossy(&o).into_owned()).unwrap_or_else(|| "?".into()),
-        accepts_frame_format(&info.texture_formats)
+        "renderer trace: frame format {} (memory order {}) selected, native: {} (preferred {} listed: {})",
+        format_name(selected),
+        memory_order(selected).map(|o| String::from_utf8_lossy(&o).into_owned()).unwrap_or_else(|| "?".into()),
+        native,
+        format_name(PREFERRED_FRAME_FORMAT),
+        info.texture_formats.iter().any(|f| *f == PREFERRED_FRAME_FORMAT)
     );
     if let Some(v) = &info.vulkan {
         let (major, minor, patch) = decode_api_version(v.api_version);
@@ -531,6 +629,12 @@ pub fn trace(info: &Info) {
         eprintln!(
             "renderer trace: vulkan queues graphics={} present={}, swapchain images={}, surface present={}",
             v.graphics_queue_family, v.present_queue_family, v.swapchain_image_count, v.surface
+        );
+    }
+    if let Some(g) = &info.gpu {
+        eprintln!(
+            "renderer trace: gpu backend driver {:?}, device {:?}, driver name {:?}, driver version {:?}, driver info {:?}",
+            g.driver, g.device_name, g.driver_name, g.driver_version, g.driver_info
         );
     }
 }
@@ -643,7 +747,15 @@ impl Holdings {
 /// ending with the software path that stays the reference and fallback (AGENTS.md). OpenGL comes
 /// first because it is the observed working default on the reference system; the chain is finite,
 /// so there is no endless recursion. A forced renderer never falls back (AP 3.2).
-pub const FALLBACK_ORDER: [Choice; 3] = [Choice::Opengl, Choice::Vulkan, Choice::Software];
+///
+/// AP 3.5 places `gpu` (the SDL_GPU renderer) between vulkan and software: it mirrors SDL's own
+/// static driver order (opengl, opengles2, vulkan, gpu, software), keeps the relative order of the
+/// three established backends unchanged, and leaves software last as the reference. The chain only
+/// runs after a real creation or draw failure of `auto` — the successful default path passes no
+/// name to SDL and is unchanged. On the reference system the SDL_GPU renderer proved reliable
+/// (external probe, see EVIDENZREGISTER S3-RENDERER-GPU); if it fails inside the chain, the chain
+/// simply continues to software.
+pub const FALLBACK_ORDER: [Choice; 4] = [Choice::Opengl, Choice::Vulkan, Choice::Gpu, Choice::Software];
 
 /// The next backend to try after a failure, given the original request and what has been tried so
 /// far (the initial `auto` attempt, which passed no name, counts as tried). `None` means no further
@@ -656,7 +768,8 @@ pub fn next_fallback(requested: Choice, tried: &[Choice]) -> Option<Choice> {
 }
 
 /// Maps the name of an active SDL renderer to a fallback-chain entry, if it is one. Backends
-/// outside the chain (`gpu`, `opengles2`, ...) are not chain entries and are never re-tried by name.
+/// outside the chain (`opengles2`, ...) are not chain entries and are never re-tried by name;
+/// `gpu` is a chain entry since AP 3.5, so an active SDL_GPU renderer is marked as tried.
 pub fn choice_of_name(name: &str) -> Option<Choice> {
     FALLBACK_ORDER.iter().copied().find(|c| c.driver().is_some_and(|d| d.eq_ignore_ascii_case(name.trim())))
 }
@@ -981,8 +1094,10 @@ mod tests {
         assert_eq!(Choice::parse(" Auto "), Ok(Choice::Auto));
         assert_eq!(Choice::parse("opengl"), Ok(Choice::Opengl));
         assert_eq!(Choice::parse("VULKAN"), Ok(Choice::Vulkan));
+        assert_eq!(Choice::parse("gpu"), Ok(Choice::Gpu));
+        assert_eq!(Choice::parse(" Gpu "), Ok(Choice::Gpu));
         assert_eq!(Choice::parse("software"), Ok(Choice::Software));
-        for bad in ["gpu", "opengles2", "direct3d", "1", "auto vulkan", "vulkan software"] {
+        for bad in ["opengles2", "direct3d", "1", "auto vulkan", "vulkan software"] {
             assert!(Choice::parse(bad).is_err(), "{bad}");
         }
     }
@@ -1002,6 +1117,7 @@ mod tests {
         assert_eq!(Choice::Auto.driver(), None);
         assert_eq!(Choice::Opengl.driver(), Some("opengl"));
         assert_eq!(Choice::Vulkan.driver(), Some("vulkan"));
+        assert_eq!(Choice::Gpu.driver(), Some("gpu"));
         assert_eq!(Choice::Software.driver(), Some("software"));
         // An invalid value is an error, whichever source it came from.
         assert!(choose(Some("bogus"), Some("vulkan")).is_err());
@@ -1031,6 +1147,9 @@ mod tests {
         #[cfg(target_endian = "little")]
         {
             assert_eq!(memory_order(FRAME_FORMAT), Some([b'R', b'G', b'B', b'X']));
+            // The preferred format (AP 3.5) keeps the full guest byte sequence incl. alpha.
+            assert!(PREFERRED_FRAME_FORMAT == SDL_PIXELFORMAT_ABGR8888);
+            assert_eq!(memory_order(PREFERRED_FRAME_FORMAT), Some([b'R', b'G', b'B', b'A']));
             // SDL_PIXELFORMAT_RGBA32 aliases ABGR8888 here and would also match byte-wise RGBA.
             assert_eq!(memory_order(SDL_PIXELFORMAT_ABGR8888), Some([b'R', b'G', b'B', b'A']));
             // The similarly named RGBA8888 lies in memory as A, B, G, R and would swap colours.
@@ -1040,6 +1159,8 @@ mod tests {
         #[cfg(target_endian = "big")]
         {
             assert_eq!(memory_order(FRAME_FORMAT), Some([b'R', b'G', b'B', b'A']));
+            assert!(PREFERRED_FRAME_FORMAT == FRAME_FORMAT);
+            assert_eq!(memory_order(PREFERRED_FRAME_FORMAT), Some([b'R', b'G', b'B', b'A']));
             assert_eq!(memory_order(SDL_PIXELFORMAT_XBGR8888), Some([b'X', b'B', b'G', b'R']));
         }
         // Formats outside the table have no derived order.
@@ -1054,6 +1175,50 @@ mod tests {
         assert!(!accepts_frame_format(&[]));
         assert!(!accepts_frame_format(&[SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_BGRA8888]));
         assert!(!accepts_frame_format(&[SDL_PIXELFORMAT_UNKNOWN]));
+    }
+
+    #[test]
+    fn frame_format_selection() {
+        // SDL_PixelFormat has no Debug derive in the bindings, so compare the raw values.
+        fn sel(formats: &[SDL_PixelFormat]) -> (i32, bool) {
+            let (f, native) = select_frame_format(formats);
+            (f.0, native)
+        }
+        // AP 3.5: the preferred format wins when the renderer lists it natively.
+        assert_eq!(
+            sel(&[SDL_PIXELFORMAT_ARGB8888, PREFERRED_FRAME_FORMAT, SDL_PIXELFORMAT_INDEX8]),
+            (PREFERRED_FRAME_FORMAT.0, true)
+        );
+        // Both listed (opengl/gpu on the reference system): the preferred one is chosen.
+        #[cfg(target_endian = "little")]
+        assert_eq!(
+            sel(&[SDL_PIXELFORMAT_XBGR8888, SDL_PIXELFORMAT_ABGR8888]),
+            (SDL_PIXELFORMAT_ABGR8888.0, true)
+        );
+        // Only the fallback listed (a renderer without the preferred format): fallback, native.
+        #[cfg(target_endian = "little")]
+        assert_eq!(sel(&[SDL_PIXELFORMAT_XBGR8888]), (SDL_PIXELFORMAT_XBGR8888.0, true));
+        // Neither listed (the software renderer on the reference system lists only ARGB8888,
+        // XRGB8888, INDEX8): the contractual fallback stays, flagged as not native so the
+        // front end reports the per-upload conversion visibly.
+        assert_eq!(
+            sel(&[SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_XRGB8888, SDL_PIXELFORMAT_INDEX8]),
+            (FRAME_FORMAT.0, false)
+        );
+        assert_eq!(sel(&[]), (FRAME_FORMAT.0, false));
+        // The vulkan case on the reference system: ABGR8888 listed, XBGR8888 not — the preferred
+        // format avoids the conversion the fixed XBGR8888 caused there.
+        #[cfg(target_endian = "little")]
+        assert_eq!(
+            sel(&[
+                SDL_PIXELFORMAT_ARGB8888,
+                SDL_PIXELFORMAT_ABGR8888,
+                SDL_PIXELFORMAT_ABGR2101010,
+                SDL_PIXELFORMAT_RGBA64_FLOAT,
+                SDL_PIXELFORMAT_INDEX8,
+            ]),
+            (SDL_PIXELFORMAT_ABGR8888.0, true)
+        );
     }
 
     #[test]
@@ -1173,17 +1338,24 @@ mod tests {
         assert_eq!(next_fallback(Choice::Auto, &[Choice::Auto, Choice::Opengl]), Some(Choice::Vulkan));
         assert_eq!(
             next_fallback(Choice::Auto, &[Choice::Auto, Choice::Opengl, Choice::Vulkan]),
+            Some(Choice::Gpu)
+        );
+        assert_eq!(
+            next_fallback(Choice::Auto, &[Choice::Auto, Choice::Opengl, Choice::Vulkan, Choice::Gpu]),
             Some(Choice::Software)
         );
         assert_eq!(
-            next_fallback(Choice::Auto, &[Choice::Auto, Choice::Opengl, Choice::Vulkan, Choice::Software]),
+            next_fallback(Choice::Auto, &[Choice::Auto, Choice::Opengl, Choice::Vulkan, Choice::Gpu, Choice::Software]),
             None
         );
         // A forced renderer never falls back, whatever was tried.
-        for forced in [Choice::Opengl, Choice::Vulkan, Choice::Software] {
+        for forced in [Choice::Opengl, Choice::Vulkan, Choice::Gpu, Choice::Software] {
             assert_eq!(next_fallback(forced, &[]), None);
             assert_eq!(next_fallback(forced, &[forced]), None);
-            assert_eq!(next_fallback(forced, &[Choice::Auto, Choice::Opengl, Choice::Vulkan, Choice::Software]), None);
+            assert_eq!(
+                next_fallback(forced, &[Choice::Auto, Choice::Opengl, Choice::Vulkan, Choice::Gpu, Choice::Software]),
+                None
+            );
         }
         // Walking the chain from empty always terminates within its length.
         let mut tried = vec![Choice::Auto];
@@ -1194,6 +1366,7 @@ mod tests {
             assert!(steps <= FALLBACK_ORDER.len(), "chain must be finite");
         }
         assert_eq!(steps, FALLBACK_ORDER.len());
+        assert_eq!(FALLBACK_ORDER, [Choice::Opengl, Choice::Vulkan, Choice::Gpu, Choice::Software]);
     }
 
     #[test]
@@ -1206,8 +1379,9 @@ mod tests {
         // not get retried as "opengl" after a present failure).
         assert_eq!(choice_of_name("opengl"), Some(Choice::Opengl));
         assert_eq!(choice_of_name(" Vulkan "), Some(Choice::Vulkan));
+        assert_eq!(choice_of_name("gpu"), Some(Choice::Gpu));
+        assert_eq!(choice_of_name("GPU"), Some(Choice::Gpu));
         assert_eq!(choice_of_name("SOFTWARE"), Some(Choice::Software));
-        assert_eq!(choice_of_name("gpu"), None);
         assert_eq!(choice_of_name("opengles2"), None);
         assert_eq!(choice_of_name(""), None);
         // After auto resolved to opengl, the next fallback is vulkan, not opengl again.
@@ -1216,6 +1390,17 @@ mod tests {
             mark_tried(&mut tried, c);
         }
         assert_eq!(next_fallback(Choice::Auto, &tried), Some(Choice::Vulkan));
+        // An active gpu renderer (e.g. auto resolved through SDL_RENDER_DRIVER=gpu) counts as
+        // tried and is not retried by name; the chain continues with the remaining entries.
+        let mut tried = vec![Choice::Auto];
+        if let Some(c) = choice_of_name("gpu") {
+            mark_tried(&mut tried, c);
+        }
+        assert_eq!(next_fallback(Choice::Auto, &tried), Some(Choice::Opengl));
+        mark_tried(&mut tried, Choice::Opengl);
+        mark_tried(&mut tried, Choice::Vulkan);
+        assert_eq!(next_fallback(Choice::Auto, &tried), Some(Choice::Software));
+        assert_eq!(next_fallback(Choice::Auto, &[Choice::Auto, Choice::Gpu, Choice::Opengl, Choice::Vulkan, Choice::Software]), None);
     }
 
     #[test]
