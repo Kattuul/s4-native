@@ -43,7 +43,7 @@ S3.EXE (eigener Thread) kann lesen über
 | Zwei Wege | Jede Taste setzt sowohl den Tastenzustand als auch eine Nachricht ab (`main.rs:366`, `379`). Eine Umbelegung muss beide gleich behandeln. | [B] |
 | DirectInput | Bildet seine Daten aus denselben Zustandstabellen (`dinput.rs:126-240`). Es ist kein getrenntes Gerät. | [B] |
 | Was S3 nutzt | Laut Kommentaren liest die Rechtszieh-Kamera von S3 den DirectInput-Puffer, je zwei Ereignisse, ausgelöst durch `WM_MOUSEMOVE` (`dinput.rs:162-163`, `main.rs:307`). | [D] |
-| Import | `dinput.dll` fehlt im statischen Importverzeichnis der EXE (`docs/ziel1-directdraw-scrollmode.md`, Abschnitt 2.2). Das spricht für Laden zur Laufzeit. | [D] / [V] |
+| Import | `dinput.dll` fehlt im statischen Importverzeichnis der EXE (`docs/analyse/ziel1-directdraw-scrollmode.md`, Abschnitt 2.2). Das spricht für Laden zur Laufzeit. | [D] / [V] |
 | Text | `TranslateMessage` tut nichts (`user32.rs:381`). `WM_CHAR` erzeugt das Frontend selbst, aus SDL-Textereignissen (`main.rs:389-399`). Ohne Textereignisse greift ein Ersatz mit US-Zeichensetzung (`main.rs:94-105`, `453-462`). | [B] |
 | Mausposition | Fensterkoordinaten werden in Spielpixel umgerechnet, Ränder und Filterfaktor eingerechnet, und auf das Spielbild begrenzt (`main.rs:289-329`). | [B] |
 | Fokusverlust | Gehaltene Maustasten sowie Umschalt, Strg und Alt werden losgelassen (`main.rs:223-239`, `287`). Für übrige Tasten sendet SDL selbst Loslassen-Ereignisse (`SDL_keyboard.c:224`, `348-351`). | [B] |
@@ -128,7 +128,7 @@ Die Rechtszieh-Kamera nennt keine der ausgewerteten Zusammenfassungen. Für sie 
 | Einstellung | Befund | Art |
 |---|---|---|
 | `ScrollMode` | 0 = Randscrollen aus, 1 = an, in `~/.local/share/s3-native/registry.txt` (`s3/README.md:45-46`) | [D] |
-| `ScrollMode`, statisch | Das Spiel lässt nur 0 und 1 zu, sonst gilt 0. Wo der Wert wirkt, ist offen (`docs/ziel1-directdraw-scrollmode.md`, Abschnitte 2.1 und 5). | [D] |
+| `ScrollMode`, statisch | Das Spiel lässt nur 0 und 1 zu, sonst gilt 0. Wo der Wert wirkt, ist offen (`docs/analyse/ziel1-directdraw-scrollmode.md`, Abschnitte 2.1 und 5). | [D] |
 | `ScrollSpeed` | Als Konfigurationsfeld genannt, Wirkung offen (ebenda, Abschnitt 5, Punkt 8) | [D] |
 
 Eine Einstellung für Tastenbelegungen kommt im Repository nicht vor. Ob das Spiel selbst eine hat, ist offen.

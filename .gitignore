@@ -19,7 +19,7 @@ s4/x86test/src/cases.rs*
 # Synthetic clean-room test vectors (generated, no game data)
 !s4/formats-clean/vectors/data/*.bin
 
-# Local working log only; the tracked project status remains docs/STATUS.md.
+# Local working log only; the published status is in README.md and ROADMAP.md.
 /STATUS.md
 
 # Local backup files are not source.

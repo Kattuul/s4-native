@@ -2,7 +2,7 @@
 
 **The Settlers III on Linux, natively.** Terra Renovata (Latin for "the renewed land") makes *The Settlers III Ultimate
 Collection* (GOG edition, version 1.60) run on current Linux systems without Wine or Proton, and adapts it to modern
-hardware: widescreen, monitors above 60 Hz, more comfortable mouse control. It plays the original game from **your own
+hardware: widescreen, larger graphics, monitors above 60 Hz, more comfortable mouse control. It plays the original game from **your own
 copy**; the game itself is not in this repository. Terra Renovata is an unofficial project, see
 [Legal status](#legal-status).
 
@@ -57,6 +57,9 @@ out: the game saves into its own folder, and without `--slot-names` a click on a
 | `--refresh auto\|<Hz>` | Draws as often as the monitor refreshes (the default). The game's speed does not change; `60` is the earlier behaviour |
 | `--slot-names` | Name the save slots in the game's own save menu, and be asked before one is overwritten |
 | `--mouse-scroll` | Move the map with the middle mouse button or the wheel |
+| `--hd` | Show the map at twice the resolution, with larger graphics you make from your own copy (`tools/hd`); without them the original graphics are doubled |
+| `--hd-seasons`, `--hd-ground eigen` | With `--hd`: season graphics, and a redrawn ground. Both need files you make yourself |
+| `--day-night` | Experimental: night falls on the map along the game's own clock |
 | `--display list\|primary\|largest\|<index>\|<name>` | Choose the monitor |
 | `--filter scale2x\|hq2x` | Optional pixel-art filter |
 
@@ -72,13 +75,17 @@ libadwaita and PyGObject; see [s3/launcher/README.md](s3/launcher/README.md).
 |---|---|
 | Menus, single-player maps, saving and loading, sound, mouse and keyboard | Work; played by hand on Bazzite |
 | Widescreen (1072×600, 1280×720) | Works in single-player maps. Not checked: campaigns, multiplayer, movies |
+| Larger graphics (`--hd`) | Work in the GOG edition. Panel and menus are only doubled; ships not seen in the game |
+| Day and night (`--day-night`) | Experimental; checked in automated runs only, not on a real screen |
+| Launcher | Tested with a stand-in for the game; one start of the real game (HD) by hand. A screen reader has not been tried |
 | Drawing at the monitor's rate | Measured at 75 Hz on a real monitor, and at 144 Hz only without a window. Not checked: a real monitor above 75 Hz |
 | Original 4:3 modes (640×480, 800×600, 1024×768) | Work, and stay available |
 | Campaign briefings, intro movie, LAN | Reported as working by the original project; not checked again here |
 
-Not there yet: picture sizes above 1280×720 (it is scaled up to fill a WQHD or 4K screen), GPU rendering (the game draws
-on the CPU), online play and touch control. macOS and Windows are not targets. The plan is in
-[ROADMAP.md](ROADMAP.md), the evidence behind claims in [EVIDENZREGISTER.md](EVIDENZREGISTER.md) (both in German).
+Not there yet: a map view larger than 1280×720 (the picture is scaled up to fill a WQHD or 4K screen; `--hd` adds detail
+at twice the size, not more map), GPU rendering (the game draws on the CPU), online play and touch control. macOS and
+Windows are not targets. The plan is in [ROADMAP.md](ROADMAP.md), the evidence behind claims in
+[EVIDENZREGISTER.md](EVIDENZREGISTER.md) (both in German).
 
 ## How it works
 
@@ -110,15 +117,13 @@ For The Settlers III:
 - [s3/launcher/README.md](s3/launcher/README.md): the launcher
 - [ROADMAP.md](ROADMAP.md) and [EVIDENZREGISTER.md](EVIDENZREGISTER.md): goals and evidence (German)
 - [PRODUCT.md](PRODUCT.md): who Terra Renovata is for and what it aims at
-- [docs/ziel1-resolution-registry.md](docs/ziel1-resolution-registry.md),
-  [docs/ziel1-directdraw-scrollmode.md](docs/ziel1-directdraw-scrollmode.md),
-  [docs/ziel2-eingabe-bestandsaufnahme.md](docs/ziel2-eingabe-bestandsaufnahme.md): analysis of the game (German)
+- [docs/analyse/](docs/analyse/README.md): analysis of the game (German)
+- [docs/designrichtlinie-grafik.md](docs/designrichtlinie-grafik.md): rules for redesigned graphics (German)
 - [docs/BUILDING.md](docs/BUILDING.md): requirements, building, troubleshooting
 - [docs/LEGAL.md](docs/LEGAL.md): what the repository contains and what it does not
 
 How it works inside, begun by the original project: [ARCHITECTURE](docs/ARCHITECTURE.md), [RUNNING](docs/RUNNING.md)
-(debugging switches), [TESTING](docs/TESTING.md), [STATUS](docs/STATUS.md), [lift.md](s4/docs/lift.md) and
-[host.md](s4/docs/host.md).
+(debugging switches), [TESTING](docs/TESTING.md), [lift.md](s4/docs/lift.md) and [host.md](s4/docs/host.md).
 
 ## Origin and credits
 

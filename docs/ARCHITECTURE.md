@@ -76,7 +76,7 @@ Imports of the translated modules are bound to *shims*: Rust functions at magic 
 | `kernel32` | files (mapped to host paths, case-insensitively), heap, virtual memory, threads, events, mutexes (owned, recursive), critical sections, TLS, time (one clock for all threads), `GetLocalTime` in the host's time zone |
 | threads | each guest thread is a host thread with its own CPU state; `CREATE_SUSPENDED` waits for `ResumeThread` |
 | `user32`, `gdi32` | window and message queue, cursors (decoded from the game's resources), GDI bitmaps and text |
-| text | GDI text through `ab_glyph` and Liberation Sans (Arial's metric-compatible stand-in); see [STATUS.md](STATUS.md) |
+| text | GDI text through `ab_glyph` and Liberation Sans (Arial's metric-compatible stand-in); see [host.md](../s4/docs/host.md) |
 | `ddraw` | DirectDraw surfaces live in guest memory; `Blt` has `memmove` semantics; primary-surface updates are published to the front end |
 | `winsock` | Winsock over host sockets, including Windows' rule that a UDP socket bound to an address still receives broadcasts, and `gethostbyname` of the machine's own name |
 | Miles (`miles.rs`) | the sound system's API as the game uses it: WAV/IMA-ADPCM samples, MP3 music streams (decoded with `symphonia`), double-buffered samples (for video), end-of-sample/buffer callbacks, a mixer thread whose output goes to the front end's SDL audio stream |

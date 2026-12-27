@@ -36,7 +36,7 @@ project would have had to avoid exactly that. The consequences are deliberate:
   planiert"). It holds the address, a SHA-256 checksum of the original bytes to recognise the right place, and the 48
   replacement bytes, which were written for this project but do the same calls as the original in another order. Up to
   2026-12-24 the file held the original bytes instead of the checksum; they remain in the Git history.
-- The analysis notes in `docs/ziel1-*.md` quote single instructions of `S3.EXE`.
+- The analysis notes in `docs/analyse/ziel1-*.md` quote single instructions of `S3.EXE`.
 - `tools/lift_all.sh`, removed with the program for The Settlers IV, named six instruction addresses of its GfxEngine. They
   are addresses and numbers, no code, and remain in the Git history.
 - It contains one library derived from the *file formats* of The Settlers IV, `s4/formats-clean`, written in a

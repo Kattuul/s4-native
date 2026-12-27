@@ -13,7 +13,7 @@
 | Ziel `extracted/gog/S3.EXE` | SHA-256 `00a925cfdcfc3349b5d0f3b8a4c312f01b813e363b4464f6f3d6de17804d950b` | Vom Hauptagenten (HA) mit `sha256sum` geprüft; Aussagen gelten nur für diesen Stand |
 | **HA** – Hauptagenten-Gegenprobe | Lesende `objdump`-, `xxd`-, `grep`-, `sha256sum`- und Git-Aufrufe; Befehle in Abschnitt 7 | Gezielte Stichproben, keine vollständige neue Analyse |
 | **SA** – Subsession `ba32e1bc-df0e-4ad9-8275-c7b7abeefc71` | Raw-Suchen, Caller-Listen und objdump-Fenster aus Initialbericht und Addendum | Nicht jeder SA-Befund wurde vom HA reproduziert; das Addendum bestätigt den Blockstatus und die vier HA-Korrekturen |
-| **WP1/WP2** | `docs/ziel1-resolution-registry.md` und `docs/ziel1-directdraw-scrollmode.md` | Deren Vorbehalte bleiben bestehen, insbesondere EDI-Herkunft, wParam-Zuordnung und unbekannte indirekte Ziele |
+| **WP1/WP2** | `docs/analyse/ziel1-resolution-registry.md` und `docs/analyse/ziel1-directdraw-scrollmode.md` | Deren Vorbehalte bleiben bestehen, insbesondere EDI-Herkunft, wParam-Zuordnung und unbekannte indirekte Ziele |
 | Vorhandene REA-Evidence | `evidence/ziel1-widescreen-phase1/searchbytes-modetable.json` | Nur die dort tatsächlich gesuchte Byte-Sequenz und Abdeckung |
 
 WP2 bleibt unverändert als blockiert dokumentiert. Das neuere Benutzerziel erlaubt die sequenzielle Weiterbearbeitung, ändert aber weder diesen Status noch die vorliegenden Evidence-Grenzen.

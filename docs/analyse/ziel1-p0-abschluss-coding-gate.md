@@ -25,12 +25,12 @@ Es wird kein fehlender Katalog rekonstruiert oder als vorhanden dargestellt.
 
 | Quelle | Verwendung | Status/Grenze |
 |---|---|---|
-| `docs/referenz-widescreenfixespack.md` (WP0) | Referenzkonzepte und Prüffragen | Keine S3-Evidence, keine übertragenen Pattern oder Adressen |
-| `docs/ziel1-resolution-registry.md` (WP1) | Registry-, Resolution- und Nachrichtenpfad | Teilweise abgeschlossen; Laufzeit- und Stackfragen offen |
-| `docs/ziel1-directdraw-scrollmode.md` (WP2) | DirectDraw- und ScrollMode-Pfad | Blockiert mit Teilbefunden und dokumentierten Verfahrensgrenzen |
-| `docs/ziel1-modustabelle-groessenverbraucher.md` (WP3) | Aktiv-Modusblock, Schreiber und Größenverbraucher | Blockiert mit Teilbefunden; REA-/Ghidra-Abdeckung fehlt |
-| `docs/ziel1-widescreen-geometrie-hud-eingabe.md` (WP4) | Geometrie, HUD, Minimap und Eingabe | Teilweise abgeschlossen; mehrere Semantiken offen |
-| `docs/ziel1-laufzeit-evidence-bestand.md` (WP5) | Vorhandene Laufzeit-Evidence und Suchgrenzen | Blockiert: im bounded Suchumfang keine Original-Laufzeit-Baseline gefunden |
+| `docs/analyse/referenz-widescreenfixespack.md` (WP0) | Referenzkonzepte und Prüffragen | Keine S3-Evidence, keine übertragenen Pattern oder Adressen |
+| `docs/analyse/ziel1-resolution-registry.md` (WP1) | Registry-, Resolution- und Nachrichtenpfad | Teilweise abgeschlossen; Laufzeit- und Stackfragen offen |
+| `docs/analyse/ziel1-directdraw-scrollmode.md` (WP2) | DirectDraw- und ScrollMode-Pfad | Blockiert mit Teilbefunden und dokumentierten Verfahrensgrenzen |
+| `docs/analyse/ziel1-modustabelle-groessenverbraucher.md` (WP3) | Aktiv-Modusblock, Schreiber und Größenverbraucher | Blockiert mit Teilbefunden; REA-/Ghidra-Abdeckung fehlt |
+| `docs/analyse/ziel1-widescreen-geometrie-hud-eingabe.md` (WP4) | Geometrie, HUD, Minimap und Eingabe | Teilweise abgeschlossen; mehrere Semantiken offen |
+| `docs/analyse/ziel1-laufzeit-evidence-bestand.md` (WP5) | Vorhandene Laufzeit-Evidence und Suchgrenzen | Blockiert: im bounded Suchumfang keine Original-Laufzeit-Baseline gefunden |
 | `ROADMAP.md`, `AGENTS.md`, committed `EVIDENZREGISTER.md` | Abnahmekriterien, Architekturgrenzen und ausdrücklich gekennzeichnete Port-Beobachtungen | Keine neuen Messungen durch diese Synthese |
 
 Geprüfter Git-Stand: HEAD `9231ad198251a1b341010212efa92cfa78075df5`, sauber, `main...fork/main [voraus 3]`. Zielartefakt: `extracted/gog/S3.EXE`, SHA-256 `00a925cfdcfc3349b5d0f3b8a4c312f01b813e363b4464f6f3d6de17804d950b`, vom Hauptagenten mit `sha256sum` bestätigt. Die lokale, nicht versionierte `s4-native/STATUS.md` wurde nicht als Evidence verwendet.
