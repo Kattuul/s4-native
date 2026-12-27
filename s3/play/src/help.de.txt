@@ -1,11 +1,12 @@
-Aufruf: s3play [Spielordner] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|software] [--display list|primary|largest|<Nummer>|<Name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
+Aufruf: s3play [Spielordner] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|software|list] [--display list|primary|largest|<Nummer>|<Name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
   --resolution  Bildschirmmodus des Spiels (Vorgabe auto: der größte, der auf den Bildschirm passt; keep: wie im Spiel eingestellt;
                 1072x600 (wide) oder 1280x720: Breitbild 16:9 mit der Oberfläche von 800x600, Menüs bleiben 800x600, F3 ist aus)
   --scale       Skalierung des fertigen Bildes durch SDL (Vorgabe pixelart)
   --filter      vergrößert Pixelgrafik vorab auf das Doppelte (Vorgabe none; Variable S4_FILTER)
   --renderer    SDL-Renderer für die Bildausgabe (Vorgabe auto: wie bisher, SDL_RENDER_DRIVER wird
                 beachtet; Variable S4_RENDERER). Ein erzwungener Renderer, der nicht verfügbar ist,
-                endet mit einer Meldung und Exit-Code 1, statt still auf ein anderes Backend auszuweichen
+                endet mit einer Meldung und Exit-Code 1, statt still auf ein anderes Backend auszuweichen;
+                list: verfügbare Renderer anzeigen und beenden (auch S4_RENDERER=list)
   --display     Monitor für das Spiel (Vorgabe primary: Hauptmonitor; largest: die meisten Bildpunkte; list: alle anzeigen)
   --refresh     so oft zeichnet das Spiel (Vorgabe auto: so oft wie der Monitor; 60: wie bisher; Variable S3_REFRESH)
   --windowed    startet im Fenster (Vorgabe Vollbild; Alt+Eingabe wechselt)

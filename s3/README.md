@@ -49,7 +49,14 @@ Einstellung, 1, war es bei 144 Hz etwa 13 % langsamer.
 `auto` übergibt keinen Namen an SDL, sodass `SDL_RENDER_DRIVER` und danach SDLs eigene Reihenfolge wie bisher entscheiden; das
 Programm protokolliert den tatsächlich aktiven Renderer. Die Präzedenz ist `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` >
 SDL-Vorgabe. Ein erzwungener Renderer, den SDL nicht erzeugen kann, endet mit einer Meldung und Exit-Code 1, statt still auf ein
-anderes Backend auszuweichen. Zur Präsentationsgrenze und einem späteren Backend-Wechsel siehe `docs/ARCHITECTURE.md`.
+anderes Backend auszuweichen. `s3play --renderer list` (auch `S4_RENDERER=list`) zeigt die verfügbaren SDL-Render-Treiber und
+beendet sich, bevor Fenster oder Spielordner eingerichtet werden. Mit `S4_RENDERER_TRACE=1` protokolliert das Programm beim Start
+und bei Fenster-/Display-Ereignissen den Zustand des aktiven Renderers (Debug-Ausgabe, englisch): Output-Größe, logische
+Präsentation, VSync, native Texturformate, Output-Farbraum und bei Vulkan Gerät, Queue-Familien, Swapchain-Image-Count und
+Surface. Führt ein Renderer das Bildformat der Gast-Bilder (byte-weises RGBA, als XBGR8888-Textur) nicht nativ, meldet das
+Programm das beim Start zweisprachig; SDL ersetzt das Format dann still durch ein Ersatzformat und konvertiert bei jedem Upload
+(die Farben bleiben dabei korrekt, es kostet aber Rechenzeit je Bild). Zur Präsentationsgrenze, zum Format-Vertrag und zu den
+Grenzen der Geräteauswahl in SDL siehe `docs/ARCHITECTURE.md`, Abschnitt „Die Präsentationsgrenze“.
 
 `s3play --lang auto|de|en` (oder `S3_LANG`; Vorgabe `auto`) wählt die Sprache der Meldungen, von `--help` und der Zeilen, die
 `--slot-names` im Speichermenü ergänzt. `auto` nimmt Deutsch, wenn das System auf Deutsch eingestellt ist oder keine Sprache nennt, sonst

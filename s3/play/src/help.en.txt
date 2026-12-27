@@ -1,11 +1,12 @@
-usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|software] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
+usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|software|list] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
   --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;
                 1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)
   --scale       final SDL scaling mode (default pixelart)
   --filter      optional 2x pixel-art pre-upscale (default none; env S4_FILTER)
   --renderer    the SDL renderer that shows the picture (default auto: as before, SDL_RENDER_DRIVER is
                 honoured; env S4_RENDERER). A forced renderer that is unavailable exits with a message
-                and code 1 instead of silently falling back to another backend
+                and code 1 instead of silently falling back to another backend;
+                list: show the available renderers and exit (also S4_RENDERER=list)
   --display     which monitor to use (default primary; largest: most pixels; list: show all)
   --refresh     how often the game draws (default auto: as often as the monitor refreshes; 60: as before; env S3_REFRESH)
   --windowed    start in a window (default full screen; Alt+Enter switches)

@@ -125,6 +125,52 @@ Meldung und Exit-Code 1, statt still auf ein anderes Backend auszuweichen; der t
 Renderer wird mit `SDL_GetRendererName` protokolliert. SDL besitzt weiterhin Surface und Swapchain;
 ein eigener Vulkan-Pfad gehört nicht zu dieser Grenze.
 
+Der Zustand der Grenze ist prüfbar: `s3play --renderer list` (auch `S4_RENDERER=list`) zeigt die
+verfügbaren SDL-Render-Treiber und beendet sich, bevor Fenster oder Spielordner eingerichtet werden
+(wie `--display list`, sprachunabhängig; die Treiberliste ist in SDL statisch, daher auch headless
+nutzbar). `S4_RENDERER_TRACE=1` protokolliert beim Start und bei jedem Fenster-/Display-Ereignis den
+Output-Zustand (Debug-Ausgabe, englisch): aktiver Name, verfügbare Treiber, reale Output-Pixelgröße
+(`SDL_GetRenderOutputSize`), aktuelle Output-Größe, logische Präsentation, VSync, maximale
+Texturgröße, die nativ unterstützten Texturformate und der Output-Farbraum; für Vulkan zusätzlich über
+die SDL-Properties und eine lesende `vkGetPhysicalDeviceProperties`-Abfrage (erreicht über SDLs
+eigenen Vulkan-Lader, `SDL_Vulkan_GetVkGetInstanceProcAddr`): Gerätename, -typ, Vendor-/Device-ID,
+Treiber- und API-Version, Graphics-/Present-Queue-Familie, Swapchain-Image-Count und ob eine Surface
+vorhanden ist. Rohzeiger (Instance, Device, Surface) erscheinen nicht in diesen Logs.
+
+**Texturformat-Vertrag.** Der Gast veröffentlicht byte-weises RGBA8 — jedes Pixel die Bytes R, G, B, A
+in dieser Speicherfolge, das vierte Byte ist 255 (`s4/host/src/ddraw.rs`). Das Frontend lädt diese
+Bytes unverändert in eine Streaming-Textur im Format `FRAME_FORMAT` (`s3/play/src/renderer.rs`): auf
+Little-Endian-Hosts XBGR8888, dessen 32-Bit-Wert im Speicher als R, G, B, X liegt — genau die
+Gast-Bytefolge, viertes Byte ungenutzt. Der ähnlich klingende Name RGBA8888 läge im Speicher als
+A, B, G, R und würde die Kanäle vertauschen; Unit-Tests sichern die Speicherfolge und die
+Formatannahme gegen synthetische Formatlisten ab. Beim Start prüft das Frontend, ob der aktive
+Renderer `FRAME_FORMAT` in seiner nativen Formatliste (`SDL.renderer.texture_formats`) führt. Fehlt
+es, meldet das Programm das zweisprachig, statt die Abweichung still vorbeizulassen: SDL scheitert
+daran nicht, sondern ersetzt nicht native Formate durch ein „closest“-Ersatzformat und konvertiert
+bei jedem Upload (SDL_render.c, `GetClosestSupportedFormat`; die Konvertierung ist maskenbasiert, die
+Farben bleiben korrekt — mit einer externen Readback-Probe auf Vulkan, OpenGL und Software geprüft,
+siehe `EVIDENZREGISTER.md`, `S3-RENDERER-INFO`). Nicht zu verwechseln mit SDLs interner
+Swapchain-Wahl: Das Vulkan-Backend wählt für SDR selbst bevorzugt `VK_FORMAT_B8G8R8A8_UNORM` mit
+`VK_COLORSPACE_SRGB_NONLINEAR_KHR` — eine andere Ebene als die Textur, die das Frontend anlegt.
+
+**Surface, Swapchain, Resize und Monitorwechsel.** SDL besitzt Fenster, Surface und Swapchain; das
+Frontend besitzt nur die Streaming-Textur. SDLs Vulkan-Renderer setzt bei
+`SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` intern `recreateSwapchain` und baut die Swapchain beim nächsten
+Present neu auf (SDL_render_vulkan.c, `VULKAN_WindowEvent`); das Frontend zeichnet bei Resize und
+Expose neu (`redraw`) und setzt die logische Präsentation neu, wenn sich die Gastbildgröße ändert. Ein
+Monitorwechsel (`SDL_EVENT_WINDOW_DISPLAY_CHANGED`) folgt der Bildrate des neuen Monitors
+(`follow_refresh`). Unter `S4_RENDERER_TRACE=1` wird bei diesen Ereignissen der neue Output-Zustand
+protokolliert (Fenster- und Output-Größe, logische Präsentation, Displaymodus; bei Vulkan
+Swapchain-Image-Count und Surface).
+
+**Grenzen der Geräteauswahl in SDL.** SDL bietet keinen portablen Adapter-Selektor:
+`VULKAN_FindPhysicalDevice` (SDL_render_vulkan.c) nimmt das erste Gerät in der Reihenfolge von
+`vkEnumeratePhysicalDevices`, das Graphics- und Present-Queues sowie die Swapchain-Erweiterung
+besitzt („first suitable“). Eine generische `--gpu`-Auswahl wird deshalb nicht vorgetäuscht.
+`MESA_VK_DEVICE_SELECT` (beziehungsweise der Layer `VK_LAYER_MESA_device_select`) ist ein
+mesa-spezifischer Werkzeughinweis für die Gerätewahl unter Mesa, keine Projektfunktion und auf
+anderen Treibern wirkungslos. Eine eigene wgpu-Swapchain gehört nicht zu diesem Paket.
+
 ## 5. Dateiformate
 
 Das Programm braucht einige Dateiformate des Spiels selbst (WAV-Ton für den Miles-Shim, PNG für

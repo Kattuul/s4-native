@@ -125,6 +125,49 @@ silently falling back to another backend; the renderer actually active is logged
 `SDL_GetRendererName`. SDL still owns surface and swapchain; an own Vulkan path is not part of this
 boundary.
 
+The state of the boundary can be inspected: `s3play --renderer list` (also `S4_RENDERER=list`) shows
+the available SDL render drivers and exits before window or game folder are set up (like
+`--display list`, language-independent; the driver list is static in SDL, so it works headless too).
+`S4_RENDERER_TRACE=1` logs the output state at start-up and at every window/display event (debug
+output, English): active name, available drivers, real output size in pixels
+(`SDL_GetRenderOutputSize`), current output size, logical presentation, VSync, maximum texture size,
+the natively supported texture formats and the output colorspace; for Vulkan additionally through the
+SDL properties and a read-only `vkGetPhysicalDeviceProperties` query (reached through SDL's own Vulkan
+loader, `SDL_Vulkan_GetVkGetInstanceProcAddr`): device name, type, vendor/device ID, driver and API
+version, graphics/present queue family, swapchain image count and whether a surface exists. Raw
+pointers (instance, device, surface) never appear in these logs.
+
+**Texture format contract.** The guest publishes byte-wise RGBA8 — every pixel the bytes R, G, B, A in
+that memory order, the fourth byte is 255 (`s4/host/src/ddraw.rs`). The front end uploads those bytes
+unchanged into a streaming texture in the format `FRAME_FORMAT` (`s3/play/src/renderer.rs`): on
+little-endian hosts XBGR8888, whose 32-bit value lies in memory as R, G, B, X — exactly the guest's
+byte sequence, fourth byte unused. The similarly named RGBA8888 would lie in memory as A, B, G, R and
+swap the channels; unit tests secure the memory order and the format acceptance against synthetic
+format lists. At start-up the front end checks whether the active renderer lists `FRAME_FORMAT`
+among its native formats (`SDL.renderer.texture_formats`). If it is missing, the program reports that
+bilingually instead of letting the deviation pass silently: SDL does not fail, but substitutes a
+"closest" native format and converts on every upload (SDL_render.c, `GetClosestSupportedFormat`; the
+conversion is mask-based, so colours stay correct — checked with an external read-back probe on
+Vulkan, OpenGL and software, see `EVIDENZREGISTER.en.md`, `S3-RENDERER-INFO`). Not to be confused with
+SDL's internal swapchain choice: the Vulkan backend itself prefers `VK_FORMAT_B8G8R8A8_UNORM` with
+`VK_COLORSPACE_SRGB_NONLINEAR_KHR` for SDR — a different layer than the texture the front end creates.
+
+**Surface, swapchain, resize and monitor changes.** SDL owns window, surface and swapchain; the front
+end owns only the streaming texture. SDL's Vulkan renderer sets `recreateSwapchain` internally on
+`SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` and rebuilds the swapchain at the next present
+(SDL_render_vulkan.c, `VULKAN_WindowEvent`); the front end redraws on resize and expose (`redraw`)
+and sets the logical presentation anew when the guest picture size changes. A monitor change
+(`SDL_EVENT_WINDOW_DISPLAY_CHANGED`) follows the refresh rate of the new monitor (`follow_refresh`).
+Under `S4_RENDERER_TRACE=1` the new output state is logged at these events (window and output size,
+logical presentation, display mode; for Vulkan swapchain image count and surface).
+
+**Limits of device selection in SDL.** SDL offers no portable adapter selector:
+`VULKAN_FindPhysicalDevice` (SDL_render_vulkan.c) takes the first device in `vkEnumeratePhysicalDevices`
+order that has graphics and present queues plus the swapchain extension ("first suitable"). A generic
+`--gpu` selection is therefore not pretended. `MESA_VK_DEVICE_SELECT` (respectively the layer
+`VK_LAYER_MESA_device_select`) is a Mesa-specific tool hint for device choice under Mesa, not a
+project feature and ineffective on other drivers. An own wgpu swapchain is not part of this package.
+
 ## 5. File formats
 
 The program needs a few of the game's file formats itself (WAV sound for the Miles shim, PNG for

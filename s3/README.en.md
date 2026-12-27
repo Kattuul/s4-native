@@ -46,8 +46,14 @@ moves the map as fast as at 60 Hz with the default `ScrollSpeed` 5; at the slowe
 `s3play --renderer auto|opengl|vulkan|software` (or `S4_RENDERER`; default `auto`) chooses the SDL renderer that shows the picture.
 `auto` passes no name to SDL, so `SDL_RENDER_DRIVER` and afterwards SDL's own order decide as before; the program logs the renderer
 actually active. Precedence is `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL default. A forced renderer that SDL cannot
-create exits with a message and code 1 instead of silently falling back to another backend. For the presentation boundary and a
-later backend swap see `docs/ARCHITECTURE.en.md`.
+create exits with a message and code 1 instead of silently falling back to another backend. `s3play --renderer list` (also
+`S4_RENDERER=list`) shows the available SDL render drivers and exits before window or game folder are set up. With
+`S4_RENDERER_TRACE=1` the program logs the state of the active renderer at start-up and at window/display events (debug output,
+English): output size, logical presentation, VSync, native texture formats, output colorspace and, for Vulkan, device, queue
+families, swapchain image count and surface. If a renderer does not natively list the picture format of the guest frames
+(byte-wise RGBA, as an XBGR8888 texture), the program reports that bilingually at start-up; SDL then silently substitutes another
+format and converts on every upload (colours stay correct, but it costs CPU time per frame). For the presentation boundary, the
+format contract and the limits of device selection in SDL see `docs/ARCHITECTURE.en.md`, section "The presentation boundary".
 
 `s3play --lang auto|de|en` (or `S3_LANG`; default `auto`) chooses the language of the messages, of `--help` and of the lines
 `--slot-names` adds to the save menu. `auto` is German if the system is set to German or names no language, otherwise English. The

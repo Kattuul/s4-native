@@ -1,4 +1,4 @@
-//! Plays the lifted Settlers III: `s3play [game dir] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|software] [--windowed]`.
+//! Plays the lifted Settlers III: `s3play [game dir] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|software|list] [--windowed]`.
 //!
 //! The game runs on its own thread (the lifted code, with the Windows functions it imports implemented
 //! by `s4-host`); this thread owns the SDL3 window: it shows the guest's screen, turns SDL's mouse,
@@ -195,6 +195,25 @@ impl App {
             }
             let filter_factor = filter.factor() as c_int;
             SDL_SetRenderLogicalPresentation(renderer, 800 * filter_factor, 600 * filter_factor, scale.presentation());
+            // The texture format contract: the guest's byte-wise RGBA frames go into a streaming
+            // texture of FRAME_FORMAT. When the active renderer does not list that format natively,
+            // SDL does not fail: it silently substitutes a "closest" native format and converts every
+            // upload (SDL_render.c, GetClosestSupportedFormat; colours stay correct because the
+            // conversion is mask-based — checked with an external read-back probe). Make that
+            // deviation visible instead of letting it pass silently.
+            let info = renderer::info(renderer);
+            if !renderer::accepts_frame_format(&info.texture_formats) {
+                say!(
+                    "Hinweis: der Renderer {active:?} führt das Bildformat {} nicht nativ (nativ: {}); SDL ersetzt es still durch ein Ersatzformat und konvertiert bei jedem Upload",
+                    "note: the renderer {active:?} does not list the picture format {} natively (native: {}); SDL silently substitutes another format and converts on every upload",
+                    renderer::format_name(renderer::FRAME_FORMAT),
+                    info.texture_formats.iter().map(|f| renderer::format_name(*f)).collect::<Vec<_>>().join(", ")
+                );
+            }
+            // S4_RENDERER_TRACE=1: the detailed renderer state (debug output, English only).
+            if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                renderer::trace(&info);
+            }
             let started = SDL_StartTextInput(window);
             if std::env::var_os("S4_INPUT_TRACE").is_some() {
                 eprintln!("text input started: {started}, active: {}", SDL_TextInputActive(window));
@@ -248,6 +267,15 @@ impl App {
             click_kind: parse_clicks().1,
             keys: std::env::var("S4_AUTOKEY").ok().map(|v| v.split(';').filter_map(|c| { let (k, t) = c.split_once('@')?; let k = k.trim(); let k = match k.strip_prefix("0x") { Some(h) => u8::from_str_radix(h, 16).ok()?, None => k.parse().ok()? }; Some((k, t.trim().parse().ok()?, 0u8)) }).collect()).unwrap_or_default(),
         }
+    }
+
+    /// S4_RENDERER_TRACE=1: log the output state SDL reports now, after a window/display event
+    /// (debug output, English only). SDL owns surface and swapchain; this only reads.
+    fn trace_output(&self, reason: &str) {
+        if std::env::var_os("S4_RENDERER_TRACE").is_none() {
+            return;
+        }
+        unsafe { renderer::trace_output(self.window, self.renderer, reason) };
     }
 
     /// Window pixels per guest pixel.
@@ -450,8 +478,19 @@ impl App {
                     slotmenu::focus_lost();
                     self.release_all()
                 }
-                SDL_EVENT_WINDOW_DISPLAY_CHANGED | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED => self.follow_refresh(),
-                SDL_EVENT_WINDOW_EXPOSED | SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_SHOWN => self.redraw = true,
+                SDL_EVENT_WINDOW_DISPLAY_CHANGED | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED => {
+                    self.follow_refresh();
+                    self.trace_output(if ty == SDL_EVENT_WINDOW_DISPLAY_CHANGED { "display changed" } else { "display mode changed" });
+                }
+                SDL_EVENT_WINDOW_EXPOSED | SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_SHOWN => {
+                    self.redraw = true;
+                    self.trace_output(match ty {
+                        SDL_EVENT_WINDOW_RESIZED => "window resized",
+                        SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED => "window pixel size changed",
+                        SDL_EVENT_WINDOW_EXPOSED => "window exposed",
+                        _ => "window shown",
+                    });
+                }
                 SDL_EVENT_MOUSE_MOTION => {
                     let (w, h) = (self.shown.0 as f32, self.shown.1 as f32);
                     // Window coordinates -> renderer coordinates, letterbox included. A filter
@@ -917,8 +956,9 @@ impl App {
                 if !self.texture.is_null() {
                     SDL_DestroyTexture(self.texture);
                 }
-                // Frame pixels are byte-wise RGBA; XBGR8888 has R,G,B,X memory order on little-endian hosts.
-                self.texture = SDL_CreateTexture(self.renderer, SDL_PIXELFORMAT_XBGR8888, SDL_TEXTUREACCESS_STREAMING, frame.w as c_int, frame.h as c_int);
+                // Frame pixels are byte-wise RGBA; FRAME_FORMAT stores them in memory order R, G, B
+                // on this host (see renderer.rs for the contract and its test).
+                self.texture = SDL_CreateTexture(self.renderer, renderer::FRAME_FORMAT, SDL_TEXTUREACCESS_STREAMING, frame.w as c_int, frame.h as c_int);
                 assert!(!self.texture.is_null(), "cannot create the screen texture: {}", sdl_error());
                 self.scale.apply(self.texture);
                 // Input and cursor coordinates stay in guest pixels; only SDL's render
@@ -1066,6 +1106,17 @@ fn main() {
             _ => game = Some(a),
         }
     }
+    // `--renderer list` is an information query like `--help`: it prints the available SDL render
+    // drivers and exits before anything else (options, window, game folder) is set up. The driver
+    // list is static in SDL, so this works headless and without SDL_Init.
+    let renderer_env = std::env::var("S4_RENDERER").ok();
+    let renderer_request = renderer::request(renderer_cli.as_deref(), renderer_env.as_deref());
+    if matches!(renderer_request, Ok(renderer::Request::List)) {
+        for (i, d) in renderer::drivers().iter().enumerate() {
+            println!("renderer {i}: {d}");
+        }
+        std::process::exit(0);
+    }
     if hd_seasons.on && !hd {
         say!("hd: Jahreszeiten brauchen --hd; --hd-seasons bleibt ohne Wirkung", "hd: season graphics need --hd; --hd-seasons is ignored");
     }
@@ -1077,10 +1128,14 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(2)
     });
-    let renderer_choice = renderer::choose(renderer_cli.as_deref(), std::env::var("S4_RENDERER").ok().as_deref()).unwrap_or_else(|e| {
-        eprintln!("{e}");
-        std::process::exit(2)
-    });
+    let renderer_choice = match renderer_request {
+        Ok(renderer::Request::Choose(c)) => c,
+        Ok(renderer::Request::List) => unreachable!("list exits above"),
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2)
+        }
+    };
     let refresh = parse_refresh(refresh.as_deref().unwrap_or("")).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(2)
