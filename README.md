@@ -41,11 +41,11 @@ You need:
 ```sh
 git clone https://github.com/Kattuul/terra-renovata && cd terra-renovata
 tools/lift_s3.sh /path/to/the/s3/game
-cargo build --release -j8 --target "$(rustc -vV | sed -n 's/host: //p')" -p s3-play
-target/<host triple>/release/s3play /path/to/the/s3/game
+cargo build --release -j8
+target/release/s3play /path/to/the/s3/game
 ```
 
-`<host triple>` is usually `x86_64-unknown-linux-gnu`. A clean build takes about 5 to 12 minutes, depending on `-j`.
+A clean build takes about 5 to 12 minutes, depending on `-j`.
 After an update, run `tools/lift_s3.sh` again before you build. Back up the game's `Save/` folder before you try things
 out: the game saves into its own folder, and without `--slot-names` a click on a slot overwrites it without asking.
 

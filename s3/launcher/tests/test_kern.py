@@ -327,6 +327,15 @@ class Repository(Basis):
             self.assertEqual(kern.programm_suchen(self.klon), gebaut)
             _, _, env = self.skript_starten(str(self.spiel))
             self.assertIn(str(gebaut), env["ATTRAPPE_SELBST"])
+        # Die neueste Fassung gilt, egal an welchem Ort sie liegt.
+        for neu, alt in ((0, 1), (1, 0)):
+            orte = [self.klon / "target" / o / "s3play"
+                    for o in ("release", f"{platform.machine()}-unknown-linux-gnu/release")]
+            os.utime(orte[alt], (1_000_000, 1_000_000))
+            os.utime(orte[neu], (2_000_000, 2_000_000))
+            self.assertEqual(kern.programm_suchen(self.klon), orte[neu])
+            _, _, env = self.skript_starten(str(self.spiel))
+            self.assertIn(str(orte[neu]), env["ATTRAPPE_SELBST"])
 
     def test_spielordner_und_optionen(self):
         self.bauen("release")

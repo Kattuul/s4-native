@@ -20,10 +20,7 @@ import kern
 HIER = Path(__file__).resolve().parent
 KENNUNG = "io.github.kattuul.S3Launcher"
 NAME = "Terra Renovata"
-BAUBEFEHL = (
-    "cargo build --release --target "
-    "\"$(rustc -vV | sed -n 's/host: //p')\" -p s3-play"
-)
+BAUBEFEHL = "cargo build --release -p s3-play"
 
 FILTER = (("none", "Aus"), ("scale2x", "Scale2x"), ("hq2x", "HQ2x"))
 SKALIERUNG = (

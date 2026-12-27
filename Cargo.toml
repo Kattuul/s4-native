@@ -1,9 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["s4/dllexport", "s4/difftest", "s4/x87", "s4/x86", "s4/host", "s4/gpu", "s4/x86test", "s3/lifted/*", "s3/play", "tools/lift"]
-# The generated game crates and the front end build for the host; the default members also build for i686 Windows,
-# where their tests compare them with the processor.
-default-members = ["s4/dllexport", "s4/difftest", "s4/x87", "s4/x86"]
+members = ["s4/difftest", "s4/x87", "s4/x86", "s4/host", "s4/gpu", "s4/x86test", "s3/lifted/*", "s3/play", "tools/lift"]
+# A plain `cargo build` builds the program. The generated game crates it needs exist after tools/lift_s3.sh.
+default-members = ["s3/play"]
 
 [profile.release]
 opt-level = 2

@@ -8,8 +8,8 @@ is in this repository.
 
 ```sh
 tools/lift_s3.sh /path/to/the/game      # S3.EXE and ir50_32.dll -> s3/lifted/*/src (generated, never committed)
-cargo build --release -j8 --target "$(rustc -vV | sed -n 's/host: //p')" -p s3-play
-target/<host>/release/s3play /path/to/the/game
+cargo build --release -j8
+target/release/s3play /path/to/the/game
 ```
 
 The game folder is the one with `S3.EXE`. The files the installer puts in its `app/` subfolder (the empty marker

@@ -9,8 +9,11 @@ WURZEL="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 # Gleiche Reihenfolge wie programm_suchen() in kern.py.
 programm="${S3_LAUNCHER_PROGRAMM:-}"
 if [ -z "$programm" ]; then
-    for ort in "$WURZEL/target/$(uname -m)-unknown-linux-gnu/release" "$WURZEL/target/release"; do
-        if [ -f "$ort/s3play" ] && [ -x "$ort/s3play" ]; then programm="$ort/s3play"; break; fi
+    # Von mehreren gebauten Fassungen gilt die neueste (target/<Architektur>/ stammt von Aufrufen mit --target).
+    for ort in "$WURZEL/target/release" "$WURZEL/target/$(uname -m)-unknown-linux-gnu/release"; do
+        if [ -f "$ort/s3play" ] && [ -x "$ort/s3play" ] && { [ -z "$programm" ] || [ "$ort/s3play" -nt "$programm" ]; }; then
+            programm="$ort/s3play"
+        fi
     done
 fi
 if [ ! -x "$programm" ]; then

@@ -19,8 +19,8 @@ German. It does not install, build or change the game.
 s3/launcher/s3-launcher.sh
 ```
 
-At the first start, choose the game folder. The launcher looks for `s3play` in `target/<host triple>/release`, then in
-`target/release`; for HD packs in the folder chosen under "Erweitert", then `S3_HD_DIR`, then
+At the first start, choose the game folder. The launcher looks for `s3play` in `target/release` (and in
+`target/<host triple>/release`; the newer one wins); for HD packs in the folder chosen under "Erweitert", then `S3_HD_DIR`, then
 `~/.local/share/s3-native/hd` and its subfolders. If there are several folders with packs, "Grafikpakete" under "Erweitert"
 switches between them. "HD-Boden" there chooses the ground: soft, hard or redesigned. The tiles for the redesigned one are
 read from `~/.local/share/s3-native/hd/ground.bin`. Its settings are in `~/.config/s3-native/s3-launcher.conf`, the output of the game in

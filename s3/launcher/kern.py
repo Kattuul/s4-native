@@ -50,14 +50,14 @@ def _xdg(env: Mapping[str, str], name: str, ersatz: str) -> Path:
 def programm_suchen(wurzel: Path) -> Path:
     """Das gebaute s3play, sonst der Ort, an dem es liegen sollte.
 
-    Gleiche Reihenfolge wie in s3-starten.sh.
+    Von mehreren gebauten Fassungen gilt die neueste, wie in s3-starten.sh.
     """
     ziel = wurzel / "target"
     orte = (
-        ziel / f"{platform.machine()}-unknown-linux-gnu/release/s3play",
         ziel / "release/s3play",
+        ziel / f"{platform.machine()}-unknown-linux-gnu/release/s3play",
     )
-    return next(filter(_ausfuehrbar, orte), orte[0])
+    return max(filter(_ausfuehrbar, orte), key=lambda ort: ort.stat().st_mtime_ns, default=orte[0])
 
 
 def _ausfuehrbar(datei: Path) -> bool:
