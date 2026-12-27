@@ -43,12 +43,14 @@ writable: the game saves into its `Save/` folder. Settings the game keeps in the
 
 - Picture: the original modes 640×480, 800×600 and 1024×768; 16:9 at 1072×600 and 1280×720 with a larger view of the map.
   The menus stay at 800×600. The result is scaled to the window or screen.
+- Graphics: optionally the map at twice the resolution (`--hd`), with larger graphics made on the user's machine; panel and
+  menus are only doubled. Season graphics, a redrawn ground and, experimentally, day and night.
 - Drawing rate: follows the monitor; the game's speed is unaffected.
 - Saves: optional names for the save slots, with a question before overwriting. The save files keep their format.
 - Controls: optional map scrolling with the middle mouse button and the wheel.
 - Not verified: campaigns, multiplayer and movies in widescreen; real monitors above 75 Hz.
 - Launcher: chooses the options and the game folder and starts `s3play`. Its texts are in German. It does not build the game.
-- Not available: picture sizes above 1280×720, GPU rendering, online play, touch control.
+- Not available: a map view larger than 1280×720, GPU rendering, online play, touch control.
 - Constraints: only the GOG edition 1.60 is supported. No game content, translated code or built program may be published.
 
 ## Brand Commitments

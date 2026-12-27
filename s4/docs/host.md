@@ -14,21 +14,43 @@ records what was learned with The Settlers IV.
 | module | |
 |---|---|
 | `lib.rs` | loader, import linking (`World::load_game`), shim registry, `GetProcAddress`/`LoadLibrary` tables |
-| `kernel32.rs` | files (case-insensitive, `C:\S4` = the game directory), heap, threads, events, critical sections, TLS, time, locales, console stubs |
+| `kernel32.rs`, `fs.rs` | files (case-insensitive; the guest sees the game directory as `C:\S3`, by default `C:\S4`), heap, threads, events, critical sections, TLS, time, locales, console stubs |
 | `user32.rs` | windows, message queue, input state, `wsprintf`; the front end posts messages with `post_message` |
-| `gdi.rs`, `text.rs` | bitmaps/DCs, `GetPixel`/`BitBlt`, text with a system font (not the original's GDI glyphs) |
-| `ddraw.rs` | DirectDraw 7 (and v1 `DirectDrawCreate`): system-memory surfaces in guest memory, Lock/Blt/Flip, no Direct3D device |
+| `cursor.rs` | the game's mouse cursors, decoded from its resources and shown by the front end |
+| `gdi.rs`, `text.rs`, `sharptext.rs` | bitmaps/DCs, `GetPixel`/`BitBlt`, text with a system font (not the original's GDI glyphs), a larger copy of the texts for `--hd` |
+| `ddraw.rs`, `ddraw/d3d.rs` | DirectDraw 7 (and v1 `DirectDrawCreate`): system-memory surfaces in guest memory, Lock/Blt/Flip; Direct3D 7 through `s4-gpu`, written for The Settlers IV (`S4_D3D=0` turns it off) |
+| `dinput.rs` | DirectInput mouse and keyboard |
+| `dsound.rs`, `miles.rs`, `cdaudio.rs` | DirectSound and Miles (`mss32`) with a mixer of their own; the CD music from the GOG `Music/TrackNN.ogg` files |
+| `avi.rs` | movies and briefing voice-overs through MCI; the video is decoded by the game's lifted `ir50_32.dll` |
 | `winsock.rs` | Winsock on BSD sockets (LAN) |
+| `dplay.rs` | DirectPlay 4 over the local network |
 | `seh.rs` | `RaiseException`/`RtlUnwind`; C++ exceptions work through the lifted MSVCRT `__CxxFrameHandler`, catch continuations are `GuestJump` panics caught by the owning lifted function |
-| `system.rs`, `audio.rs` | registry (empty), winmm timers, version, oleaut32, shell32; Miles (`mss32`) and Bink (`binkw32`) answered without sound/video |
+| `registry.rs` | a small registry kept in `registry.txt`, used for The Settlers III |
+| `system.rs`, `compat.rs`, `handles.rs`, `audio.rs` | winmm timers, version, oleaut32, shell32 and further calls the games need |
 | `present.rs` | the last primary-surface image for the window front end |
 
 ## Known deviations / open
-* GDI text uses a host font; sound and video are stubs; no real cursors (system cursor shown).
+* GDI text uses a host font, so text is where the pixels differ from the original's on purpose. Which fonts are used is in
+  [docs/LEGAL.md](../../docs/LEGAL.md#third-party-material).
+* x87 transcendental results are correctly rounded; CPU makers' hardware differs from that in the last bit now and then.
+* The game's writable files live in the game directory (as in the original).
 * The lifter treats code addresses it cannot see (function pointers in data, catch continuations) heuristically;
   a missed one shows up as "nothing lifted at <address>" or an unowned `GuestJump` (see `S4_JUMP_TRACE`).
-* Windows and C runtime behaviour comes from the lifted MSVCRT/MSVCP60; kernel32 etc. are re-implemented,
-  so their edge cases are not proven equal to Windows.
+* kernel32 and the other system calls are re-implemented, so their edge cases are not proven equal to Windows.
+
+
+## Traps worth knowing (found by the original project with The Settlers IV)
+
+| Problem | Cause |
+|---|---|
+| Intermittent crash entering a multiplayer match | `setjmp`/`longjmp` in the compression library; the lifter now supports it |
+| Crash when saving | A jump table decoded over real code; blocks now fall through into already-decoded code |
+| LAN discovery found nothing | Windows delivers broadcasts to a UDP socket bound to a unicast address, Linux does not |
+| Camera jumped on right-drag | The game warps the cursor each step and reads the offset; the front end now emulates that |
+| Terrain smeared while scrolling | Overlapping `Blt` on one surface copied forward instead of like `memmove` |
+| Lag and late click sounds | The mixer blocked on a 64 KB pipe while holding its lock |
+| Video silent, then distorted | Bink restarts audio if `AIL_sample_buffer_info` returns nonzero; then a carry bug in the 256-bit arithmetic behind `fsin`/`fcos`/`fpatan` corrupted the FFT tables |
+| Save times two hours off | `GetLocalTime` returned UTC |
 
 ## Non-local jumps (`setjmp`/`longjmp`)
 A match crashed intermittently at the start with "a jump to 0x10003757 found no owner": RTComp uses `setjmp`/`longjmp`

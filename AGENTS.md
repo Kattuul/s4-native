@@ -6,6 +6,8 @@ Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. S
 - Ausschließlich eigene, legal erworbene Spieledateien verwenden.
 - Niemals Installer, Spiel-Binaries, DLLs, Spieldaten, Savegames, Screenshots, Logs oder lokal erzeugten Lift-Code committen.
 - Gebaute `s3play`-Binaries nicht veröffentlichen; siehe `docs/LEGAL.md`.
+- In Dateien, Commits, Pull Requests und Issues nie den Klarnamen des Maintainers verwenden, sondern „Kattuul“ oder „Maintainer“. Auch Commit-Autor, E-Mail-Adresse und lokale Pfade prüfen.
+- Keine Links zu Sitzungen von KI-Werkzeugen in Dateien, Commits oder Pull Requests, auch keine Zeile `Claude-Session:`.
 - Vor jedem Commit Diff und Dateiliste prüfen; externe Veröffentlichung nur mit ausdrücklichem Auftrag.
 
 ## Architektur erhalten
@@ -25,6 +27,6 @@ Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. S
 - Automatisiert geprüft, manuell geprüft und nicht geprüft klar unterscheiden; aus Einzeltests keine Allgemeingültigkeit ableiten.
 - `ROADMAP.md` bei Ziel- oder Umfangsänderungen aktualisieren.
 - Die root-`STATUS.md` ist ausschließlich lokal und darf weder committed noch veröffentlicht werden.
-- Die vorhandene `docs/STATUS.md` ist davon getrennt und bleibt gepflegt.
+- Der veröffentlichte Stand steht in `README.md` (Abschnitt „Status“) und je Ziel in `ROADMAP.md`; beide werden mit jeder Änderung am Funktionsumfang gepflegt.
 - Backup-, Cache- und temporäre Dateien nicht committen.
 - Abschließend gespeicherte Dateien, `git diff --check`, Testergebnisse und Veröffentlichungsgrenzen kontrollieren.

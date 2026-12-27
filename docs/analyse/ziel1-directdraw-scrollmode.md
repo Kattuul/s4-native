@@ -15,7 +15,7 @@ Der Subagent meldete „teilweise abgeschlossen“. Der Hauptagent stuft WP2 gem
 | Ziel `extracted/gog/S3.EXE` | SHA-256 `00a925cfdcfc3349b5d0f3b8a4c312f01b813e363b4464f6f3d6de17804d950b` | Hash vom Hauptagenten mit `sha256sum` erneut geprüft; Aussagen gelten nur für diesen Stand |
 | **HA** – Hauptagenten-Gegenprobe | Lesende `objdump`-, `jq`-, `xxd`-, `sha256sum`- und Git-Aufrufe; Fenster und Ergebnisse in Abschnitt 8 | Stichproben, keine vollständige neue Analyse und keine Laufzeitbeobachtung |
 | **SA** – Subagentenbericht `wp2-directdraw`, Turn 2 | Weitere objdump-Fenster, Greps, Raw-Scans und fünf neue REA-Evidence-IDs | Die neuen REA-Records und die behauptete Turn-Chronologie wurden vom Hauptagenten nicht unabhängig geöffnet beziehungsweise bewiesen |
-| **WP1** | `docs/ziel1-resolution-registry.md`, Commit `7ba513004a771f8ae97c66bf26f4c5681f505d95`, und vorhandene lokale Evidence | Übernommene Grenzen aus WP1 bleiben bestehen |
+| **WP1** | `docs/analyse/ziel1-resolution-registry.md`, Commit `7ba513004a771f8ae97c66bf26f4c5681f505d95`, und vorhandene lokale Evidence | Übernommene Grenzen aus WP1 bleiben bestehen |
 | Vorhandene Evidence | `evidence/ziel1-widescreen-phase1/search-scrollmode.json`, `search-directdraw.json`, `pe-imports-s3exe.json` | Lokal gelesen; Roh-Evidence wird nicht committed |
 
 ### Von SA gemeldete neue REA-Evidence-IDs

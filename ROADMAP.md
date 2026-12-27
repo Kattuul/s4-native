@@ -22,6 +22,8 @@ Terra Renovata („das erneuerte Land“) macht Die Siedler III auf aktuellen Li
 
 **Abnahme:** Nachvollziehbare Herleitung der geänderten Grenzen; korrekte Eingabe auf dem gesamten sichtbaren Bereich; lesbares HUD; kein Stretching/Cropping als Ersatzlösung; 4:3- und Breitbildtests einschließlich Savegame-Laden.
 
+**Stand (27.12.2026):** Breitbild 1072×600 und 1280×720 ist mit `--resolution` umgesetzt, die Menüs bleiben bei 800×600. Mit `--refresh` zeichnet das Spiel in der Rate des Monitors. Offen: größere Kartenausschnitte für WQHD und 4K, Kampagne, Mehrspieler und Filme im Breitbild, Monitore über 75 Hz. Belege: `S3-WIDE`, `S3-REFRESH`.
+
 ## Ziel 2: Optional aktivierbare modernisierte Steuerung
 
 **Angestrebtes Ergebnis:** Ein separat aktivierbares Eingabeschema, das moderne Bedienerwartungen erfüllt, ohne das Originalverhalten zu ersetzen.
@@ -34,6 +36,8 @@ Terra Renovata („das erneuerte Land“) macht Die Siedler III auf aktuellen Li
 
 **Abnahme:** Umschalten zur Laufzeit oder vor dem Start ist dokumentiert; keine Eingaben gehen im Originalmodus verloren; bekannte Cursor- und Right-Drag-Fälle sind regressionsgetestet; die neue Belegung ist vollständig beschrieben.
 
+**Stand (27.12.2026):** Bestandsaufnahme vorhanden (`docs/analyse/`), Kartenbewegung mit mittlerer Taste und Mausrad mit `--mouse-scroll` umgesetzt, Tastenwiederholung behoben. Offen: freie Tastenbelegung, weitere Mausgesten, Touch und Trackpad. Beleg: `S3-MOUSESCROLL`.
+
 ## Ziel 3: GPU-Rendering per Vulkan
 
 **Angestrebtes Ergebnis:** Ein optionaler Vulkan-Pfad mit klar abgegrenztem Verantwortungsbereich und erhaltenem Software-Fallback.
@@ -45,6 +49,8 @@ Terra Renovata („das erneuerte Land“) macht Die Siedler III auf aktuellen Li
 - Bildausgabe und Laufzeit gegen den vorhandenen Softwarepfad vergleichen.
 
 **Abnahme:** Vulkan ist ausdrücklich auswählbar; der Softwarepfad funktioniert unverändert; Resize und Monitorwechsel sind behandelt; Validierungsfehler und Formatabweichungen sind behoben oder dokumentiert; Bildvergleiche und Messbedingungen liegen vor.
+
+**Stand (27.12.2026):** Noch nicht begonnen. Das Spiel zeichnet auf der CPU.
 
 ## Ziel 4: Hochauflösende Grafik und Schrift
 
@@ -107,24 +113,38 @@ Alle drei Ziele leiten ihren Zustand aus der Spieluhr ab. Die projekteigene Ausw
 
 ## Ziel 5: Tag-Nacht-Rhythmus (nur Präsentation)
 
-Angestrebtes Ergebnis: eine optionale, aus der Spieluhr abgeleitete Abdunklung im Render-Pfad. Originalverhalten bleibt Default; Spiellogik, Gastkoordinaten und Savegames bleiben unverändert. Arbeitspakete: Tageszeit-Kurve und Pause-Verhalten festlegen; das in G0 beobachtete Lade-Reset berücksichtigen und über eine optionale eigene Zeitbasis entscheiden; Umsetzung zuerst im Softwarepfad hinter `--day-night`/`S3_DAY_NIGHT` (default aus); Lesbarkeit von HUD, Menüs, Auswahlrahmen und Nebel festlegen; Unit-Tests und Frame-Vergleiche durchführen. Abnahme: ohne Flag pixelgleiche Ausgabe, mit Flag reproduzierbare Bildserie, Spiellogik und Savegames nachweislich unverändert, Evidenz mit Stufe und Grenzen. **[Annahme]** Ein eigener Tag-Nacht-Zyklus des Originals ist im Repo nicht belegt. **[Belegt für die geprüften Ladefälle]** Die Uhr startet dort nach dem Laden bei 0; ein eigener persistenter Zeitstand bleibt offen. **[Stand 27.12.2026]** Als experimentelle Option umgesetzt: Nachts wird nur die Karte dunkler und bläulich, Seitenleiste und Texte bleiben hell, auch mit `--hd`; im Launcher wählbar. Offen bleiben die Abnahme auf echtem Bildschirm und der Savegame-Nachweis (S3-DAYNIGHT).
+Angestrebtes Ergebnis: eine optionale, aus der Spieluhr abgeleitete Abdunklung im Render-Pfad. Originalverhalten bleibt Default; Spiellogik, Gastkoordinaten und Savegames bleiben unverändert. Arbeitspakete: Tageszeit-Kurve und Pause-Verhalten festlegen; das in G0 beobachtete Lade-Reset berücksichtigen und über eine optionale eigene Zeitbasis entscheiden; Umsetzung zuerst im Softwarepfad hinter `--day-night`/`S3_DAY_NIGHT` (default aus); Lesbarkeit von HUD, Menüs, Auswahlrahmen und Nebel festlegen; Unit-Tests und Frame-Vergleiche durchführen. Abnahme: ohne Flag pixelgleiche Ausgabe, mit Flag reproduzierbare Bildserie, Spiellogik und Savegames nachweislich unverändert, Evidenz mit Stufe und Grenzen. **[Annahme]** Ein eigener Tag-Nacht-Zyklus des Originals ist im Repo nicht belegt. **[Belegt für die geprüften Ladefälle]** Die Uhr startet dort nach dem Laden bei 0; ein eigener persistenter Zeitstand bleibt offen.
 
-[Stand 26.12.2026, gekürzte Fassung: Das optionale Präsentationsinkrement ist integriert; 92/92 Rust- und 17/17 Pack-Tests sowie Release-/CLI-Prüfungen bestehen. Roh-Kompositionsproben bestätigen Default-off-Fälle nur im Bereich Uhr 0–776/Sequenz 1–800 und die Tint-Formel an zehn Proben bis Uhr 15000/Faktor 140 (jeweils nur Scene-Wert 0; Alias-Übertragung inferenziell); frühe Intro-/Hauptmenüframes sind in 15 Paarvergleichen byte-identisch. Nicht abgeschlossen sind Map-weite Default-Identität, Spiellogik-Speicherabzüge, reale Präsentation und Save-Bytegleichheit. Der Save-Vergleich ist `inconclusive_low_power` (nur Faktor 254–255, keine Kompositionsprobe); ein aussagekräftiger Test erfordert Speichern bei Uhr ≥ 7000 mit Tint-Nachweis. Details: `EVIDENZREGISTER.md` S3-DAYNIGHT.]
+**Stand (27.12.2026):** Als experimentelle Option umgesetzt: Nachts wird nur die Karte dunkler und bläulich, Seitenleiste und Texte bleiben hell, auch mit `--hd`; im Launcher wählbar. Offen bleiben die Abnahme auf echtem Bildschirm, der Nachweis, dass Spiellogik und Savegames unverändert bleiben, und eine eigene Zeitbasis über das Laden hinweg. Belege: `S3-DAYNIGHT`.
 
 ## Ziel 6: Wechselnde Jahreszeiten (Grafik-Pakete über HD-Mechanik)
 
 Angestrebtes Ergebnis: optionale Saison-Grafikpakete über die vorhandene HD-Pack-Mechanik; die Saison wird aus der Spieluhr abgeleitet. Spiellogische Folgen sind ausdrücklich ausgelagert. Arbeitspakete: Saison-Kurve und Start-Saison festlegen; saisonrelevante Motive inventarisieren; Pack-Format und Fallback-Kette Saison-Paket → normales HD-Paket → Original verdoppelt festlegen; Werkzeug und Laufzeitwechsel mit synthetischen Tests erweitern; Speicherbedarf und Ladezeiten messen. Bestehende Packs müssen weiter funktionieren oder eine klar gemeldete Versionierung erhalten. Abnahme: ohne Saison-Packs/Flag unverändertes Verhalten, mit Packs reproduzierbarer Wechsel an protokollierten Uhrwerten, dokumentierter Fallback, unveränderte Savegames und Spiellogik sowie Evidenz S3-SEASONS. **[Offen]** saisonrelevante Motive, echte Packs, Speicherbedarf und Ladezeiten. In den G0-Ladefällen beginnt die abgeleitete Saison nach dem Reset mit Frühling; eine eigene persistente Zeitbasis bleibt eine Maintainer-Entscheidung.
 
+**Stand (27.12.2026):** Die Mechanik ist mit `--hd-seasons` umgesetzt und mit künstlichen Daten getestet, aber nicht im Spiel. Saisonale Grafiken gibt es noch nicht. Beleg: `S3-SEASONS`.
+
 ## Ziel 7: Manuelle Arbeitersteuerung
 
 Angestrebtes Ergebnis: optionale direkte Befehle an einzelne Siedler/Träger; die Original-KI bleibt Standard. Zuerst sind Savegame- und LAN-Fragen sowie lesendes Reverse-Engineering zu klären, erst danach eine kleine Befehls-Injektion hinter einem eigenen Flag. **[Belegt differenziert]** Die Hooks von `gamestate`/`mousescroll`/`hd`/`wide` lesen während des Laufs nur; `slotmenu.rs` (`--slot-names`) enthält bereits begrenzte Laufzeit-Schreibzugriffe und Gast-Aufrufe für Menü-/Speicherslot-Zustand. Schreibzugriffe auf Einheiten-/Auftragszustand sind davon nicht abgeleitet und bleiben eine gesondert zu prüfende Kategorie. Empfohlen, nicht bewiesen: Befehle als synthetische Original-Eingaben und zunächst nur Einzelspieler. Abnahme: dokumentierte Savegame-/LAN-Entscheidung, RE-Befunde mit Quelle und Grenzen, Originalverhalten als regressionsgetesteter Default, Savegame-Rundlauf und geklärte Veröffentlichungsgrenzen. **[Offen]** Einheitenstrukturen, Auftrags-Funktionen, Savegame-Inhalt und LAN-Langzeitsynchronisation.
 
+**Stand (27.12.2026):** Nur die lesende Vorklärung ist erfolgt (`S3-UNITCONTROL`).
+
 ## Priorisierte Reihenfolge-Empfehlung
 
-1. G0 — Spieluhr semantisch klären und Messgrenzen dokumentieren.
-2. Ziel 5 — Tag-Nacht-Rhythmus als risikoarmes Präsentationsinkrement.
-3. Ziel 6 — Jahreszeiten über die HD-Pack-Mechanik.
-4. Ziel 7 — manuelle Arbeitersteuerung erst nach Savegame-/LAN- und Rechtsklärung; lesende Klärung kann parallel laufen, solange nichts geschrieben wird.
+Die Spieluhr (G0) ist geklärt, Ziel 5 und die Mechanik von Ziel 6 stehen als Optionen. Als Nächstes:
+
+1. Ziel 4 fortsetzen: Neugestaltung mit der Musterszene, eigener Boden und Oberfläche.
+2. Offene Abnahmen nachholen: Ziele 1 und 5 auf echtem Bildschirm, Kampagne und Mehrspieler im Breitbild.
+3. Ziel 7 erst nach Savegame-, LAN- und Rechtsklärung; lesende Klärung kann parallel laufen, solange nichts geschrieben wird.
+
+## Spätere Ziele
+
+Noch ohne Arbeitspakete und Reihenfolge:
+
+- Mehrspieler im LAN prüfen und Online-Spiel ermöglichen
+- Cutscenes verlustfrei hochskalieren
+- Touchscreens und Gesten auf Trackpads
+- Raytracing oder Pathtracing und Lossless Scaling
 
 ## Annahmen vs. Belegtes (Übersicht)
 
@@ -146,7 +166,7 @@ Noch nicht eingeplant; Umfang und Reihenfolge sind offen.
 
 - Vor Implementierungsbeginn den jeweiligen Ist-Zustand und offene Fragen in `EVIDENZREGISTER.md` festhalten.
 - Nach jeder Änderung Tests, manuelle Prüfung und verbleibende Grenzen getrennt ausweisen.
-- `docs/STATUS.md` für den veröffentlichten Projektstatus pflegen; die root-`STATUS.md` bleibt ausschließlich lokal.
+- Den veröffentlichten Stand im README und in den Stand-Absätzen dieser Roadmap pflegen; die root-`STATUS.md` bleibt ausschließlich lokal.
 - Ein Ziel ist erst abgeschlossen, wenn Code, Dokumentation, Regressionstests und Abnahmekriterien gemeinsam erfüllt sind.
 
 ## Ausdrückliche Nicht-Ziele
