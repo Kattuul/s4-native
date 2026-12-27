@@ -1,17 +1,18 @@
-//! `--hd`: the objects on the map (buildings, figures, shadows, player colours) in twice the resolution.
+//! `--hd`: the objects on the map (buildings, figures, shadows, player colours) in twice or three times the resolution.
 //!
 //! The game draws its picture as always; nothing it reads or writes changes. At the hooks around its drawing loops this
 //! module copies what the picture is made of: the ground, the list of objects in drawing order, and the picture once the
-//! objects are on it. The window then puts together a picture of twice the size: the ground, the objects from that list,
-//! and on top every pixel of the game's finished picture that differs from the copied one (selection, texts, messages,
-//! panel), doubled. A picture without such a list (menus, movies) is doubled as a whole.
+//! objects are on it. The window then puts together a picture of `--hd-factor` times the size (2 by default, 3 optional,
+//! AP 4K-02): the ground, the objects from that list, and on top every pixel of the game's finished picture that differs
+//! from the copied one (selection, texts, messages, panel), enlarged. A picture without such a list (menus, movies) is
+//! enlarged as a whole.
 //!
-//! Graphics of twice the size come from pack files made beforehand (`hdpack.rs`); an object without one is drawn from
-//! the game's own graphic, doubled, by the game's rules: then the result is the game's picture, doubled, bit for bit
-//! (`S3_HD_CHECK=1` compares every picture).
+//! Graphics of the factor's size come from pack files made beforehand (`hdpack.rs`); an object without one — including
+//! one whose pack declares another factor — is drawn from the game's own graphic, enlarged by the game's rules: then
+//! the result is the game's picture, enlarged, bit for bit (`S3_HD_CHECK=1` compares every picture).
 //!
 //! Texts come with the frame ([`s4_host::sharptext`]): each is taken off the game's picture first, as far as it is still
-//! there, and drawn on the finished one with the letters of twice the size. The running game draws its texts into a 1-bit
+//! there, and drawn on the finished one with the letters of the factor's size. The running game draws its texts into a 1-bit
 //! bitmap and copies the set bits itself; two more hooks follow that.
 //!
 //! `--day-night` uses the same copied picture, with or without `--hd`, to colour the map and nothing else ([`Scene::colour`]).
@@ -512,14 +513,14 @@ impl Ground {
     }
 }
 
-fn own_ground(path: PathBuf) -> Option<Boden> {
+fn own_ground(path: PathBuf, factor: usize) -> Option<Boden> {
     // S4_PERF_CSV (AP 4K-01): time the ground-tile load; without the variable no clock is read.
     let t = crate::perf::enabled().then(std::time::Instant::now);
     let bytes = std::fs::read(&path);
     let r = bytes
         .as_ref()
         .map_err(|e| e.to_string())
-        .and_then(|b| Boden::neu(b, 2))
+        .and_then(|b| Boden::neu(b, factor))
         .map_err(|e| eprintln!("hd: {}: {e}", path.display()))
         .ok();
     if let Some(t) = t {
@@ -594,6 +595,8 @@ impl Seasons {
 
 /// The window's side: puts the pictures together.
 pub struct Composer {
+    /// How many times as large as the game's picture the composed one is (`--hd-factor`, 2 by default, AP 4K-02).
+    factor: usize,
     /// The colour of the time of day (`--day-night`).
     pub tint: Tint,
     /// The own ground, if there are tiles for it.
@@ -635,6 +638,8 @@ struct Job<'a> {
     s: &'a Scene,
     f: &'a [u32],
     width: usize,
+    /// How many times as large as the game's picture the output is.
+    factor: usize,
     expand: &'a [u32],
     sprites: &'a [Arc<Sprite>],
     large: &'a [Option<Arc<Large>>],
@@ -717,13 +722,13 @@ struct Panel {
 }
 
 impl Panel {
-    fn update(&mut self, texts: &[Placed], whole: Vec<bool>, expand: &[u32]) {
+    fn update(&mut self, texts: &[Placed], whole: Vec<bool>, expand: &[u32], factor: usize) {
         let same = |(a, b): (&Placed, &Placed)| Arc::ptr_eq(&a.text, &b.text) && (a.x, a.y, a.clip) == (b.x, b.y, b.clip);
         if self.whole == whole && self.texts.iter().zip(texts).all(same) {
             return;
         }
         let found = room::find(texts, |i| whole[i]);
-        let small = found.small.map(|(i, size, about)| room::shrink(&texts[i], (size, about), 2, expand));
+        let small = found.small.map(|(i, size, about)| room::shrink(&texts[i], (size, about), factor as i32, expand));
         *self = Panel { texts: texts.to_vec(), whole, found, small };
     }
 
@@ -743,20 +748,24 @@ impl Panel {
     }
 
     /// Draws it, except where something else is to be seen in the `picture` without it.
-    fn put_on(&self, out: &mut [u32], picture: &[u32], (w, h): (u32, u32), expand: &[u32]) {
+    fn put_on(&self, out: &mut [u32], picture: &[u32], (w, h): (u32, u32), expand: &[u32], factor: usize) {
         let Some((p, s)) = self.preview() else { return };
         let (l, t, wide) = (s.at[0], s.at[1], s.at[2] - s.at[0]);
+        let (f, gw) = (factor as i32, w as usize);
         p.each([0, 0, w as i32, h as i32], |i, x, y| {
-            if picture[y as usize * w as usize + x as usize] != expand[p.text.behind[i] as usize] {
+            if picture[y as usize * gw + x as usize] != expand[p.text.behind[i] as usize] {
                 return;
             }
-            for (x, y) in [(2 * x, 2 * y), (2 * x + 1, 2 * y), (2 * x, 2 * y + 1), (2 * x + 1, 2 * y + 1)] {
-                if x < l || y < t || x >= s.at[2] || y >= s.at[3] {
-                    continue;
+            for dy in 0..f {
+                for dx in 0..f {
+                    let (cx, cy) = (f * x + dx, f * y + dy);
+                    if cx < l || cy < t || cx >= s.at[2] || cy >= s.at[3] {
+                        continue;
+                    }
+                    let v = s.pixels[((cy - t) * wide + cx - l) as usize];
+                    let d = &mut out[cy as usize * factor * gw + cx as usize];
+                    *d = mix(*d, v & 0xff_ffff, (v >> 24) + (v >> 31));
                 }
-                let v = s.pixels[((y - t) * wide + x - l) as usize];
-                let d = &mut out[y as usize * 2 * w as usize + x as usize];
-                *d = mix(*d, v & 0xff_ffff, (v >> 24) + (v >> 31));
             }
         });
     }
@@ -788,20 +797,21 @@ fn put_on(out: &mut [u32], (w, h): (u32, u32), texts: &[Placed], seen: &[Vec<boo
 }
 
 impl Composer {
-    /// `ground`: none for the smoothed one if there are large graphics; without them the picture is the game's, doubled.
-    pub fn new(ground: Option<Ground>, dir: PathBuf, seasons: Seasons) -> Composer {
+    /// `ground`: none for the smoothed one if there are large graphics; without them the picture is the game's, enlarged.
+    /// `factor` is how many times as large as the game's picture the composed one is (`--hd-factor`).
+    pub fn new(ground: Option<Ground>, dir: PathBuf, seasons: Seasons, factor: usize) -> Composer {
         let on = |n| std::env::var(n).is_ok_and(|v| v == "1");
         let check = on("S3_HD_CHECK");
-        // S3_HD_CHECK compares every picture with the game's, doubled: no packs and no season packs.
+        // S3_HD_CHECK compares every picture with the game's, enlarged: no packs and no season packs.
         let seasons = if check { Seasons::default() } else { seasons };
         let packs = if check {
             Packs::default()
         } else if seasons.on {
-            Packs::open_seasons(dir, seasons.fixed)
+            Packs::open_seasons(dir, seasons.fixed, factor)
         } else {
-            Packs::open(dir)
+            Packs::open(dir, factor)
         };
-        let own = if check { None } else { std::env::var_os("S3_HD_BODEN").and_then(|p| own_ground(p.into())) };
+        let own = if check { None } else { std::env::var_os("S3_HD_BODEN").and_then(|p| own_ground(p.into(), factor)) };
         CORNERS.store(own.is_some(), Relaxed);
         let ground = match ground {
             _ if check => Ground::Hard,
@@ -813,13 +823,14 @@ impl Composer {
             None if packs.is_empty() => Ground::Hard,
             None => Ground::Soft,
         };
-        Composer { check, own, seasons, waves: on("S3_HD_WELLEN"), trace: on("S3_HD_TRACE"), ..Composer::with(ground, packs) }
+        Composer { check, own, seasons, waves: on("S3_HD_WELLEN"), trace: on("S3_HD_TRACE"), ..Composer::with(ground, packs, factor) }
     }
 
-    fn with(ground: Ground, packs: Packs) -> Composer {
+    fn with(ground: Ground, packs: Packs, factor: usize) -> Composer {
         let expand = (0..=u16::MAX).map(expand).collect();
         let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(1, 8));
         Composer {
+            factor,
             own: None,
             started: std::time::Instant::now(),
             waves: false,
@@ -843,6 +854,11 @@ impl Composer {
 
     fn sharp(&self) -> bool {
         SHARP.load(Relaxed)
+    }
+
+    /// How many times as large as the game's picture the composed one is (`--hd-factor`).
+    pub fn factor(&self) -> usize {
+        self.factor
     }
 
     /// Between the large graphics and the game's picture, doubled.
@@ -939,14 +955,14 @@ impl Composer {
         plain.pixels.copy_from_slice(&f.pixels);
         let seen = take_off(pixels_mut(&mut plain.pixels), (f.w, f.h), texts, &self.expand);
         let size = (f.w, f.h);
-        self.panel.update(texts, whole(pixels(&f.pixels), size, texts, &seen, &self.expand), &self.expand);
+        self.panel.update(texts, whole(pixels(&f.pixels), size, texts, &seen, &self.expand), &self.expand, self.factor);
         self.panel.take_off(pixels_mut(&mut plain.pixels), size, &self.expand);
         let mut out = self.compose(&plain, scene, out);
         // Before the letters: they stay bright, and the map under them does not.
         if let Some(map) = self.night(id) {
             map.colour(&mut out, &plain, self.tint);
         }
-        self.panel.put_on(pixels_mut(&mut out.pixels), pixels(&plain.pixels), size, &self.expand);
+        self.panel.put_on(pixels_mut(&mut out.pixels), pixels(&plain.pixels), size, &self.expand, self.factor);
         put_on(pixels_mut(&mut out.pixels), size, texts, &seen, &self.panel.found.moved, &self.expand);
         self.plain = Some(plain);
         out
@@ -954,12 +970,13 @@ impl Composer {
 
     fn compose(&mut self, f: &Frame, scene: Option<&Scene>, out: Option<Frame>) -> Frame {
         let (w, h) = (f.w as usize, f.h as usize);
-        let bytes = w * h * 16;
+        let k = self.factor;
+        let bytes = w * h * 4 * k * k;
         let mut out = match out {
             Some(o) if o.pixels.len() == bytes => o,
             _ => Frame { w: 0, h: 0, pixels: vec![0; bytes] },
         };
-        (out.w, out.h) = (2 * f.w, 2 * f.h);
+        (out.w, out.h) = (k as u32 * f.w, k as u32 * f.h);
         let src = pixels(&f.pixels);
         let scene = scene.filter(|s| s.on(src, (w, h)));
         for i in self.large.len()..self.sprites.len() {
@@ -972,7 +989,7 @@ impl Composer {
             own = self.ground == Ground::Eigen && self.own.is_some() && !s.corners.e.is_empty();
             plan = self.plan(s, own);
             if let (true, Some(g)) = (own, &mut self.own) {
-                let size = |a: usize| 2 * (s.rect[a + 2] - s.rect[a]) as usize;
+                let size = |a: usize| k * (s.rect[a + 2] - s.rect[a]) as usize;
                 g.stelle(&s.corners, size(0), size(1), self.threads);
                 g.wasser(self.started.elapsed().as_secs_f64());
             }
@@ -982,8 +999,8 @@ impl Composer {
             let (a, dst, z) = unsafe { out.pixels.align_to_mut::<u32>() };
             assert!(a.is_empty() && z.is_empty());
             const BAND: usize = 24;
-            let bands = Mutex::new(dst.chunks_mut(4 * w * BAND).enumerate());
-            let job = scene.map(|s| Job { s, f: src, width: w, expand: &self.expand, sprites: &self.sprites, large: &self.large, own: self.own.as_ref().filter(|_| own), soft: self.ground != Ground::Hard, check: self.check, plan: &plan });
+            let bands = Mutex::new(dst.chunks_mut(k * k * w * BAND).enumerate());
+            let job = scene.map(|s| Job { s, f: src, width: w, factor: k, expand: &self.expand, sprites: &self.sprites, large: &self.large, own: self.own.as_ref().filter(|_| own), soft: self.ground != Ground::Hard, check: self.check, plan: &plan });
             let work = || {
                 let mut rows = Rows::default();
                 loop {
@@ -994,7 +1011,7 @@ impl Composer {
                             let n = j.band(band, y0, &mut rows);
                             wrong.fetch_add(n, Relaxed);
                         }
-                        None => double(band, &src[y0 * w..], w),
+                        None => enlarge(band, &src[y0 * w..], w, k),
                     }
                 }
             };
@@ -1053,15 +1070,15 @@ impl Composer {
     }
 }
 
-/// Each pixel of `src`'s rows twice, in two rows.
-fn double(band: &mut [u32], src: &[u32], w: usize) {
-    for (two, line) in band.chunks_mut(4 * w).zip(src.chunks_exact(w)) {
-        let (a, b) = two.split_at_mut(2 * w);
-        for (d, &p) in a.chunks_exact_mut(2).zip(line) {
-            d[0] = p;
-            d[1] = p;
+/// Each pixel of `src`'s rows `k` times, in `k` rows.
+fn enlarge(band: &mut [u32], src: &[u32], w: usize, k: usize) {
+    for (rows, line) in band.chunks_mut(k * k * w).zip(src.chunks_exact(w)) {
+        for r in 0..k {
+            let row = &mut rows[r * k * w..][..k * w];
+            for (d, &p) in row.chunks_exact_mut(k).zip(line) {
+                d.fill(p);
+            }
         }
-        b.copy_from_slice(a);
     }
 }
 
@@ -1100,15 +1117,21 @@ struct Rows {
     wide: Vec<(usize, Vec<f32>)>,
 }
 
-/// Catmull-Rom weights a quarter of a pixel after the second of four.
-const W: [f32; 4] = [-0.0703125, 0.8671875, 0.2265625, -0.0234375];
+/// Catmull-Rom weights at `t` between the second and third of four points. At `t` = 0.25 and 0.75 these are exactly
+/// the weights the 2× path has always used (`-0.0703125, 0.8671875, 0.2265625, -0.0234375` and their reverse), so the
+/// 2× result stays bit for bit the same; a test checks that.
+fn cr(t: f32) -> [f32; 4] {
+    let (t2, t3) = (t * t, t * t * t);
+    [0.5 * (-t + 2.0 * t2 - t3), 0.5 * (2.0 - 5.0 * t2 + 3.0 * t3), 0.5 * (t + 4.0 * t2 - 3.0 * t3), 0.5 * (-t2 + t3)]
+}
 
 impl Job<'_> {
     /// Draws the output rows of the game's rows from `y0` on; returns how many pixels differ (when checking).
     fn band(&self, band: &mut [u32], y0: usize, rows: &mut Rows) -> usize {
         let (s, w) = (self.s, self.width);
-        double(band, &self.f[y0 * w..], w);
-        let n = band.len() / (4 * w);
+        let k = self.factor;
+        enlarge(band, &self.f[y0 * w..], w, k);
+        let n = band.len() / (k * k * w);
         let [l, t, r, b] = s.rect;
         let (top, bottom) = (t.max(y0 as i32), b.min((y0 + n) as i32));
         if top >= bottom {
@@ -1116,21 +1139,20 @@ impl Job<'_> {
         }
         let (lu, ru) = (l as usize, r as usize);
         if let Some(g) = self.own {
-            for y in 2 * top as usize..2 * bottom as usize {
-                g.zeile(y - 2 * t as usize, &mut band[(y - 2 * y0) * 2 * w..][2 * lu..2 * ru]);
+            for y in k * top as usize..k * bottom as usize {
+                g.zeile(y - k * t as usize, &mut band[(y - k * y0) * k * w..][k * lu..k * ru]);
             }
         } else if self.soft {
             self.soft_ground(band, y0, top, bottom, rows);
         } else {
             for y in top as usize..bottom as usize {
-                let two = &mut band[(y - y0) * 4 * w..][..4 * w];
-                let (a, b) = two.split_at_mut(2 * w);
-                for (d, &p) in a[2 * lu..2 * ru].chunks_exact_mut(2).zip(&s.ground[y * s.stride + lu..]) {
-                    let p = self.expand[p as usize];
-                    d[0] = p;
-                    d[1] = p;
+                let base = k * (y - y0) * k * w;
+                for r in 0..k {
+                    let row = &mut band[base + r * k * w..][..k * w];
+                    for (d, &p) in row[k * lu..k * ru].chunks_exact_mut(k).zip(&s.ground[y * s.stride + lu..]) {
+                        d.fill(self.expand[p as usize]);
+                    }
                 }
-                b[2 * lu..2 * ru].copy_from_slice(&a[2 * lu..2 * ru]);
             }
         }
         for (e, &plan) in s.entries.iter().zip(self.plan) {
@@ -1146,20 +1168,24 @@ impl Job<'_> {
             for y in top as usize..bottom as usize {
                 for x in lu..ru {
                     let p = self.expand[s.drawn[y * s.stride + x] as usize];
-                    let at = (y - y0) * 4 * w + 2 * x;
-                    wrong += [at, at + 1, at + 2 * w, at + 2 * w + 1].iter().filter(|&&i| band[i] != p).count();
+                    let at = k * (y - y0) * k * w + k * x;
+                    for r in 0..k {
+                        for c in 0..k {
+                            wrong += (band[at + r * k * w + c] != p) as usize;
+                        }
+                    }
                 }
             }
         }
         // What the game drew afterwards.
         for y in top as usize..bottom as usize {
-            let two = &mut band[(y - y0) * 4 * w..][..4 * w];
-            let (a, b) = two.split_at_mut(2 * w);
+            let base = k * (y - y0) * k * w;
             let (new, old) = (&self.f[y * w + lu..y * w + ru], &s.drawn[y * s.stride + lu..y * s.stride + ru]);
-            for (((&p, &q), a), b) in new.iter().zip(old).zip(a[2 * lu..].chunks_exact_mut(2)).zip(b[2 * lu..].chunks_exact_mut(2)) {
+            for (i, (&p, &q)) in new.iter().zip(old).enumerate() {
                 if p != self.expand[q as usize] {
-                    a.fill(p);
-                    b.fill(p);
+                    for r in 0..k {
+                        band[base + r * k * w + k * (lu + i)..][..k].fill(p);
+                    }
                 }
             }
         }
@@ -1168,24 +1194,29 @@ impl Job<'_> {
 
     fn soft_ground(&self, band: &mut [u32], y0: usize, top: i32, bottom: i32, rows: &mut Rows) {
         let (s, w) = (self.s, self.width);
+        let k = self.factor;
         let [l, t, r, b] = s.rect;
         let n = (r - l) as usize;
         let clamp = |y: i32| y.clamp(t, b - 1) as usize;
         rows.wide.resize_with(5, || (usize::MAX, Vec::new()));
         rows.wide.iter_mut().for_each(|e| e.0 = usize::MAX);
-        rows.wide.iter_mut().for_each(|e| e.1.resize(6 * n, 0.0));
+        rows.wide.iter_mut().for_each(|e| e.1.resize(3 * k * n, 0.0));
         rows.line.resize(n + 4, 0.0);
         for y in top..bottom {
-            for half in 0..2usize {
-                let at = [y - 2, y - 1, y, y + 1, y + 2].map(clamp);
-                let (four, weights) = if half == 0 { ([at[0], at[1], at[2], at[3]], [W[3], W[2], W[1], W[0]]) } else { ([at[1], at[2], at[3], at[4]], W) };
-                self.soft_row(&mut band[(y as usize - y0) * 4 * w + half * 2 * w + 2 * l as usize..][..2 * n], four, weights, rows, l as usize, n);
+            for sub in 0..k {
+                // Output row k*y + sub samples the game's rows at (k*y + sub + 0.5)/k - 0.5 (pixel centres).
+                let o = k * y as usize + sub;
+                let p = (o as f32 + 0.5) / k as f32 - 0.5;
+                let i = p.floor() as i32;
+                let four = [i - 1, i, i + 1, i + 2].map(clamp);
+                self.soft_row(&mut band[(o - k * y0) * k * w + k * l as usize..][..k * n], four, cr(p - i as f32), rows, l as usize, n);
             }
         }
     }
 
     fn soft_row(&self, out: &mut [u32], four: [usize; 4], weights: [f32; 4], rows: &mut Rows, l: usize, n: usize) {
         let s = self.s;
+        let k = self.factor;
         for y in four {
             let Rows { line, wide } = rows;
             let slot = &mut wide[y % 5];
@@ -1194,22 +1225,26 @@ impl Job<'_> {
             }
             slot.0 = y;
             let src = &s.ground[y * s.stride + l..][..n];
-            for (c, out) in slot.1.chunks_exact_mut(2 * n).enumerate() {
+            for (c, out) in slot.1.chunks_exact_mut(k * n).enumerate() {
                 for (d, &p) in line[2..].iter_mut().zip(src) {
                     *d = (self.expand[p as usize] >> (8 * c) & 255) as f32;
                 }
                 (line[0], line[1]) = (line[2], line[2]);
                 (line[n + 2], line[n + 3]) = (line[n + 1], line[n + 1]);
-                for (o, v) in out.chunks_exact_mut(2).zip(line.windows(5)) {
-                    o[0] = v[0] * W[3] + v[1] * W[2] + v[2] * W[1] + v[3] * W[0];
-                    o[1] = v[1] * W[0] + v[2] * W[1] + v[3] * W[2] + v[4] * W[3];
+                for o in 0..k * n {
+                    // Output column o samples the game's columns at (o + 0.5)/k - 0.5 (pixel centres).
+                    let p = (o as f32 + 0.5) / k as f32 - 0.5;
+                    let i = p.floor() as i32;
+                    let cw = cr(p - i as f32);
+                    let b = (i + 1) as usize;
+                    out[o] = line[b] * cw[0] + line[b + 1] * cw[1] + line[b + 2] * cw[2] + line[b + 3] * cw[3];
                 }
             }
         }
         let [a, b, c, d] = four.map(|y| &rows.wide[y % 5].1[..]);
-        for (k, o) in out.iter_mut().enumerate() {
+        for (j, o) in out.iter_mut().enumerate() {
             let ch = |i: usize| (a[i] * weights[0] + b[i] * weights[1] + c[i] * weights[2] + d[i] * weights[3] + 0.5).clamp(0.0, 255.0) as i32 as u32;
-            *o = ch(k) | ch(k + 2 * n) << 8 | ch(k + 4 * n) << 16 | 0xff00_0000;
+            *o = ch(j) | ch(j + k * n) << 8 | ch(j + 2 * k * n) << 16 | 0xff00_0000;
         }
     }
 
@@ -1227,55 +1262,62 @@ impl Job<'_> {
         if up == n { (h - n, up.min(8), 0) } else { (h - n, (n - up + 8).min(n), up - n) }
     }
 
-    /// An entry from the game's own graphic, by the game's rules, every pixel four times.
+    /// An entry from the game's own graphic, by the game's rules, every pixel `k` times in each direction.
     fn small(&self, band: &mut [u32], y0: usize, top: i32, bottom: i32, e: &Entry) {
         let (s, p, w) = (self.s, &self.sprites[e.sprite as usize], self.width);
+        let k = self.factor;
         let [l, _, r, _] = s.rect;
         let (x, y) = (low((e.x + p.x) as u32), low((e.y + p.y) as u32));
         let (skip, patterned, first) = self.part(e, p.h);
         for row in skip.max(top - y)..p.h.min(bottom - y) {
             let yy = y + row;
-            let two = &mut band[(yy as usize - y0) * 4 * w..][..4 * w];
-            let (up, down) = two.split_at_mut(2 * w);
+            let base = k * (yy as usize - y0) * k * w;
             let pattern = (e.kind == PICTURE && row - skip < patterned).then(|| &s.pattern[(first + row - skip) as usize]);
             for &(column, n, data) in &p.runs[p.rows[row as usize] as usize..p.rows[row as usize + 1] as usize] {
                 let (column, start) = (column as i32, x + column as i32);
-                for k in (l - start).max(0)..(n as i32).min(r - start) {
-                    let at = 2 * (start + k) as usize;
+                for i in (l - start).max(0)..(n as i32).min(r - start) {
+                    let at = k * (start + i) as usize;
                     let v = match e.kind {
                         SHADOW if s.chequered => {
-                            if (start + s.phase + k + yy) & 1 == 0 {
+                            if (start + s.phase + i + yy) & 1 == 0 {
                                 continue;
                             }
                             0
                         }
                         SHADOW => {
-                            for d in up[at..at + 2].iter_mut().chain(&mut down[at..at + 2]) {
-                                *d = self.expand[(pack565(*d) >> 1 & s.masks[0]) as usize];
+                            for r in 0..k {
+                                for d in &mut band[base + r * k * w + at..][..k] {
+                                    *d = self.expand[(pack565(*d) >> 1 & s.masks[0]) as usize];
+                                }
                             }
                             continue;
                         }
-                        COLOUR => s.palettes[e.palette as usize][p.data[data as usize + k as usize] as usize & 255] as u32,
+                        COLOUR => s.palettes[e.palette as usize][p.data[data as usize + i as usize] as usize & 255] as u32,
                         _ => {
-                            let v = p.data[data as usize + k as usize] as u32;
+                            let v = p.data[data as usize + i as usize] as u32;
                             match pattern {
-                                Some(m) if m[((column + k) & 15) as usize] == 0 => continue,
+                                Some(m) if m[((column + i) & 15) as usize] == 0 => continue,
                                 Some(_) => shade(v, &s.few, 3, (e.light >> 5) + 1),
                                 None => shade(v, &s.masks, 5, (e.light >> 3) + 1),
                             }
                         }
                     };
                     let v = self.expand[v as usize];
-                    (up[at], up[at + 1], down[at], down[at + 1]) = (v, v, v, v);
+                    for r in 0..k {
+                        band[base + r * k * w + at..][..k].fill(v);
+                    }
                 }
             }
         }
     }
 
-    /// An entry from the large graphic.
+    /// An entry from the large graphic; the pack's declared factor equals the composer's (`hdpack.rs`), so `g`'s
+    /// output pixels are `k` times the game's.
     fn big(&self, band: &mut [u32], y0: usize, top: i32, bottom: i32, e: &Entry, palette: Option<&[u16; 256]>) {
         let Some(g) = &self.large[e.sprite as usize] else { return };
         let (s, p, w) = (self.s, &self.sprites[e.sprite as usize], self.width);
+        let k = self.factor;
+        let ki = k as i32;
         let [l, _, r, _] = s.rect;
         // `g.x`, `g.y`: where the large graphic starts, in the game's pixels from the entry's position.
         let (x, y) = (low((e.x + p.x) as u32) - p.x + g.x, low((e.y + p.y) as u32) - p.y + g.y);
@@ -1292,19 +1334,19 @@ impl Job<'_> {
                 mix(self.expand[c[at / 255] as usize], self.expand[c[at / 255 + 1] as usize], ((at % 255) * 256 / 255) as u32)
             })
         });
-        for q in (2 * (top - y)).max(0)..(2 * (bottom - y)).min(gh) {
-            let row = (q >> 1) - inset_y;
+        for q in (ki * (top - y)).max(0)..(ki * (bottom - y)).min(gh) {
+            let row = q.div_euclid(ki) - inset_y;
             if !whole && row < skip {
                 continue;
             }
             let pattern = (!whole && e.kind == PICTURE && row - skip < patterned).then(|| &s.pattern[(first + row - skip) as usize]);
             let (from, to) = g.span(q as usize);
-            let (from, to) = ((from as i32).max(2 * (l - x)), (to as i32).min(2 * (r - x)).min(gw));
+            let (from, to) = ((from as i32).max(ki * (l - x)), (to as i32).min(ki * (r - x)).min(gw));
             if from >= to {
                 continue;
             }
-            let line = (2 * y + q) as usize - 2 * y0;
-            let out = &mut band[line * 2 * w + (2 * x + from) as usize..][..(to - from) as usize];
+            let line = (ki * y + q) as usize - k * y0;
+            let out = &mut band[line * k * w + (ki * x + from) as usize..][..(to - from) as usize];
             let base = q as usize * gw as usize;
             let (a, z) = (base + from as usize, base + to as usize);
             if e.kind == SHADOW {
@@ -1317,13 +1359,13 @@ impl Job<'_> {
             }
             let colour = &g.colour()[a..z];
             let clothes = ramp.as_ref().and_then(|ramp| g.clothes().map(|c| (ramp, &c[a..z])));
-            for (k, (d, &v)) in out.iter_mut().zip(colour).enumerate() {
+            for (col, (d, &v)) in out.iter_mut().zip(colour).enumerate() {
                 let alpha = v >> 24;
                 if alpha == 0 {
                     continue;
                 }
                 if let Some(m) = pattern {
-                    if m[(((from + k as i32) >> 1) - inset_x) as usize & 15] == 0 {
+                    if m[((from + col as i32).div_euclid(ki) - inset_x) as usize & 15] == 0 {
                         continue;
                     }
                 }
@@ -1332,7 +1374,7 @@ impl Job<'_> {
                     v = mix(0, v, light * 8 * (light > 1) as u32);
                 }
                 if let Some((ramp, c)) = clothes {
-                    let [bright, share] = c[k];
+                    let [bright, share] = c[col];
                     if share != 0 {
                         v = mix(v, ramp[bright as usize], share as u32 + (share >> 7) as u32);
                     }
@@ -1346,7 +1388,7 @@ impl Job<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hdpack::tests::{Graphic, pack};
+    use crate::hdpack::tests::{Graphic, pack, pack_factor};
 
     const W: usize = 40;
     /// More than two bands.
@@ -1399,7 +1441,7 @@ mod tests {
     fn a_figure_with_empty_clothes_stays_large() {
         let g = |offset, clothes| Graphic { offset, clothes, kind: 1, at: (0, 0), size: (2, 2), pixels: vec![255; if clothes == 0 { 16 } else { 24 }] };
         let sprites = vec![full(COLOUR, 0x48, (0, 0), (0, 0), 0), full(PICTURE, 5, (4, 4), (0, 0), 1), full(PICTURE, 6, (4, 4), (0, 0), 1)];
-        let packs = Packs::from_bytes(10, &pack(&[g(5, 0), g(6, 9)]));
+        let packs = Packs::from_bytes(10, 2, &pack(&[g(5, 0), g(6, 9)]));
         let mut c = composer(Ground::Hard, packs, sprites);
         let s = scene(vec![entry(0, COLOUR, 9, 9), entry(1, PICTURE, 9, 9), entry(0, COLOUR, 9, 9), entry(2, PICTURE, 9, 9)]);
         let _ = c.compose(&frame(&c, &s), Some(&s), None);
@@ -1413,11 +1455,11 @@ mod tests {
     #[test]
     fn the_season_graphics_follow_the_clock() {
         let g = |colour: [u8; 4]| Graphic { offset: 5, clothes: 0, kind: 1, at: (0, 0), size: (1, 1), pixels: colour.to_vec() };
-        let packs = || Packs::from_bytes(10, &pack(&[g([9, 9, 9, 255])])).with_pack(10, Some(Season::Winter), &pack(&[g([1, 2, 3, 255])]));
+        let packs = || Packs::from_bytes(10, 2, &pack(&[g([9, 9, 9, 255])])).with_pack(10, Some(Season::Winter), &pack(&[g([1, 2, 3, 255])]));
         let sprites = || vec![full(PICTURE, 5, (1, 1), (0, 0), 0xffff)];
         let s = scene(vec![entry(0, PICTURE, 9, 9)]);
         let game = |clock: i32| crate::mousescroll::Game { clock, ..Default::default() };
-        let mut c = Composer { sprites: sprites(), threads: 3, seasons: Seasons { on: true, fixed: None, year: season::YEAR }, ..Composer::with(Ground::Hard, packs()) };
+        let mut c = Composer { sprites: sprites(), threads: 3, seasons: Seasons { on: true, fixed: None, year: season::YEAR }, ..Composer::with(Ground::Hard, packs(), 2) };
         let f = frame(&c, &s);
         // At clock 0 (as after loading) it is spring: no spring pack, so the pack without a season applies.
         crate::gamestate::set_test_game(game(0), std::time::Duration::ZERO);
@@ -1435,7 +1477,7 @@ mod tests {
         assert_eq!(c.packs.season(), Some(Season::Winter));
         assert_eq!(c.large[0].as_ref().unwrap().colour(), &[0xff03_0201]);
         // With the graphics off (the default) the clock changes nothing.
-        let mut d = Composer { sprites: sprites(), threads: 3, ..Composer::with(Ground::Hard, packs()) };
+        let mut d = Composer { sprites: sprites(), threads: 3, ..Composer::with(Ground::Hard, packs(), 2) };
         let f2 = frame(&d, &s);
         crate::gamestate::set_test_game(game(3 * season::YEAR / 4), std::time::Duration::ZERO);
         let _ = d.apply(&f2, 1, &[], None);
@@ -1474,7 +1516,11 @@ mod tests {
     }
 
     fn composer(ground: Ground, packs: Packs, sprites: Vec<Arc<Sprite>>) -> Composer {
-        Composer { sprites, threads: 3, ..Composer::with(ground, packs) }
+        composer_k(ground, packs, sprites, 2)
+    }
+
+    fn composer_k(ground: Ground, packs: Packs, sprites: Vec<Arc<Sprite>>, factor: usize) -> Composer {
+        Composer { sprites, threads: 3, ..Composer::with(ground, packs, factor) }
     }
 
     /// The game's picture `drawn`, with something else around the map.
@@ -1485,12 +1531,21 @@ mod tests {
     }
 
     fn doubled(f: &Frame) -> Vec<u32> {
+        enlarged(f, 2)
+    }
+
+    /// The game's picture enlarged `k` times, as the composer without a scene makes it.
+    fn enlarged(f: &Frame, k: usize) -> Vec<u32> {
         let p = pixels(&f.pixels);
-        (0..4 * W * H).map(|i| p[i / (2 * W) / 2 * W + i % (2 * W) / 2]).collect()
+        (0..k * k * W * H).map(|i| p[i / (k * W) / k * W + i % (k * W) / k]).collect()
     }
 
     fn at(f: &Frame, x: usize, y: usize) -> u32 {
-        pixels(&f.pixels)[y * 2 * W + x]
+        at_k(f, x, y, 2)
+    }
+
+    fn at_k(f: &Frame, x: usize, y: usize, k: usize) -> u32 {
+        pixels(&f.pixels)[y * k * W + x]
     }
 
     /// Draws `colour(old)` over a rectangle of the game's picture, as far as it is on the map.
@@ -1587,7 +1642,7 @@ mod tests {
         // 6x4 output pixels: the left half covers, the right half half does.
         let row = [[9, 8, 7, 255], [9, 8, 7, 255], [9, 8, 7, 255], [255, 255, 255, 128], [255, 255, 255, 128], [255, 255, 255, 128]].concat();
         let g = |offset, kind, pixels| Graphic { offset, clothes: 0, kind, at: (1, 1), size: (6, 4), pixels };
-        let packs = Packs::from_bytes(10, &pack(&[g(5, 1, row.repeat(4)), g(6, 0, vec![255; 24])]));
+        let packs = Packs::from_bytes(10, 2, &pack(&[g(5, 1, row.repeat(4)), g(6, 0, vec![255; 24])]));
         // The game's own graphics are bigger, so that a wrong choice shows; the second one sticks out on the left.
         let mut s = scene(vec![entry(1, SHADOW, 20, 20), entry(0, PICTURE, 10, 22), entry(0, PICTURE, 2, 40)]);
         s.ground.fill(0);
@@ -1620,7 +1675,7 @@ mod tests {
             let mut s = scene(vec![entry(0, COLOUR, 10, 10), entry(1, PICTURE, 10, 10)]);
             s.ground.fill(0);
             s.drawn.fill(0);
-            let mut c = composer(Ground::Hard, Packs::from_bytes(10, &file), vec![full(COLOUR, clothes, (1, 1), (0, 0), 21), full(PICTURE, 5, (1, 1), (0, 0), 0xffff)]);
+            let mut c = composer(Ground::Hard, Packs::from_bytes(10, 2, &file), vec![full(COLOUR, clothes, (1, 1), (0, 0), 21), full(PICTURE, 5, (1, 1), (0, 0), 0xffff)]);
             let f = frame(&c, &s);
             let out = c.compose(&f, Some(&s), None);
             // The clothes of another figure: both from the game's own graphics.
@@ -1632,7 +1687,7 @@ mod tests {
     fn what_the_game_draws_afterwards_stays_on_top() {
         let g = Graphic { offset: 5, clothes: 0, kind: 1, at: (0, 0), size: (8, 8), pixels: vec![255; 256] };
         let s = scene(vec![entry(0, PICTURE, 10, 10)]);
-        let mut c = composer(Ground::Soft, Packs::from_bytes(10, &pack(&[g])), vec![full(PICTURE, 5, (4, 4), (0, 0), 0)]);
+        let mut c = composer(Ground::Soft, Packs::from_bytes(10, 2, &pack(&[g])), vec![full(PICTURE, 5, (4, 4), (0, 0), 0)]);
         let mut f = frame(&c, &s);
         f.pixels[4 * (11 * W + 12)..][..4].copy_from_slice(&[1, 2, 3, 255]);
         let out = c.compose(&f, Some(&s), None);
@@ -1722,7 +1777,7 @@ mod tests {
         let g = Graphic { offset: 5, clothes: 0, kind: 1, at: (0, 0), size: (16, 16), pixels: [9, 8, 7, 255].repeat(256) };
         let mut s = scene(vec![entry(0, PICTURE, 10, 10)]);
         draw(&mut s, (10, 10), (8, 8), |_| 0x1234);
-        let mut c = composer(Ground::Hard, Packs::from_bytes(10, &pack(&[g])), vec![full(PICTURE, 5, (8, 8), (0, 0), 0x1234)]);
+        let mut c = composer(Ground::Hard, Packs::from_bytes(10, 2, &pack(&[g])), vec![full(PICTURE, 5, (8, 8), (0, 0), 0x1234)]);
         let mut f = frame(&c, &s);
         let t = write(&c, &mut f, 12, 12, 0xffff);
         let out = c.with_texts(&f, 0, Some(&s), &[t], None);
@@ -1800,5 +1855,158 @@ mod tests {
         assert_eq!([next(&mut c), next(&mut c)], [Ground::Soft, Ground::Hard]);
         c.own = Some(Boden::neu(&crate::boden::tests::kacheln(2), 2).unwrap());
         assert_eq!([next(&mut c), next(&mut c), next(&mut c)], [Ground::Soft, Ground::Eigen, Ground::Hard]);
+    }
+
+    /// The generalized Catmull-Rom weights are bit for bit the old 2× ones at the old phases, so the 2× path is
+    /// unchanged; the test pins the constants the 2× code always used.
+    #[test]
+    fn the_smoothing_weights_match_the_old_ones() {
+        let old: [f32; 4] = [-0.0703125, 0.8671875, 0.2265625, -0.0234375];
+        assert_eq!(cr(0.25).map(f32::to_bits), old.map(f32::to_bits));
+        assert_eq!(cr(0.75).map(f32::to_bits), [old[3], old[2], old[1], old[0]].map(f32::to_bits));
+    }
+
+    #[test]
+    fn without_a_scene_the_picture_is_enlarged_three_times() {
+        let mut c = composer_k(Ground::Soft, Packs::default(), vec![], 3);
+        let f = frame(&c, &scene(vec![]));
+        let out = c.compose(&f, None, None);
+        assert_eq!((out.w, out.h), (3 * W as u32, 3 * H as u32));
+        assert!(pixels(&out.pixels) == enlarged(&f, 3));
+    }
+
+    /// Shadow, player colour and picture at 3×, cut off at every edge of the map and across the bands: every game
+    /// pixel becomes a 3×3 block of what the game's rules give, so the check against the game's picture stays exact.
+    #[test]
+    fn small_graphics_at_three_times_are_drawn_by_the_games_rules() {
+        let sprites = vec![full(SHADOW, 1, (30, 50), (-9, -2), 0), full(COLOUR, 2, (9, 40), (0, 0), 21), full(PICTURE, 3, (12, 30), (3, 5), 0xffff)];
+        let mut s = scene(vec![entry(0, SHADOW, 8, 0), entry(1, COLOUR, 1, 20), entry(2, PICTURE, 25, 35), Entry { light: 127, ..entry(2, PICTURE, 0, 0) }]);
+        draw(&mut s, (-1, -2), (30, 50), |p| p >> 1 & 0x7bef);
+        draw(&mut s, (1, 20), (9, 40), |_| 21 << 11);
+        draw(&mut s, (28, 40), (12, 30), |_| 0xffff);
+        draw(&mut s, (3, 5), (12, 30), |_| 0x7bef);
+        let mut c = composer_k(Ground::Hard, Packs::default(), sprites, 3);
+        c.check = true;
+        let f = frame(&c, &s);
+        let out = c.compose(&f, Some(&s), None);
+        assert_eq!((c.stats.scenes, c.stats.wrong), (1, 0));
+        assert!(pixels(&out.pixels) == enlarged(&f, 3));
+    }
+
+    #[test]
+    fn a_building_site_grows_from_the_bottom_at_three_times() {
+        let mut s = scene(vec![Entry { part: 0x8000, ..entry(0, PICTURE, 10, 10) }]);
+        draw(&mut s, (10, 26), (8, 8), |_| 0xffff);
+        for row in [19, 21, 23, 25] {
+            draw(&mut s, (10, row), (8, 1), |_| 0xffff);
+        }
+        let mut c = composer_k(Ground::Hard, Packs::default(), vec![full(PICTURE, 1, (8, 24), (0, 0), 0xffff)], 3);
+        c.check = true;
+        let f = frame(&c, &s);
+        let out = c.compose(&f, Some(&s), None);
+        assert_eq!(c.stats.wrong, 0);
+        assert!(pixels(&out.pixels) == enlarged(&f, 3));
+    }
+
+    /// A 3× pack graphic replaces the game's own graphic at a 3× composer, and only there: at a 2× composer the same
+    /// pack is not read as native, and the game's own graphic is enlarged instead (the documented fallback).
+    #[test]
+    fn a_large_graphic_applies_only_at_its_own_factor() {
+        let g = |factor: usize| Graphic { offset: 5, clothes: 0, kind: 1, at: (0, 0), size: (2 * factor as u16, 2 * factor as u16), pixels: [9, 8, 7, 255].repeat(4 * factor * factor) };
+        let three = pack_factor(3, &[g(3)]);
+        let sprites = || vec![full(PICTURE, 5, (2, 2), (0, 0), 0x1234)];
+        let mut s = scene(vec![entry(0, PICTURE, 10, 10)]);
+        draw(&mut s, (10, 10), (2, 2), |_| 0x1234);
+        // 3× composer with the 3× pack: the large graphic covers its 6×6 output block.
+        let mut c = composer_k(Ground::Hard, Packs::from_bytes(10, 3, &three), sprites(), 3);
+        let f = frame(&c, &s);
+        let out = c.compose(&f, Some(&s), None);
+        assert!(matches!(c.plan(&s, false)[0], Plan::Large));
+        for y in 30..36 {
+            for x in 30..36 {
+                assert_eq!(at_k(&out, x, y, 3), 0xff07_0809, "{x} {y}");
+            }
+        }
+        assert_ne!(at_k(&out, 36, 30, 3), 0xff07_0809);
+        // 2× composer with the same 3× pack: fallback to the game's own graphic, enlarged 2×.
+        let mut d = composer_k(Ground::Hard, Packs::from_bytes(10, 2, &three), sprites(), 2);
+        let f2 = frame(&d, &s);
+        let out2 = d.compose(&f2, Some(&s), None);
+        assert!(matches!(d.plan(&s, false)[0], Plan::Small));
+        for y in 20..24 {
+            for x in 20..24 {
+                assert_eq!(at_k(&out2, x, y, 2), d.expand[0x1234], "{x} {y}");
+            }
+        }
+        // And a 2× pack at a 3× composer falls back as well, never read as native 3×.
+        let two = pack(&[g(2)]);
+        let mut e = composer_k(Ground::Hard, Packs::from_bytes(10, 3, &two), sprites(), 3);
+        let f3 = frame(&e, &s);
+        let out3 = e.compose(&f3, Some(&s), None);
+        assert!(matches!(e.plan(&s, false)[0], Plan::Small));
+        assert_eq!(at_k(&out3, 30, 30, 3), e.expand[0x1234]);
+    }
+
+    #[test]
+    fn the_soft_ground_at_three_times_keeps_even_areas_and_smooths_edges() {
+        for edge in [false, true] {
+            let mut s = scene(vec![]);
+            for i in 0..W * H {
+                s.ground[i] = if edge && i % W >= 20 { 0xffff } else { 0x4208 };
+            }
+            s.drawn.clone_from(&s.ground);
+            let mut c = composer_k(Ground::Soft, Packs::default(), vec![], 3);
+            let f = frame(&c, &s);
+            let out = c.compose(&f, Some(&s), None);
+            assert_eq!((out.w, out.h), (3 * W as u32, 3 * H as u32));
+            if !edge {
+                assert!(pixels(&out.pixels) == enlarged(&f, 3));
+                continue;
+            }
+            // The same in every row, bands included; new shades only between the areas.
+            let row: Vec<u32> = (0..3 * W).map(|x| at_k(&out, x, 18, 3)).collect();
+            assert!((18..171).all(|y| (0..3 * W).all(|x| at_k(&out, x, y, 3) == row[x])));
+            let red = |x: usize| row[x] & 255;
+            assert_eq!((row[54], row[65]), (c.expand[0x4208], 0xffff_ffff));
+            assert!(red(59) > red(54) && red(59) < red(65), "{row:?}");
+        }
+    }
+
+    #[test]
+    fn the_own_ground_at_three_times_replaces_the_smoothed_one() {
+        use crate::boden::tests::{kacheln, karte};
+        let mut s = scene(vec![]);
+        s.corners = karte((40, 60), (0, 0), |_, _| 0x10);
+        let mut soft = composer_k(Ground::Soft, Packs::default(), vec![], 3);
+        let f = frame(&soft, &s);
+        let soft_out = soft.compose(&f, Some(&s), None);
+        let mut c = composer_k(Ground::Eigen, Packs::default(), vec![], 3);
+        c.own = Some(Boden::neu(&kacheln(3), 3).unwrap());
+        let out = c.compose(&f, Some(&s), None);
+        assert_eq!((out.w, out.h), (3 * W as u32, 3 * H as u32));
+        // On the map the own ground replaces the smoothed one; around the map nothing changes.
+        assert_ne!(at_k(&out, 24, 24, 3), at_k(&soft_out, 24, 24, 3));
+        assert_eq!((at_k(&out, 7, 20, 3), at_k(&out, 110, 20, 3)), (at_k(&soft_out, 7, 20, 3), at_k(&soft_out, 110, 20, 3)));
+    }
+
+    /// Texts at 3×: the small letters are taken off and the large ones drawn, as at 2×.
+    #[test]
+    fn a_large_text_at_three_times_leaves_nothing_of_the_small_one() {
+        let mut c = composer_k(Ground::Hard, Packs::default(), vec![], 3);
+        let (white, back) = (0xffff_ffff, c.expand[0x4208]);
+        let mut f = even(&c, 0x4208);
+        let mut cover = vec![0; 9 * 4];
+        cover[0] = 255;
+        cover[1] = 128;
+        let t = placed(10, 10, sharptext::Text { what: sharptext::What::Letters, w: 2, h: 2, under: vec![0x4208; 4], after: vec![0xffff, 0x4208, 0x4208, 0], behind: Vec::new(), scale: 3, cover, color: 0xffff, shadow: true });
+        for i in 0..4 {
+            let at = (10 + i / 2) * W + 10 + i % 2;
+            pixels_mut(&mut f.pixels)[at] = c.expand[[0xffff, 0x4208, 0x4208, 0][i] as usize];
+        }
+        let out = c.with_texts(&f, 0, None, &[t], None);
+        assert_eq!((out.w, out.h), (3 * W as u32, 3 * H as u32));
+        assert_eq!(at_k(&out, 30, 30, 3), white);
+        assert_eq!(at_k(&out, 31, 30, 3), mix(back, white, 129));
+        assert_eq!(at_k(&out, 30, 31, 3), back);
     }
 }

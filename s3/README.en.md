@@ -94,6 +94,17 @@ and hard ground (and your own, see below); `--hd-ground soft|hard|eigen` (or `S3
 `--filter` or `--scale integer`. Needs the S3.EXE of the GOG edition; after updating from a version without this option or
 without the large texts, run `tools/lift_s3.sh` once more and rebuild.
 
+With `--hd-factor 3` (or `S3_HD_FACTOR=3`; default `2`) the window composes the picture in three times instead of twice
+the size — for 4K with a map section of 1280×720 (AP 4K-02). This needs packs that declare their factor (format `S3HD0002`
+with the factor in the header; `S3HD0001` still means 2 and keeps working unchanged). A pack whose factor does not match
+the setting is not used — a 2× pack is never silently read as a native 3× one — and the game's own graphic applies
+instead, enlarged by the factor; the terminal says so once per pack. The fallback chain per graphic is: the season's pack
+with matching factor, the pack without a season with matching factor, then the game's own graphic enlarged
+(`s3/play/src/hdpack.rs`). Ground, texts, mouse coordinates and pack loading follow the factor as well. So far no 3×
+motif packs exist except a small local proof set (sawmill, carrier, own ground); the general 3× export pipeline is a
+later work package (ROADMAP, goal 4). The launcher does not offer the factor choice yet and filters out `S3_HD_FACTOR`;
+start 3× from the command line for now.
+
 The large graphics are made once, on your computer:
 
 ```sh
@@ -111,7 +122,7 @@ share them.
 With `--hd-seasons` (or `S3_HD_SEASONS=1`; off by default) the graphics can follow the seasons: the packs of the
 current season are taken first from the subfolders `spring`, `summer`, `autumn`, `winter` of the pack folder
 (`tools/hd/make_packs.py ... --season winter` writes there), then the packs without a season, then the game's own
-graphics, doubled; the terminal says which applies. The season is derived from the game's clock
+graphics, enlarged; only packs whose factor matches `--hd-factor` apply; the terminal says which applies. The season is derived from the game's clock
 (`s3/play/src/season.rs`): a year is 16000 clock units by default (`S3_HD_SEASON_YEAR` changes that), a quarter of it
 per season. `S3_HD_SEASON=winter` fixes one season instead, which is useful for trying it out. This is only graphics:
 the game computes as before, and the savegame is not touched. Known limit: in the G0 loading cases the clock was not restored and started at 0, so the derived season was spring until
@@ -168,7 +179,7 @@ the host presses OK. Two instances on one machine find each other too (loopback)
 frame the phases composition/texture upload/render/presentation/total time, CPU deltas (whole process and process minus the window thread, i.e. the guest threads) and memory
 usage, plus the load times of the graphics packs; evaluated with `tools/renderer-probe/analyze_game.py`, details in
 `docs/messgrundlage-4k.en.md`. Without the variable nothing changes.
-With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the doubled original), `S3_HD_TRACE=1` (times
-of the composing, graphics without a large one), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` also saves the picture of twice the size,
-with large and with doubled texts), `S3_HD_WELLEN=1` (the game's waves on the own ground too).
+With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the enlarged original), `S3_HD_TRACE=1` (times
+of the composing, graphics without a large one), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` also saves the picture in the factor's size,
+with large and with enlarged texts), `S3_HD_WELLEN=1` (the game's waves on the own ground too).
 `LIFT_TRACE_CALLS=1` when lifting makes every function print its entry (slow; for finding where a codec fails).

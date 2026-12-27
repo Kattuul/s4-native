@@ -85,7 +85,7 @@ struct App {
     frame: Option<std::sync::Arc<present::Frame>>,
     /// Cached filtered texture frame; invalidated whenever a new guest frame arrives.
     filtered: Option<present::Frame>,
-    /// `--hd`: puts the picture together in twice the size (then no filter).
+    /// `--hd`: puts the picture together `--hd-factor` times as large (2 by default, then no filter).
     hd: Option<hd::Composer>,
     /// `--hd`: the texts on `frame`.
     texts: present::Texts,
@@ -540,7 +540,7 @@ impl App {
 
     /// Output pixels per guest pixel.
     fn factor(&self) -> u32 {
-        if self.hd.is_some() { 2 } else { self.filter.factor() }
+        if let Some(hd) = &self.hd { hd.factor() as u32 } else { self.filter.factor() }
     }
 
     /// Converts guest coordinates to the renderer's (possibly filtered) logical coordinates.
@@ -1426,6 +1426,7 @@ fn main() {
     let mut day_night = std::env::var("S3_DAY_NIGHT").is_ok_and(|v| v == "1");
     let mut refresh = std::env::var("S3_REFRESH").ok();
     let mut hd = std::env::var("S3_HD").is_ok_and(|v| v == "1");
+    let mut hd_factor = std::env::var("S3_HD_FACTOR").ok();
     let mut hd_ground = std::env::var("S3_HD_GROUND").ok();
     let mut hd_text = std::env::var("S3_HD_TEXT").ok();
     let mut hd_seasons = hd::Seasons::from_env();
@@ -1440,6 +1441,7 @@ fn main() {
             "--display" => display_sel = args.next(),
             "--refresh" => refresh = args.next(),
             "--hd" => hd = true,
+            "--hd-factor" => hd_factor = args.next(),
             "--hd-ground" => hd_ground = args.next(),
             "--hd-text" => hd_text = args.next(),
             "--hd-seasons" => hd_seasons.on = true,
@@ -1471,6 +1473,21 @@ fn main() {
     }
     if hd_seasons.on && !hd {
         say!("hd: Jahreszeiten brauchen --hd; --hd-seasons bleibt ohne Wirkung", "hd: season graphics need --hd; --hd-seasons is ignored");
+    }
+    // AP 4K-02: the native enlargement factor of --hd (2 as before, 3 optional). A 2× pack is never read as a native
+    // 3× one; missing 3× graphics fall back as documented in hdpack.rs.
+    let hd_factor = match hd_factor.as_deref().map(|v| v.trim()) {
+        None | Some("") => 2,
+        Some(v) => match v.parse::<usize>() {
+            Ok(f @ (2 | 3)) => f,
+            _ => {
+                say!("unbekannter Wert {v:?} für --hd-factor: möglich sind 2 oder 3", "unknown --hd-factor {v:?}: use 2 or 3");
+                std::process::exit(2);
+            }
+        },
+    };
+    if hd_factor != 2 && !hd {
+        say!("hd: --hd-factor braucht --hd; bleibt ohne Wirkung", "hd: --hd-factor needs --hd; it is ignored");
     }
     let scale = Scale::parse(scale.as_deref().unwrap_or("")).unwrap_or_else(|e| {
         eprintln!("{e}");
@@ -1601,7 +1618,7 @@ fn main() {
     app.follow_refresh();
     app.perf_info("start");
     if hd {
-        app.hd = Some(hd::Composer::new(hd_ground, std::env::var_os("S3_HD_DIR").map_or_else(|| data_dir().join("hd"), Into::into), hd_seasons));
+        app.hd = Some(hd::Composer::new(hd_ground, std::env::var_os("S3_HD_DIR").map_or_else(|| data_dir().join("hd"), Into::into), hd_seasons, hd_factor));
     }
     if mouse_scroll {
         app.scroll = Some((mousescroll::Drag::new(), mousescroll::Wheel::default()));
@@ -1670,7 +1687,7 @@ fn main() {
                 unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20) };
             }
             if large && sharp_text {
-                s4_host::sharptext::enable(2);
+                s4_host::sharptext::enable(hd_factor);
                 // The panel on the left: its frame and the ivy on it reach into the rectangles of the texts.
                 s4_host::text::keep_margin(s4_host::text::Column { sides: (8, 168), margin: 8, least: 0.9 });
             }

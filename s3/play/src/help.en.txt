@@ -1,4 +1,4 @@
-usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|gpu|software|list] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
+usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|gpu|software|list] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-factor 2|3] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
   --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;
                 1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)
   --scale       final SDL scaling mode (default pixelart)
@@ -19,14 +19,22 @@ usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|107
   --mouse-scroll  drag the map with the middle button, scroll it with the wheel (Shift: sideways; env S3_MOUSE_SCROLL=1)
   --day-night   experimental: night falls on the map along the game's own clock, a day takes about 8 minutes;
                 panel and texts stay bright (default off; env S3_DAY_NIGHT=1; S3_DAY_NIGHT_AT=15000 keeps it midnight)
-  --hd          objects on the map in twice the resolution, from packs made with tools/hd/make_packs.py (S3_HD_DIR, default
-                ~/.local/share/s3-native/hd); without packs the game's own, doubled (default off; env S3_HD=1).
+  --hd          objects on the map in --hd-factor times the resolution (2 by default), from packs made with
+                tools/hd/make_packs.py (S3_HD_DIR, default ~/.local/share/s3-native/hd); without a matching pack
+                the game's own graphic, enlarged (default off; env S3_HD=1).
                 Scroll Lock or the menu key switches it off and on, with Shift the ground
+  --hd-factor   2|3: how many times as large --hd composes the picture (default 2; env S3_HD_FACTOR). 3 needs packs
+                that declare factor 3 (format S3HD0002); a pack of another factor is not used — never is a 2× pack
+                read as a native 3× one — and the game's own graphic is enlarged instead. Packs of 3× motifs do not
+                exist yet except for a small local proof set; the general 3× export pipeline is a later work package.
   --hd-ground   soft|hard|eigen: the map's ground with --hd, smoothed (default with packs), doubled, or drawn anew
                 from your own tiles (S3_HD_BODEN=<file>, see s3/README.en.md; env S3_HD_GROUND)
-  --hd-text     sharp|doubled: texts with --hd in twice the resolution (default) or doubled (env S3_HD_TEXT)
+  --hd-text     sharp|doubled: texts with --hd in the factor's resolution (default) or enlarged (env S3_HD_TEXT)
   --hd-seasons  with --hd: season graphics; the packs in S3_HD_DIR/<season>/ (spring, summer, autumn, winter)
-                come first, then the packs without a season, then the game's own, doubled (default off; env S3_HD_SEASONS=1).
+                come first, then the packs without a season, then the game's own graphic, enlarged (default off;
+                env S3_HD_SEASONS=1). Only packs whose declared factor matches --hd-factor apply.
+                The season follows the game's clock (S3_HD_SEASON_YEAR: clock units per year) or is fixed
+                (S3_HD_SEASON=<season>). In the G0 loading cases the clock starts at 0, so spring; see S3-CLOCK for limits.
                 The season follows the game's clock (S3_HD_SEASON_YEAR: clock units per year) or is fixed
                 (S3_HD_SEASON=<season>). In the G0 loading cases the clock starts at 0, so spring; see S3-CLOCK for limits.
   --lang        auto|de|en: the language of these messages and of what --slot-names adds to the save menu, German or English
