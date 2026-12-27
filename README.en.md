@@ -79,7 +79,7 @@ libadwaita and PyGObject; see [s3/launcher/README.md](s3/launcher/README.en.md).
 | Larger graphics (`--hd`) | Work in the GOG edition. Panel and menus are only doubled; ships not seen in the game |
 | Day and night (`--day-night`) | Experimental; checked in automated runs only, not on a real screen |
 | Launcher | Tested with a stand-in for the game; one start of the real game (HD) by hand. A screen reader has not been tried |
-| German and English (launcher, messages of `s3play`) | Both languages tested automatically without the game. Not checked: the real game, including the English lines in the save menu |
+| German and English (launcher, messages of `s3play`) | Both languages tested automatically without the game; English, including the lines in the save menu, by hand with the real game. A screen reader has not been tried |
 | Drawing at the monitor's rate | Measured at 75 Hz on a real monitor, and at 144 Hz only without a window. Not checked: a real monitor above 75 Hz |
 | Original 4:3 modes (640×480, 800×600, 1024×768) | Work, and stay available |
 | Campaign briefings, intro movie, LAN | Reported as working by the original project; not checked again here |

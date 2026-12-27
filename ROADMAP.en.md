@@ -168,9 +168,9 @@ Not scheduled yet; scope and order are open.
 
 **Request:** Launcher and messages of `s3play` in both languages of the repository, German first.
 
-**Status (2026-12-27):** Implemented. The language follows the system and can be chosen in the launcher and with `--lang`. Tested automatically without the game. Evidence: `S3-LAUNCHER`.
+**Status (2026-12-27):** Implemented. The language follows the system and can be chosen in the launcher and with `--lang`. Tested automatically without the game, English also by hand with the real game. Evidence: `S3-LAUNCHER`.
 
-**Still to be checked:** a start with the real game in both languages, the English lines in the save menu, and a screen reader.
+**Still to be checked:** a screen reader.
 
 ## Cross-cutting rules and completion criterion
 

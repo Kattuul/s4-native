@@ -168,9 +168,9 @@ Noch nicht eingeplant; Umfang und Reihenfolge sind offen.
 
 **Wunsch:** Launcher und Meldungen von `s3play` in beiden Sprachen des Repositorys, Deutsch zuerst.
 
-**Stand (27.12.2026):** Umgesetzt. Die Sprache folgt dem System, wählbar im Launcher und mit `--lang`. Automatisiert ohne das Spiel getestet. Belege: `S3-LAUNCHER`.
+**Stand (27.12.2026):** Umgesetzt. Die Sprache folgt dem System, wählbar im Launcher und mit `--lang`. Automatisiert ohne das Spiel getestet, Englisch auch von Hand mit dem echten Spiel. Belege: `S3-LAUNCHER`.
 
-**Noch zu prüfen:** ein Start mit dem echten Spiel in beiden Sprachen, die englischen Zeilen im Speichermenü und ein Screenreader.
+**Noch zu prüfen:** ein Screenreader.
 
 ## Querschnitt und Abschlusskriterium
 
