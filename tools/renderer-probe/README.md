@@ -1,0 +1,60 @@
+# Renderer-Probe (AP 3.6)
+
+**Deutsch** · [English](README.en.md)
+
+Quelltext eines reproduzierbaren Messwerkzeugs für die Bild- und Laufzeitvergleiche an der
+Präsentationsgrenze (`s3play --renderer auto|opengl|vulkan|gpu|software`). Nur der Quelltext
+gehört ins Repository; gebaute Binaries, Logs, Rohbilder und CSVs bleiben außerhalb (Standard:
+`/tmp/renderer-probe`) und werden nicht committet.
+
+## Was es misst
+
+- `info`: aktiver Renderer, SDL-/Video-Treiber, native Texturformate, die nach
+  `renderer.rs::select_frame_format` gewählte Upload-Formatwahl (bevorzugt ABGR8888, sonst
+  XBGR8888) und ob sie nativ ist, VSync-Rücklese, Monitormodus; für `gpu` die SDL_GPU-Geräteinfo.
+- `format`: Upload-/Readback-Nachweis mit synthetischen byte-weisen RGBA-Frames — Gastmuster
+  (Alpha 255), Layout-Muster (Alpha 0/64/128/255, Blendmode NONE) und Alpha-Verlauf über ungerade
+  Breiten (z. B. 7×5, 13×11, 21×9, 640×480). Erwartung: Farben auf allen Backends exakt;
+  ABGR8888 erhält das Alpha-Byte exakt, XBGR8888 ignoriert das vierte Byte; Software konvertiert
+  maskenbasiert farbtreu.
+- `scale`: Skalierungs-Readback (nearest/linear/pixelart/integer, Letterbox bzw. Integer-Scale)
+  mit deterministischem Feature-Muster, flera Framegrößen (8×8, ungerade 13×11, spielnah
+  640×480/800×600/1024×768), Letterbox-Geometrie, absoluter Block-Check bei nearest mit
+  ganzzahligem Faktor und Rohextrakt je Backend zum backend-übergreifenden Vergleich.
+- `resize`: Fenstergrößen-Anfragen (inkl. ungerader Größen) mit Readback je Schritt; protokolliert,
+  welche Größe SDL tatsächlich meldet (unter Wayland entscheidet der Compositor).
+- `bench`: Laufzeitmessung mit identischem Inhalt und identischem Frameformat — Warmup, dann
+  wiederholte Upload-/Render-/Present-Aufrufe, je Frame Update-/Render-/Present-/Gesamtzeit in
+  eine CSV. VSync 0 = rohe Backend-Zeiten, VSync 1 = Pacing; beide werden getrennt gemessen und
+  nie vermischt verglichen.
+
+## Grenzen (stehen in jeder Aussage mit)
+
+- `SDL_RenderReadPixels` liest das aktuelle Render-Ziel (Offscreen-Textur oder Fenster-Backbuffer).
+  Das ist **nicht** mit physischen Monitorpixeln gleichzusetzen; „identische Ausgabe“ bedeutet
+  immer identischen Readback.
+- Xvfb/llvmpipe ist kein Vega-Nachweis: Vor jeder Zahl in den `info`-Logs den Gerät namen prüfen
+  (Referenz: „AMD Radeon RX Vega (RADV VEGA10)“, nicht „llvmpipe“).
+- Sampling-Rundungsdifferenzen (z. B. linear/pixelart bei nicht ganzzahligem Faktor auf Software)
+  sind dokumentiert und von exakt erwarteter Gleichheit unterschieden; `analyze.py` weist beides
+  getrennt aus.
+- Ein Einzelfenster auf einer laufenden Desktop-Session misst unter Compositor-Bedingungen; die
+  Messbedingungen (Fenstergröße, Modus, VSync, Warmup, Läufe) stehen in jedem Log und in
+  `EVIDENZREGISTER.md`.
+
+## Bauen und Ausführen
+
+```sh
+tools/renderer-probe/run.sh [result-dir]     # baut und fährt die ganze Matrix
+python3 tools/renderer-probe/analyze.py [result-dir]   # Vergleiche und Statistiken
+```
+
+Voraussetzungen: eine reale Display-Session (Wayland oder X11) mit der GPU; `vulkan` und `gpu`
+brauchen eine reale Surface. Das Skript findet die SDL3-Header über `pkg-config`, sonst über den
+Homebrew-Präfix (`/home/linuxbrew/.linuxbrew/include`, Referenzsystem Bazzite mit SDL 3.4.22 aus
+Homebrew, Runtime `/usr/lib64/libSDL3.so.0`); `SDL_CFLAGS`/`SDL_LIBS` überschreiben das. Jeder
+Fall läuft als eigener Prozess unter `timeout` mit bereinigter Umgebung
+(`LD_LIBRARY_PATH`/`LD_LIBRARY_PATH_ORIG` entfernt).
+
+Die Ausgabe des Werkzeugs ist reine Diagnoseausgabe (englisch, vgl. AGENTS.md); dieses README
+existiert zweisprachig.

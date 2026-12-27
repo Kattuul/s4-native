@@ -219,8 +219,13 @@ auf (SDL-Vorgabe gilt). Das Warteverhalten des Frontends: Die Hauptschleife wart
 `SDL_WaitEventTimeout` bis zu 4 ms, wenn kein neuer Frame ansteht, sonst 0 ms; gezeichnet wird
 nur der neueste Gast-Frame (`present::newer_than`, newest-frame-only — keine unbounded
 Frontend-Queue), bei unverändertem Bild nur bei `redraw`. Die Swapchain-Tiefe meldet SDL (auf
-dem Referenzsystem Vulkan: 5 Images — Beobachtung, kein Benchmark; Messvergleiche gehören zu
-AP 3.6).
+dem Referenzsystem Vulkan: 5 Images — Beobachtung). Messvergleiche liegen seit AP 3.6 vor
+(`S3-RENDERER-ACCEPT` in `EVIDENZREGISTER.md`): vulkan und gpu pacen bei VSync an auf ≈13,33 ms
+@74,99 Hz (Median der Gesamtzeit, Readback=1); software-VSync ist auf dem Referenzsystem nicht
+aktiv (Setter ok, Readback 0) und aus der Pacing-Wertung ausgeschlossen; opengl meldet Readback=1,
+blockiert in der Probe aber nicht sichtbar im Present — nur als probe-spezifische Beobachtung
+unter Wayland berichtet. Die Bench-Zahlen messen CPU-seitige SDL-Aufrufzeiten, nicht
+GPU-Completion; VSync aus und an wurden getrennt gemessen, nie vermischt.
 
 **Vulkan-Validierung (AP 3.4, Opt-in).** `S4_RENDERER_VALIDATE=1` setzt vor `SDL_Init` — auf dem
 Hauptthread, bevor irgend ein anderer Thread existiert; die Rust-2024-Safety-Begründung steht in

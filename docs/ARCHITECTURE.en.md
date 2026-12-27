@@ -210,8 +210,13 @@ from `SDL_GetRenderVSync`). The previous default behaviour is preserved: VSync o
 the main loop waits with `SDL_WaitEventTimeout` up to 4 ms when no new frame is pending, else
 0 ms; only the newest guest frame is drawn (`present::newer_than`, newest-frame-only — no
 unbounded front-end queue), and an unchanged picture only on `redraw`. The swapchain depth is
-reported by SDL (on the reference system Vulkan: 5 images — an observation, not a benchmark;
-measurement comparisons belong to AP 3.6).
+reported by SDL (on the reference system Vulkan: 5 images — an observation). Measurement
+comparisons exist since AP 3.6 (`S3-RENDERER-ACCEPT` in `EVIDENZREGISTER.en.md`): vulkan and gpu
+pace at VSync on to ≈13.33 ms @74.99 Hz (median of the total time, readback=1); software VSync is
+not active on the reference system (setter ok, readback 0) and is excluded from the pacing
+evaluation; opengl reports readback=1 but does not visibly block in present in the probe —
+reported only as a probe-specific observation under Wayland. The bench numbers measure CPU-side
+SDL call times, not GPU completion; VSync off and on were measured separately, never mixed.
 
 **Vulkan validation (AP 3.4, opt-in).** `S4_RENDERER_VALIDATE=1` sets
 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` before `SDL_Init` — on the main thread, before

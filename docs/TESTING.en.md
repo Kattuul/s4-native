@@ -68,6 +68,14 @@ CI runs all but the `s3-play` and launcher tests, and checks that everything com
 `S4_AUTOCLICK`, `S4_FRAME_DUMP` and `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.en.md)) script the game and capture its picture and
 sound; `tools/headless.sh` runs it on a private display.
 
+**Renderer probe (AP 3.6):** `tools/renderer-probe/run.sh [result-dir]` builds the probe tool against the system SDL3 and runs the
+synthetic image-comparison and runtime matrix on the real display session (one process per case, bounded by `timeout`, cleaned
+environment; results by default under `/tmp/renderer-probe` and not committed). `python3 tools/renderer-probe/analyze.py <result-dir>`
+compares the backends (exact equality vs. documented sampling rounding differences) and computes the bench statistics
+(median/p95/p99, outliers) separately for VSync off and on. Requirements and limits (real surface for vulkan/gpu, readback ≠
+physical monitor pixels, Xvfb/llvmpipe not a GPU proof) are in `tools/renderer-probe/README.en.md`; the reference measurement with
+all conditions and the acceptance matrix is documented in `EVIDENZREGISTER.en.md` (`S3-RENDERER-ACCEPT`).
+
 ## What is not covered
 
 - Only parts of the game have been *played*; there is no whole-game replay comparison against the original.
