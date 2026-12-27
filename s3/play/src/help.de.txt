@@ -6,7 +6,11 @@ Aufruf: s3play [Spielordner] [--resolution auto|keep|640x480|800x600|1024x768|10
   --renderer    SDL-Renderer für die Bildausgabe (Vorgabe auto: wie bisher, SDL_RENDER_DRIVER wird
                 beachtet; Variable S4_RENDERER). Ein erzwungener Renderer, der nicht verfügbar ist,
                 endet mit einer Meldung und Exit-Code 1, statt still auf ein anderes Backend auszuweichen;
-                list: verfügbare Renderer anzeigen und beenden (auch S4_RENDERER=list)
+                bei auto folgt auf einen echten Erzeugungs- oder Present-Fehler ein kontrollierter
+                Wechsel durch die endliche Kette opengl, vulkan, software, mit zweisprachiger Warnung.
+                list: verfügbare Renderer anzeigen und beenden (auch S4_RENDERER=list).
+                S4_RENDERER_TRACE=1 protokolliert den Renderer-Zustand; S4_RENDERER_VALIDATE=1 fordert
+                die Vulkan-Validierungsschicht an (wirkt nur, wenn sie installiert ist)
   --display     Monitor für das Spiel (Vorgabe primary: Hauptmonitor; largest: die meisten Bildpunkte; list: alle anzeigen)
   --refresh     so oft zeichnet das Spiel (Vorgabe auto: so oft wie der Monitor; 60: wie bisher; Variable S3_REFRESH)
   --windowed    startet im Fenster (Vorgabe Vollbild; Alt+Eingabe wechselt)

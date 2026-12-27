@@ -5,8 +5,11 @@ usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|107
   --filter      optional 2x pixel-art pre-upscale (default none; env S4_FILTER)
   --renderer    the SDL renderer that shows the picture (default auto: as before, SDL_RENDER_DRIVER is
                 honoured; env S4_RENDERER). A forced renderer that is unavailable exits with a message
-                and code 1 instead of silently falling back to another backend;
-                list: show the available renderers and exit (also S4_RENDERER=list)
+                and code 1 instead of silently falling back to another backend; with auto a real creation
+                or present error triggers a controlled switch through the finite chain opengl, vulkan,
+                software, with a bilingual warning. list: show the available renderers and exit (also
+                S4_RENDERER=list). S4_RENDERER_TRACE=1 logs the renderer state; S4_RENDERER_VALIDATE=1
+                requests the Vulkan validation layer (only effective when it is installed)
   --display     which monitor to use (default primary; largest: most pixels; list: show all)
   --refresh     how often the game draws (default auto: as often as the monitor refreshes; 60: as before; env S3_REFRESH)
   --windowed    start in a window (default full screen; Alt+Enter switches)

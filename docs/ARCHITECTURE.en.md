@@ -161,6 +161,59 @@ and sets the logical presentation anew when the guest picture size changes. A mo
 Under `S4_RENDERER_TRACE=1` the new output state is logged at these events (window and output size,
 logical presentation, display mode; for Vulkan swapchain image count and surface).
 
+**Error policy and controlled fallback (AP 3.4).** Drawing evaluates the relevant SDL return
+values (`SDL_UpdateTexture`, `SDL_RenderClear`, `SDL_RenderTexture`, `SDL_RenderPresent`, texture
+creation): a failure counts as a consecutive draw error (`FailureGuard`, limit 5); the first
+report of a streak appears bilingually, every failure under `S4_RENDERER_TRACE=1`, and runtime
+errors no longer escalate as `assert`/`panic`. A forced renderer ends at the limit with a clear
+bilingual message and exit code 1 — never a silent fallback (AP 3.2 is preserved). With `auto`,
+a real creation or present error triggers a controlled switch through the finite chain
+`opengl → vulkan → software` (`FALLBACK_ORDER`): each entry at most once, no recursion, bilingual
+warning and logging of the new active renderer; the first `auto` attempt stays NULL so the
+successful default path is unchanged, and mere format hints never switch. When the chain is
+exhausted, the program ends with exit code 1. The policy is unit-tested as pure functions
+(`next_fallback`, `choice_of_name`, `mark_tried`, `FailureGuard`). The test hook
+`S4_RENDERER_INJECT_PRESENT_FAIL=n|a-b` injects present failures for checking; injected failures
+are marked as injection in messages and never as observed errors (device lost / outdated
+swapchain were not observed on the reference system).
+
+**Cleanup/recreation boundary (AP 3.4).** The destruction order is texture → cursor → renderer →
+window (a texture belongs to its renderer, a renderer to its window). The pure state machine
+`Holdings` (`renderer.rs`) mirrors the held resources and makes double destruction, use after
+free and wrong orders impossible by construction (unit-tested including repeated cycles and the
+fallback cycle); `App` routes every destruction through it (`destroy_texture`,
+`destroy_renderer`, `shutdown`, `Drop`). The main loop breaks with the guest's exit code, calls
+`drop(app)` on the window thread and only then ends the process; the error exits also clean up
+in order first. A controlled renderer switch rebuilds texture and renderer on the same window
+(the window stays); under `S4_RENDERER_TRACE=1` create/destroy log the boundary in the flow.
+
+**Frame pacing (AP 3.4).** The result of `SDL_SetRenderVSync` is checked, and under
+`S4_RENDERER_TRACE=1` the actually read state is logged (`vsync wanted=… setter_ok=… readback=…`
+from `SDL_GetRenderVSync`). The previous default behaviour is preserved: VSync on by default,
+`S4_VSYNC=0` does not call the setter (SDL's default applies). The front end's waiting behaviour:
+the main loop waits with `SDL_WaitEventTimeout` up to 4 ms when no new frame is pending, else
+0 ms; only the newest guest frame is drawn (`present::newer_than`, newest-frame-only — no
+unbounded front-end queue), and an unchanged picture only on `redraw`. The swapchain depth is
+reported by SDL (on the reference system Vulkan: 5 images — an observation, not a benchmark;
+measurement comparisons belong to AP 3.6).
+
+**Vulkan validation (AP 3.4, opt-in).** `S4_RENDERER_VALIDATE=1` sets
+`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` before `SDL_Init` — on the main thread, before
+any other thread exists; the Rust 2024 safety argument is documented in
+`renderer::validation_env_setup` — so the loader enables the layer when SDL creates the Vulkan
+instance inside `SDL_CreateRenderer`. Only when the renderer choice is `auto`/`vulkan` and the
+variable is not already set by the user: an existing user setting takes precedence and is never
+overwritten. After `SDL_Init` a read-only loader call (`vkEnumerateInstanceLayerProperties`
+through SDL's own loader, no instance) checks the layer's presence; a missing layer is reported
+bilingually ("no validation takes place") — validation is never claimed without the layer.
+External validation procedure: install the validation layer package or point `VK_LAYER_PATH` at
+a directory with manifest and library, then run `S4_RENDERER_VALIDATE=1 s3play --renderer vulkan`
+(or set `VK_INSTANCE_LAYERS` directly). Limit: SDL registers no debug callback, so validation
+messages do not appear in the log; layer activity is provable through the loader log
+(`VK_LOADER_DEBUG=layer`), not through messages. The project integration exists as an opt-in; a
+layer run with an installed layer was possible on the reference system without a system package
+only via an external `VK_LAYER_PATH`.
+
 **Limits of device selection in SDL.** SDL offers no portable adapter selector:
 `VULKAN_FindPhysicalDevice` (SDL_render_vulkan.c) takes the first device in `vkEnumeratePhysicalDevices`
 order that has graphics and present queues plus the swapchain extension ("first suitable"). A generic

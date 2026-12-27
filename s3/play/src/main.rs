@@ -49,6 +49,19 @@ struct App {
     window: *mut SDL_Window,
     renderer: *mut SDL_Renderer,
     texture: *mut SDL_Texture,
+    /// Pure mirror of which presentation-side resources are held; guards the cleanup/recreation
+    /// boundary against double destruction and use after free (see renderer.rs).
+    holdings: renderer::Holdings,
+    /// The renderer choice the user asked for; a forced choice never falls back (AP 3.2).
+    renderer_requested: Choice,
+    /// Everything tried so far (the initial attempt plus each fallback); bounds the finite chain.
+    renderer_tried: Vec<Choice>,
+    /// Consecutive failed draws; at the limit the failure policy acts (AP 3.4).
+    failures: renderer::FailureGuard,
+    /// VSync wanted (default on, `S4_VSYNC=0` off); re-applied to every new renderer.
+    vsync_wanted: bool,
+    /// `S4_RENDERER_INJECT_PRESENT_FAIL` test hook: injected present failures, never observed ones.
+    injection: renderer::PresentInjection,
     /// The guest screen size, also used for mouse and cursor coordinates.
     /// The presented texture can be larger when a filter is active.
     shown: (u32, u32),
@@ -146,9 +159,13 @@ impl App {
         let title = CString::new(std::env::var("S4_TITLE").unwrap_or_else(|_| "The Settlers III (native)".into())).unwrap();
         // Vollbild wird erst nach der Positionierung auf dem Ziel-Monitor aktiviert.
         let flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-        let (window, renderer) = unsafe {
+        // VSync standardmaessig an (Present an die Monitor-Hz koppeln), S4_VSYNC=0 schaltet ab.
+        let vsync_wanted = std::env::var("S4_VSYNC").map(|v| v != "0").unwrap_or(true);
+        let (window, holdings, tried, renderer, hz) = unsafe {
             let window = SDL_CreateWindow(title.as_ptr(), window_size.0, window_size.1, flags);
             assert!(!window.is_null(), "cannot create a window: {}", sdl_error());
+            let mut holdings = renderer::Holdings::new();
+            let _ = holdings.create(renderer::Resource::Window);
             if display != 0 {
                 let mut b = SDL_Rect { x: 0, y: 0, w: 0, h: 0 };
                 if SDL_GetDisplayBounds(display, &mut b) {
@@ -173,57 +190,66 @@ impl App {
                 }
                 SDL_SetWindowFullscreen(window, true);
             }
-            // Ein erzwungener Renderer, den SDL nicht erzeugen kann, endet mit zweisprachiger
-            // Meldung und Exit-Code 1, statt still auf ein anderes Backend auszuweichen.
-            let renderer = match renderer::create(window, renderer_choice) {
-                Ok(r) => r,
-                Err(e) => {
-                    eprintln!("{e}");
-                    std::process::exit(1);
+            // Renderer-Erzeugung mit kontrollierter Fallback-Kette (AP 3.4): der erste
+            // auto-Versuch bleibt NULL, damit der erfolgreiche Default-Pfad unverändert bleibt.
+            // Ein erzwungener Renderer, den SDL nicht erzeugen kann, endet weiterhin mit
+            // zweisprachiger Meldung und Exit-Code 1, statt still auszuweichen (AP 3.2); bei auto
+            // folgt nach einem echten Erzeugungsfehler die endliche Kette mit Warnung.
+            let mut tried: Vec<Choice> = vec![renderer_choice];
+            let mut attempt = renderer_choice;
+            let renderer = loop {
+                match renderer::create(window, attempt) {
+                    Ok(r) => break r,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        match renderer::next_fallback(renderer_choice, &tried) {
+                            Some(next) => {
+                                say!(
+                                    "Erzeugungsfehler: versuche kontrollierten Fallback auf Renderer {next:?}",
+                                    "creation error: trying controlled fallback to renderer {next:?}"
+                                );
+                                renderer::mark_tried(&mut tried, next);
+                                attempt = next;
+                            }
+                            None => {
+                                if renderer_choice == Choice::Auto {
+                                    say!(
+                                        "kein Renderer der Fallback-Kette ließ sich erzeugen; das Programm endet mit Code 1",
+                                        "no renderer of the fallback chain could be created; the program ends with code 1"
+                                    );
+                                }
+                                if holdings.destroy(renderer::Resource::Window).is_ok() {
+                                    SDL_DestroyWindow(window);
+                                }
+                                std::process::exit(1);
+                            }
+                        }
+                    }
                 }
             };
-            // Der tatsächlich aktive Renderer, damit Default und Launcher-Kette nicht nur vermutet werden.
+            let _ = holdings.create(renderer::Resource::Renderer);
+            // Der tatsächlich aktive Renderer zählt als versucht, damit ein späterer Laufzeit-
+            // Fallback ihn nicht noch einmal beim Namen versucht.
             let active = renderer::name(renderer);
-            say!("Renderer: {active}", "renderer: {active}");
-            // VSync standardmaessig an (Present an die Monitor-Hz koppeln), S4_VSYNC=0 schaltet ab.
-            let vsync = std::env::var("S4_VSYNC").map(|v| v != "0").unwrap_or(true);
-            if vsync {
-                SDL_SetRenderVSync(renderer, 1);
-            }
-            if hz > 0.0 {
-                say!("Bildrate des Monitors: {:.2} Hz, VSync {}", "display refresh rate: {:.2} Hz, vsync {}", hz, on_off(vsync));
-            }
-            let filter_factor = filter.factor() as c_int;
-            SDL_SetRenderLogicalPresentation(renderer, 800 * filter_factor, 600 * filter_factor, scale.presentation());
-            // The texture format contract: the guest's byte-wise RGBA frames go into a streaming
-            // texture of FRAME_FORMAT. When the active renderer does not list that format natively,
-            // SDL does not fail: it silently substitutes a "closest" native format and converts every
-            // upload (SDL_render.c, GetClosestSupportedFormat; colours stay correct because the
-            // conversion is mask-based — checked with an external read-back probe). Make that
-            // deviation visible instead of letting it pass silently.
-            let info = renderer::info(renderer);
-            if !renderer::accepts_frame_format(&info.texture_formats) {
-                say!(
-                    "Hinweis: der Renderer {active:?} führt das Bildformat {} nicht nativ (nativ: {}); SDL ersetzt es still durch ein Ersatzformat und konvertiert bei jedem Upload",
-                    "note: the renderer {active:?} does not list the picture format {} natively (native: {}); SDL silently substitutes another format and converts on every upload",
-                    renderer::format_name(renderer::FRAME_FORMAT),
-                    info.texture_formats.iter().map(|f| renderer::format_name(*f)).collect::<Vec<_>>().join(", ")
-                );
-            }
-            // S4_RENDERER_TRACE=1: the detailed renderer state (debug output, English only).
-            if std::env::var_os("S4_RENDERER_TRACE").is_some() {
-                renderer::trace(&info);
+            if let Some(c) = renderer::choice_of_name(&active) {
+                renderer::mark_tried(&mut tried, c);
             }
             let started = SDL_StartTextInput(window);
             if std::env::var_os("S4_INPUT_TRACE").is_some() {
                 eprintln!("text input started: {started}, active: {}", SDL_TextInputActive(window));
             }
-            (window, renderer)
+            (window, holdings, tried, renderer, hz)
         };
-        App {
+        let mut app = App {
             window,
             renderer,
             texture: null_mut(),
+            holdings,
+            renderer_requested: renderer_choice,
+            renderer_tried: tried,
+            failures: renderer::FailureGuard::new(renderer::DRAW_FAILURE_LIMIT),
+            vsync_wanted,
+            injection: renderer::PresentInjection::from_env(),
             shown: (800, 600),
             scale,
             filter,
@@ -266,6 +292,186 @@ impl App {
             click_moved: Vec::new(),
             click_kind: parse_clicks().1,
             keys: std::env::var("S4_AUTOKEY").ok().map(|v| v.split(';').filter_map(|c| { let (k, t) = c.split_once('@')?; let k = k.trim(); let k = match k.strip_prefix("0x") { Some(h) => u8::from_str_radix(h, 16).ok()?, None => k.parse().ok()? }; Some((k, t.trim().parse().ok()?, 0u8)) }).collect()).unwrap_or_default(),
+        };
+        // Presentation state and reporting for the created renderer (active name, VSync with
+        // checked setter and traced read-back, logical presentation, format note, trace).
+        app.setup_renderer();
+        if hz > 0.0 {
+            say!("Bildrate des Monitors: {:.2} Hz, VSync {}", "display refresh rate: {:.2} Hz, vsync {}", hz, on_off(vsync_wanted));
+        }
+        app
+    }
+
+    /// Applies the presentation state to the current renderer and reports it: the active name,
+    /// VSync as configured (the setter's result is checked and the read-back state is logged under
+    /// S4_RENDERER_TRACE), the logical presentation, the frame-format note and the trace dump.
+    /// Called at start-up and after every controlled renderer switch, so a new backend gets the
+    /// same state and the same reporting (AP 3.4).
+    fn setup_renderer(&mut self) {
+        unsafe {
+            // Der tatsächlich aktive Renderer, damit Default und Launcher-Kette nicht nur vermutet werden.
+            let active = renderer::name(self.renderer);
+            say!("Renderer: {active}", "renderer: {active}");
+            // VSync: der Setter wird nur bei Wunsch aufgerufen (S4_VSYNC=0 lässt SDLs Vorgabe),
+            // sein Ergebnis wird geprüft und der tatsächlich gelesene Zustand protokolliert.
+            let mut set_ok = None;
+            if self.vsync_wanted {
+                set_ok = Some(SDL_SetRenderVSync(self.renderer, 1));
+            }
+            let mut readback = 0;
+            SDL_GetRenderVSync(self.renderer, &mut readback);
+            if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                eprintln!("renderer trace: vsync wanted={} setter_ok={:?} readback={readback}", self.vsync_wanted, set_ok);
+            }
+            if set_ok == Some(false) {
+                say!("VSync ließ sich nicht einschalten (SDL meldet: {})", "vsync could not be enabled (SDL reports: {})", sdl_error());
+            }
+            let filter_factor = self.filter.factor() as c_int;
+            SDL_SetRenderLogicalPresentation(self.renderer, 800 * filter_factor, 600 * filter_factor, self.scale.presentation());
+            // The texture format contract: the guest's byte-wise RGBA frames go into a streaming
+            // texture of FRAME_FORMAT. When the active renderer does not list that format natively,
+            // SDL does not fail: it silently substitutes a "closest" native format and converts every
+            // upload (SDL_render.c, GetClosestSupportedFormat; colours stay correct because the
+            // conversion is mask-based — checked with an external read-back probe). Make that
+            // deviation visible instead of letting it pass silently. Per renderer, so repeated
+            // after a controlled switch.
+            let info = renderer::info(self.renderer);
+            if !renderer::accepts_frame_format(&info.texture_formats) {
+                say!(
+                    "Hinweis: der Renderer {active:?} führt das Bildformat {} nicht nativ (nativ: {}); SDL ersetzt es still durch ein Ersatzformat und konvertiert bei jedem Upload",
+                    "note: the renderer {active:?} does not list the picture format {} natively (native: {}); SDL silently substitutes another format and converts on every upload",
+                    renderer::format_name(renderer::FRAME_FORMAT),
+                    info.texture_formats.iter().map(|f| renderer::format_name(*f)).collect::<Vec<_>>().join(", ")
+                );
+            }
+            // S4_RENDERER_TRACE=1: the detailed renderer state (debug output, English only).
+            if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                renderer::trace(&info);
+            }
+        }
+    }
+
+    /// Destroys the screen texture when held — textures belong to their renderer and go first.
+    fn destroy_texture(&mut self) {
+        if self.holdings.destroy(renderer::Resource::Texture).is_ok() {
+            if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                eprintln!("renderer trace: destroy texture");
+            }
+            unsafe { SDL_DestroyTexture(self.texture) };
+            self.texture = null_mut();
+        }
+    }
+
+    /// Destroys the renderer when held — after its texture (dependency order), never twice.
+    fn destroy_renderer(&mut self) {
+        self.destroy_texture();
+        if self.holdings.destroy(renderer::Resource::Renderer).is_ok() {
+            if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                eprintln!("renderer trace: destroy renderer");
+            }
+            unsafe { SDL_DestroyRenderer(self.renderer) };
+            self.renderer = null_mut();
+        }
+    }
+
+    /// The explicit cleanup boundary (AP 3.4): texture → cursor → renderer → window, each only
+    /// when held, so repeated calls (error exit, Drop) never double-destroy and nothing is used
+    /// after free. Runs on the window thread; trace-logged under S4_RENDERER_TRACE.
+    fn shutdown(&mut self) {
+        self.destroy_texture();
+        if !self.cursor.is_null() {
+            if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                eprintln!("renderer trace: destroy cursor");
+            }
+            unsafe { SDL_DestroyCursor(self.cursor) };
+            self.cursor = null_mut();
+        }
+        self.destroy_renderer();
+        if self.holdings.destroy(renderer::Resource::Window).is_ok() {
+            if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                eprintln!("renderer trace: destroy window");
+            }
+            unsafe { SDL_DestroyWindow(self.window) };
+            self.window = null_mut();
+        }
+    }
+
+    /// The controlled runtime fallback (AP 3.4, `auto` only): after repeated draw failures, tears
+    /// down texture and renderer in dependency order and creates the next backend of the finite
+    /// chain on the same window — with a bilingual warning and the new active renderer logged.
+    /// The loop is bounded by the chain (each entry tried at most once): no endless recursion.
+    /// Returns false when the chain is exhausted or no further backend could be created.
+    fn fallback_renderer(&mut self) -> bool {
+        loop {
+            let Some(next) = renderer::next_fallback(self.renderer_requested, &self.renderer_tried) else {
+                return false;
+            };
+            renderer::mark_tried(&mut self.renderer_tried, next);
+            say!(
+                "wiederholte Zeichenfehler: kontrollierter Wechsel zu Renderer {next:?} (Fallback-Kette, kein stiller Wechsel)",
+                "repeated draw errors: controlled switch to renderer {next:?} (fallback chain, not a silent switch)"
+            );
+            // Cleanup/recreation boundary: texture before renderer; the window stays.
+            self.destroy_texture();
+            self.destroy_renderer();
+            match unsafe { renderer::create(self.window, next) } {
+                Ok(r) => {
+                    self.renderer = r;
+                    let _ = self.holdings.create(renderer::Resource::Renderer);
+                    let active = unsafe { renderer::name(r) };
+                    if let Some(c) = renderer::choice_of_name(&active) {
+                        renderer::mark_tried(&mut self.renderer_tried, c);
+                    }
+                    self.failures.success();
+                    self.setup_renderer();
+                    return true;
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    // Next chain entry; the loop terminates because the chain is finite.
+                }
+            }
+        }
+    }
+
+    /// One failed draw (AP 3.4): `what` names the first SDL call that reported failure, `error`
+    /// its message captured at the failure point (injected failures carry a fixed marking text).
+    /// Counts consecutive failures; the first of a streak is reported bilingually, every failure
+    /// is traced under S4_RENDERER_TRACE. At the limit the policy acts: a forced renderer ends
+    /// with a clear bilingual error and exit code 1 (no silent fallback, AP 3.2); `auto` switches
+    /// through the finite fallback chain and ends with exit code 1 when it is exhausted. Runtime
+    /// errors never escalate as assert/panic.
+    fn draw_failed(&mut self, what: &str, error: &str) {
+        let (first, limit) = self.failures.failure();
+        if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+            eprintln!("renderer trace: draw failed at {what}: {error} (consecutive {})", self.failures.consecutive());
+        }
+        if first {
+            say!("Zeichenfehler bei {what}: {error}", "draw error at {what}: {error}");
+        }
+        if !limit {
+            return;
+        }
+        match self.renderer_requested {
+            Choice::Auto => {
+                if !self.fallback_renderer() {
+                    say!(
+                        "wiederholte Zeichenfehler und kein Renderer der Fallback-Kette ließ sich erzeugen; das Programm endet mit Code 1",
+                        "repeated draw errors and no renderer of the fallback chain could be created; the program ends with code 1"
+                    );
+                    self.shutdown();
+                    std::process::exit(1);
+                }
+            }
+            forced => {
+                say!(
+                    "wiederholte Zeichenfehler ({} in Folge) beim erzwungenen Renderer {forced:?}: {error}; das Programm endet mit Code 1, ohne still auf ein anderes Backend auszuweichen",
+                    "repeated draw errors ({} in a row) on the forced renderer {forced:?}: {error}; the program ends with code 1 rather than silently falling back to another backend",
+                    self.failures.consecutive()
+                );
+                self.shutdown();
+                std::process::exit(1);
+            }
         }
     }
 
@@ -918,18 +1124,42 @@ impl App {
         }
     }
 
+    /// Draws the current frame; a successful draw resets the failure streak, a failed one is
+    /// counted and handled by the policy in [`App::draw_failed`] (AP 3.4).
     fn draw(&mut self) {
+        match self.draw_frame() {
+            Ok(()) => self.failures.success(),
+            Err((what, error)) => self.draw_failed(what, &error),
+        }
+    }
+
+    /// One draw of the current frame. `Err` names the first SDL call that reported failure, with
+    /// SDL's error text captured at that point. The screen texture is (re)created here when
+    /// missing or when the guest picture size changed; a creation failure is a counted error, not
+    /// an assert. The relevant SDL return values (update, clear, render, present) are evaluated.
+    fn draw_frame(&mut self) -> Result<(), (&'static str, String)> {
         unsafe {
             let Some(source) = self.frame.as_ref().cloned() else {
+                // Until the game's first picture (it takes a few seconds to start) show that the
+                // program is alive: a Wayland window is only mapped once it has drawn something.
                 SDL_SetRenderDrawColor(self.renderer, 0x10, 0x14, 0x18, 255);
-                SDL_RenderClear(self.renderer);
+                if !SDL_RenderClear(self.renderer) {
+                    return Err(("clear", sdl_error()));
+                }
                 let t = self.started.elapsed().as_secs_f64();
                 let factor = self.factor() as f32;
                 let (bw, x) = (200.0 * factor, (((t * 0.6).sin() * 0.5 + 0.5) * 600.0 * factor as f64) as f32);
                 SDL_SetRenderDrawColor(self.renderer, 0xc8, 0xa8, 0x50, 255);
-                SDL_RenderFillRect(self.renderer, &SDL_FRect { x, y: 296.0 * factor, w: bw, h: 8.0 * factor });
-                SDL_RenderPresent(self.renderer);
-                return;
+                if !SDL_RenderFillRect(self.renderer, &SDL_FRect { x, y: 296.0 * factor, w: bw, h: 8.0 * factor }) {
+                    return Err(("fill rect", sdl_error()));
+                }
+                if self.injection.inject() {
+                    return Err(("present (injected test failure)", "injected test failure, not an observed error".into()));
+                }
+                if !SDL_RenderPresent(self.renderer) {
+                    return Err(("present", sdl_error()));
+                }
+                return Ok(());
             };
             // Filter only when a new guest frame arrived; exposes and redraws reuse the cache.
             // --day-night also composes anew when the clock has moved the time of day to another colour.
@@ -951,33 +1181,64 @@ impl App {
                     }
                 };
             }
-            let frame = self.filtered.as_ref().unwrap_or(source.as_ref());
+            // Copy out what the draw needs from the composed frame, so the borrow ends before the
+            // texture is recreated through &mut self methods; the pixels stay put meanwhile.
+            let (fw, fh, pixels) = {
+                let frame = self.filtered.as_ref().unwrap_or(source.as_ref());
+                (frame.w, frame.h, frame.pixels.as_ptr())
+            };
             if self.texture.is_null() || self.shown != (source.w, source.h) {
-                if !self.texture.is_null() {
-                    SDL_DestroyTexture(self.texture);
-                }
+                self.destroy_texture();
                 // Frame pixels are byte-wise RGBA; FRAME_FORMAT stores them in memory order R, G, B
                 // on this host (see renderer.rs for the contract and its test).
-                self.texture = SDL_CreateTexture(self.renderer, renderer::FRAME_FORMAT, SDL_TEXTUREACCESS_STREAMING, frame.w as c_int, frame.h as c_int);
-                assert!(!self.texture.is_null(), "cannot create the screen texture: {}", sdl_error());
+                let texture = SDL_CreateTexture(self.renderer, renderer::FRAME_FORMAT, SDL_TEXTUREACCESS_STREAMING, fw as c_int, fh as c_int);
+                if texture.is_null() {
+                    return Err(("texture creation", sdl_error()));
+                }
+                self.texture = texture;
+                let _ = self.holdings.create(renderer::Resource::Texture);
+                if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                    eprintln!("renderer trace: create texture {fw}x{fh}");
+                }
                 self.scale.apply(self.texture);
                 // Input and cursor coordinates stay in guest pixels; only SDL's render
                 // coordinates and the texture use the filtered dimensions.
                 self.shown = (source.w, source.h);
-                SDL_SetRenderLogicalPresentation(self.renderer, frame.w as c_int, frame.h as c_int, self.scale.presentation());
+                SDL_SetRenderLogicalPresentation(self.renderer, fw as c_int, fh as c_int, self.scale.presentation());
             }
             let t0 = std::time::Instant::now();
-            SDL_UpdateTexture(self.texture, null(), frame.pixels.as_ptr() as *const c_void, (frame.w * 4) as c_int);
+            if !SDL_UpdateTexture(self.texture, null(), pixels as *const c_void, (fw * 4) as c_int) {
+                return Err(("texture update", sdl_error()));
+            }
             let t1 = std::time::Instant::now();
             SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 255);
-            SDL_RenderClear(self.renderer);
-            SDL_RenderTexture(self.renderer, self.texture, null(), null());
-            let t2 = std::time::Instant::now();
-            SDL_RenderPresent(self.renderer);
-            if std::env::var_os("S4_DRAW_TRACE").is_some() {
-                eprintln!("draw: guest {}x{} -> texture {}x{}, update {:.1} ms, render {:.1} ms, present {:.1} ms", source.w, source.h, frame.w, frame.h, (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3);
+            if !SDL_RenderClear(self.renderer) {
+                return Err(("clear", sdl_error()));
             }
+            if !SDL_RenderTexture(self.renderer, self.texture, null(), null()) {
+                return Err(("render texture", sdl_error()));
+            }
+            let t2 = std::time::Instant::now();
+            if self.injection.inject() {
+                return Err(("present (injected test failure)", "injected test failure, not an observed error".into()));
+            }
+            if !SDL_RenderPresent(self.renderer) {
+                return Err(("present", sdl_error()));
+            }
+            if std::env::var_os("S4_DRAW_TRACE").is_some() {
+                eprintln!("draw: guest {}x{} -> texture {}x{}, update {:.1} ms, render {:.1} ms, present {:.1} ms", source.w, source.h, fw, fh, (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3);
+            }
+            Ok(())
         }
+    }
+}
+
+impl Drop for App {
+    /// The cleanup boundary also runs when the app is dropped (normal exit after the guest ended,
+    /// or an unwind): texture → cursor → renderer → window, guarded by `holdings` against double
+    /// destruction. Runs on the window thread; the guest thread is parked in `exit_process` then.
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 
@@ -1173,11 +1434,17 @@ fn main() {
         std::process::exit(2)
     });
 
+    // AP 3.4: opt-in Vulkan validation layer. Runs here, before SDL_Init and before the guest
+    // thread is spawned: no other thread exists yet, so the environment write inside is safe
+    // (Rust 2024; the safety argument is documented in renderer::validation_env_setup).
+    let validation = renderer::validation_env_setup(renderer_choice);
     unsafe {
         SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, c"512".as_ptr());
         SDL_SetHint(SDL_HINT_APP_NAME, c"The Settlers III (native)".as_ptr());
         assert!(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS), "SDL_Init failed: {}", sdl_error());
     }
+    // Report the validation state now that the loader can be asked (read-only).
+    renderer::validation_report(&validation);
     audio::register();
     // Monitor auswaehlen (`--display`): list | primary | largest | <index> | <name-teil>
     let all = displays();
@@ -1337,7 +1604,7 @@ fn main() {
         .expect("guest thread");
     let mut typing = autotype::Script::from_env();
     let mut ev = std::mem::MaybeUninit::<SDL_Event>::zeroed();
-    loop {
+    let code = loop {
         unsafe {
             let wait = if app.frame_waiting() { 0 } else { 4 };
             if SDL_WaitEventTimeout(ev.as_mut_ptr(), wait) {
@@ -1355,9 +1622,14 @@ fn main() {
         app.update_cursor();
         app.tick_video();
         if let Some(code) = s4_host::kernel32::exit_code() {
-            std::process::exit(code);
+            break code;
         }
-    }
+    };
+    // The guest has ended (its thread is parked in exit_process): run the explicit cleanup
+    // boundary on the window thread — texture → cursor → renderer → window — before the process
+    // ends, instead of leaving teardown to process exit (AP 3.4).
+    drop(app);
+    std::process::exit(code);
 }
 
 #[cfg(test)]

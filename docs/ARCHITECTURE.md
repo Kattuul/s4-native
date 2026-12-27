@@ -163,6 +163,64 @@ Monitorwechsel (`SDL_EVENT_WINDOW_DISPLAY_CHANGED`) folgt der Bildrate des neuen
 protokolliert (Fenster- und Output-Größe, logische Präsentation, Displaymodus; bei Vulkan
 Swapchain-Image-Count und Surface).
 
+**Fehlerpolitik und kontrollierter Fallback (AP 3.4).** Das Zeichnen wertet die relevanten
+SDL-Rückgabewerte aus (`SDL_UpdateTexture`, `SDL_RenderClear`, `SDL_RenderTexture`,
+`SDL_RenderPresent`, die Texturerzeugung): Ein Fehlschlag zählt als aufeinanderfolgender
+Zeichenfehler (`FailureGuard`, Grenze 5); die erste Meldung einer Serie erscheint zweisprachig,
+jeder Fehler unter `S4_RENDERER_TRACE=1`, und Laufzeitfehler eskalieren nicht mehr als
+`assert`/`panic`. Ein erzwungener Renderer endet am Limit mit klarer zweisprachiger Meldung und
+Exit-Code 1 — nie mit stillem Fallback (AP 3.2 bleibt erhalten). Bei `auto` löst ein echter
+Erzeugungs- oder Present-Fehler einen kontrollierten Wechsel durch die endliche Kette
+`opengl → vulkan → software` aus (`FALLBACK_ORDER`): jedes Glied höchstens einmal, keine
+Rekursion, zweisprachige Warnung und Protokollierung des neuen aktiven Renderers; der erste
+`auto`-Versuch bleibt NULL, damit der erfolgreiche Default-Pfad unverändert bleibt, und bei
+bloßen Format-Hinweisen wird nicht gewechselt. Ist die Kette erschöpft, endet das Programm mit
+Exit-Code 1. Die Policy ist als reine Funktionen unit-getestet (`next_fallback`,
+`choice_of_name`, `mark_tried`, `FailureGuard`). Der Test-Hook
+`S4_RENDERER_INJECT_PRESENT_FAIL=n|a-b` injiziert Present-Fehler zu Prüfzwecken; injizierte
+Fehler sind in Meldungen als Injektion gekennzeichnet und nie als beobachtete Fehler
+(Device Lost / outdated Swapchain wurden auf dem Referenzsystem nicht beobachtet).
+
+**Cleanup-/Recreation-Grenze (AP 3.4).** Die Zerstörreihenfolge ist Textur → Cursor → Renderer →
+Fenster (eine Textur gehört zu ihrem Renderer, ein Renderer zu seinem Fenster). Die reine
+Zustandsmaschine `Holdings` (`renderer.rs`) spiegelt die gehaltenen Ressourcen und macht
+Doppel-Zerstörung, Use-after-free und falsche Reihenfolgen konstruktionsbedingt unmöglich
+(unit-getestet inkl. wiederholter Zyklen und Fallback-Zyklus); `App` führt alle Zerstörungen
+darüber aus (`destroy_texture`, `destroy_renderer`, `shutdown`, `Drop`). Die Hauptschleife
+bricht mit dem Exit-Code des Gastes, ruft `drop(app)` auf dem Fenster-Thread auf und beendet
+erst danach den Prozess; auch die Fehler-Exits räumen vorher geordnet auf. Ein kontrollierter
+Renderer-Wechsel baut Textur und Renderer auf demselben Fenster neu auf (das Fenster bleibt
+bestehen); unter `S4_RENDERER_TRACE=1` protokollieren create/destroy die Grenze im Ablauf.
+
+**Frame-Pacing (AP 3.4).** Das Ergebnis von `SDL_SetRenderVSync` wird geprüft, und unter
+`S4_RENDERER_TRACE=1` wird der tatsächlich gelesene Zustand protokolliert
+(`vsync wanted=… setter_ok=… readback=…` aus `SDL_GetRenderVSync`). Das bisherige
+Default-Verhalten bleibt erhalten: VSync standardmäßig an, `S4_VSYNC=0` ruft den Setter nicht
+auf (SDL-Vorgabe gilt). Das Warteverhalten des Frontends: Die Hauptschleife wartet mit
+`SDL_WaitEventTimeout` bis zu 4 ms, wenn kein neuer Frame ansteht, sonst 0 ms; gezeichnet wird
+nur der neueste Gast-Frame (`present::newer_than`, newest-frame-only — keine unbounded
+Frontend-Queue), bei unverändertem Bild nur bei `redraw`. Die Swapchain-Tiefe meldet SDL (auf
+dem Referenzsystem Vulkan: 5 Images — Beobachtung, kein Benchmark; Messvergleiche gehören zu
+AP 3.6).
+
+**Vulkan-Validierung (AP 3.4, Opt-in).** `S4_RENDERER_VALIDATE=1` setzt vor `SDL_Init` — auf dem
+Hauptthread, bevor irgend ein anderer Thread existiert; die Rust-2024-Safety-Begründung steht in
+`renderer::validation_env_setup` — `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, damit der
+Loader die Schicht aktiviert, wenn SDL in `SDL_CreateRenderer` die Vulkan-Instance erzeugt. Nur
+wenn die Renderer-Wahl `auto`/`vulkan` ist und die Variable nicht bereits vom Nutzer gesetzt
+ist: Eine vorhandene Nutzervorgabe hat Präzedenz und wird nie überschrieben. Nach `SDL_Init`
+prüft ein lesender Loader-Aufruf (`vkEnumerateInstanceLayerProperties` über SDLs eigenen Lader,
+ohne Instance) die Präsenz der Schicht; eine fehlende Schicht wird zweisprachig gemeldet
+(„es findet keine Validierung statt“) — Validierung wird nie ohne Schicht behauptet.
+Externes Validierungsprozedere: Validierungsschicht-Paket installieren oder `VK_LAYER_PATH` auf
+ein Verzeichnis mit Manifest und Bibliothek setzen, dann `S4_RENDERER_VALIDATE=1 s3play
+--renderer vulkan` (oder `VK_INSTANCE_LAYERS` direkt setzen). Grenze: SDL registriert keinen
+Debug-Callback, deshalb erscheinen Validierungsmeldungen nicht im Protokoll; die
+Schicht-Aktivität ist über das Loader-Log (`VK_LOADER_DEBUG=layer`) belegbar, nicht über
+Meldungen. Die Projektintegration ist als Opt-in vorhanden; ein Layer-Lauf mit installierter
+Schicht blieb auf dem Referenzsystem ohne Systempaket nur über einen externen `VK_LAYER_PATH`
+möglich.
+
 **Grenzen der Geräteauswahl in SDL.** SDL bietet keinen portablen Adapter-Selektor:
 `VULKAN_FindPhysicalDevice` (SDL_render_vulkan.c) nimmt das erste Gerät in der Reihenfolge von
 `vkEnumeratePhysicalDevices`, das Graphics- und Present-Queues sowie die Swapchain-Erweiterung

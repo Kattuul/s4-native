@@ -16,7 +16,7 @@ use std::ptr::{null, null_mut};
 
 use sdl3_sys::everything::*;
 
-use crate::lang::tr;
+use crate::lang::{say, tr};
 
 /// How the game's picture is scaled to the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -559,6 +559,362 @@ pub unsafe fn trace_output(window: *mut SDL_Window, renderer: *mut SDL_Renderer,
     }
 }
 
+// --- Robustness: cleanup state, fallback policy, failure bound (AP 3.4) --------------------
+//
+// Everything in this section is pure state and policy — no SDL handles — so the rules the front
+// end runs by are unit-testable. `App` in main.rs mirrors its real handles with them.
+
+/// A presentation-side resource, in dependency order: a texture belongs to its renderer, a
+/// renderer to its window. Teardown must go texture → renderer → window, creation the other way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resource {
+    Texture,
+    Renderer,
+    Window,
+}
+
+/// Which presentation-side resources are currently held. Pure state without SDL handles; `App`
+/// mirrors its real pointers with it so that double destruction and use after free are impossible
+/// by construction, not by convention.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holdings {
+    texture: bool,
+    renderer: bool,
+    window: bool,
+}
+
+impl Holdings {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn holds(&self, r: Resource) -> bool {
+        match r {
+            Resource::Texture => self.texture,
+            Resource::Renderer => self.renderer,
+            Resource::Window => self.window,
+        }
+    }
+
+    /// Marks `r` as created. Error when it is already held (double creation) or its parent is
+    /// missing: a texture needs its renderer, a renderer its window.
+    pub fn create(&mut self, r: Resource) -> Result<(), &'static str> {
+        if self.holds(r) {
+            return Err("resource created twice");
+        }
+        match r {
+            Resource::Texture if !self.renderer => return Err("texture without renderer"),
+            Resource::Renderer if !self.window => return Err("renderer without window"),
+            _ => {}
+        }
+        match r {
+            Resource::Texture => self.texture = true,
+            Resource::Renderer => self.renderer = true,
+            Resource::Window => self.window = true,
+        }
+        Ok(())
+    }
+
+    /// Marks `r` as destroyed. Error when it is not held (double destruction) or a dependent is
+    /// still alive: the renderer while its texture lives, the window while its renderer lives.
+    pub fn destroy(&mut self, r: Resource) -> Result<(), &'static str> {
+        if !self.holds(r) {
+            return Err("resource destroyed twice");
+        }
+        match r {
+            Resource::Renderer if self.texture => return Err("renderer destroyed before its texture"),
+            Resource::Window if self.renderer => return Err("window destroyed before its renderer"),
+            _ => {}
+        }
+        match r {
+            Resource::Texture => self.texture = false,
+            Resource::Renderer => self.renderer = false,
+            Resource::Window => self.window = false,
+        }
+        Ok(())
+    }
+}
+
+/// The controlled fallback order after `auto`: explicit driver names, each tried at most once,
+/// ending with the software path that stays the reference and fallback (AGENTS.md). OpenGL comes
+/// first because it is the observed working default on the reference system; the chain is finite,
+/// so there is no endless recursion. A forced renderer never falls back (AP 3.2).
+pub const FALLBACK_ORDER: [Choice; 3] = [Choice::Opengl, Choice::Vulkan, Choice::Software];
+
+/// The next backend to try after a failure, given the original request and what has been tried so
+/// far (the initial `auto` attempt, which passed no name, counts as tried). `None` means no further
+/// attempt: a forced renderer never falls back, and the chain is exhausted after its last entry.
+pub fn next_fallback(requested: Choice, tried: &[Choice]) -> Option<Choice> {
+    match requested {
+        Choice::Auto => FALLBACK_ORDER.iter().copied().find(|c| !tried.contains(c)),
+        _ => None,
+    }
+}
+
+/// Maps the name of an active SDL renderer to a fallback-chain entry, if it is one. Backends
+/// outside the chain (`gpu`, `opengles2`, ...) are not chain entries and are never re-tried by name.
+pub fn choice_of_name(name: &str) -> Option<Choice> {
+    FALLBACK_ORDER.iter().copied().find(|c| c.driver().is_some_and(|d| d.eq_ignore_ascii_case(name.trim())))
+}
+
+/// Records `c` as tried, unless it already is. Keeps the tried-list free of duplicates so the
+/// fallback chain stays finite and each backend is attempted at most once.
+pub fn mark_tried(tried: &mut Vec<Choice>, c: Choice) {
+    if !tried.contains(&c) {
+        tried.push(c);
+    }
+}
+
+/// How many consecutive failed draws trigger the failure policy before it acts.
+pub const DRAW_FAILURE_LIMIT: u32 = 5;
+
+/// Counts consecutive failed draws and resets on success. Pure policy: below the limit a failure
+/// is reported and the draw is skipped; at the limit the caller acts (controlled fallback for
+/// `auto`, clear error and exit for a forced renderer). Consecutive counting, not a total, so a
+/// recovered renderer is not punished for old errors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FailureGuard {
+    limit: u32,
+    consecutive: u32,
+}
+
+impl FailureGuard {
+    pub fn new(limit: u32) -> Self {
+        FailureGuard { limit: limit.max(1), consecutive: 0 }
+    }
+
+    /// Records one failed draw; returns `(first, limit_reached)` — `first` marks the first failure
+    /// of a streak (for the one bilingual report), `limit_reached` when the policy must act.
+    pub fn failure(&mut self) -> (bool, bool) {
+        self.consecutive += 1;
+        (self.consecutive == 1, self.consecutive >= self.limit)
+    }
+
+    /// Records a successful draw; the streak is over.
+    pub fn success(&mut self) {
+        self.consecutive = 0;
+    }
+
+    pub fn consecutive(&self) -> u32 {
+        self.consecutive
+    }
+}
+
+// --- Vulkan validation layer (AP 3.4, opt-in) ------------------------------------------------
+
+/// The Khronos validation layer `S4_RENDERER_VALIDATE=1` asks for.
+pub const VALIDATION_LAYER: &str = "VK_LAYER_KHRONOS_validation";
+
+/// Whether validation was requested: `S4_RENDERER_VALIDATE` is set and not `0`.
+pub fn validate_requested() -> bool {
+    std::env::var("S4_RENDERER_VALIDATE").is_ok_and(|v| v.trim() != "0" && !v.trim().is_empty())
+}
+
+/// The outcome of [`validation_env_setup`], for the report after SDL is up.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValidationState {
+    /// `S4_RENDERER_VALIDATE` asked for validation.
+    pub requested: bool,
+    /// The renderer choice can create a Vulkan instance (`auto` or `vulkan`).
+    pub applicable: bool,
+    /// This setup set `VK_INSTANCE_LAYERS` itself (it was unset or empty).
+    pub set_by_us: bool,
+    /// The user had set `VK_INSTANCE_LAYERS` already; that value wins and stays untouched.
+    pub user_value: Option<String>,
+}
+
+/// Opt-in for the Vulkan validation layer: when `S4_RENDERER_VALIDATE=1` and the renderer choice
+/// can reach Vulkan, sets `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` so the loader enables
+/// the layer when SDL creates the Vulkan instance inside `SDL_CreateRenderer`. An existing
+/// `VK_INSTANCE_LAYERS` is a user setting and is never overwritten.
+///
+/// Must run on the main thread BEFORE `SDL_Init` and before the guest thread is spawned.
+/// SAFETY (Rust 2024): `std::env::set_var` is unsafe because the process environment is shared
+/// with all threads; at this point in `main` no other thread exists (none spawned yet, SDL not
+/// initialized), so no concurrent environment access is possible. No environment variable is
+/// written anywhere else in the program.
+pub fn validation_env_setup(choice: Choice) -> ValidationState {
+    let requested = validate_requested();
+    let applicable = matches!(choice, Choice::Auto | Choice::Vulkan);
+    let user_value = std::env::var("VK_INSTANCE_LAYERS").ok().filter(|v| !v.trim().is_empty());
+    let mut set_by_us = false;
+    if requested && applicable && user_value.is_none() {
+        // SAFETY: see the function doc — main thread, before SDL_Init and before any thread exists.
+        unsafe { std::env::set_var("VK_INSTANCE_LAYERS", VALIDATION_LAYER) };
+        set_by_us = true;
+    }
+    ValidationState { requested, applicable, set_by_us, user_value }
+}
+
+/// `VkLayerProperties` (vulkan_core.h): `layerName[256]`, `specVersion`, `implementationVersion`,
+/// `description[256]` — 520 bytes, alignment 4 (layout test below).
+#[repr(C)]
+struct VkLayerProperties {
+    layer_name: [u8; 256],
+    spec_version: u32,
+    implementation_version: u32,
+    description: [u8; 256],
+}
+
+/// Whether the Vulkan loader knows a layer of this name, checked read-only through SDL's own
+/// loader (`vkEnumerateInstanceLayerProperties`, reached via `SDL_Vulkan_GetVkGetInstanceProcAddr`
+/// with a null instance — valid for this global command before any instance exists). `None` when
+/// the loader itself is unavailable. No instance is created and no Vulkan state changes.
+pub fn vulkan_layer_present(wanted: &str) -> Option<bool> {
+    unsafe {
+        if !SDL_Vulkan_LoadLibrary(null()) {
+            return None;
+        }
+        let get_proc = SDL_Vulkan_GetVkGetInstanceProcAddr()?;
+        let raw = get_proc(null_mut(), c"vkEnumerateInstanceLayerProperties".as_ptr())?;
+        let enumerate: unsafe extern "system" fn(*mut u32, *mut VkLayerProperties) -> i32 = std::mem::transmute(raw);
+        let mut count: u32 = 0;
+        if enumerate(&mut count, null_mut()) != 0 {
+            return Some(false);
+        }
+        let mut props: Vec<VkLayerProperties> = (0..count)
+            .map(|_| VkLayerProperties { layer_name: [0; 256], spec_version: 0, implementation_version: 0, description: [0; 256] })
+            .collect();
+        if enumerate(&mut count, props.as_mut_ptr()) != 0 {
+            return Some(false);
+        }
+        Some(props.iter().any(|p| {
+            let end = p.layer_name.iter().position(|&b| b == 0).unwrap_or(p.layer_name.len());
+            &p.layer_name[..end] == wanted.as_bytes()
+        }))
+    }
+}
+
+/// Who requests the validation layer, given the setup state: the project opt-in, a user setting
+/// that already includes the layer — or nobody, because a user setting without the layer wins
+/// and suppresses the request (it is never overwritten). `None` when validation was not
+/// requested or the renderer choice cannot reach Vulkan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValidationRequest {
+    OptIn,
+    UserSetting,
+    SuppressedByUser,
+}
+
+/// The pure decision behind [`validation_report`], unit-testable without SDL or the environment.
+pub fn validation_request(state: &ValidationState) -> Option<ValidationRequest> {
+    if !state.requested || !state.applicable {
+        return None;
+    }
+    if state.set_by_us {
+        return Some(ValidationRequest::OptIn);
+    }
+    match &state.user_value {
+        Some(v) if v.split(':').any(|n| n.trim() == VALIDATION_LAYER) => Some(ValidationRequest::UserSetting),
+        Some(_) => Some(ValidationRequest::SuppressedByUser),
+        None => None,
+    }
+}
+
+/// Reports the validation state after `SDL_Init`: bilingually (`say!`) what was requested and
+/// whether the layer is present, and in detail under `S4_RENDERER_TRACE`. A missing layer is
+/// reported as "no validation takes place" — validation is never claimed without the layer; a
+/// real layer run additionally needs the layer installed (or `VK_LAYER_PATH` pointing at it).
+pub fn validation_report(state: &ValidationState) {
+    let trace = std::env::var_os("S4_RENDERER_TRACE").is_some();
+    if trace {
+        eprintln!(
+            "renderer trace: validation requested={} applicable={} set_by_us={} user VK_INSTANCE_LAYERS={:?}",
+            state.requested, state.applicable, state.set_by_us, state.user_value
+        );
+    }
+    match validation_request(state) {
+        None => return,
+        Some(ValidationRequest::SuppressedByUser) => {
+            let v = state.user_value.as_deref().unwrap_or("");
+            say!(
+                "VK_INSTANCE_LAYERS ist bereits auf {v:?} gesetzt; die Nutzervorgabe bleibt unverändert, die Validierungsschicht wird nicht angefordert",
+                "VK_INSTANCE_LAYERS is already set to {v:?}; the user setting stays unchanged, the validation layer is not requested"
+            );
+            if trace {
+                eprintln!("renderer trace: validation layer not requested (user VK_INSTANCE_LAYERS wins)");
+            }
+            return;
+        }
+        Some(ValidationRequest::UserSetting) => {
+            let v = state.user_value.as_deref().unwrap_or("");
+            say!(
+                "VK_INSTANCE_LAYERS ist bereits auf {v:?} gesetzt und enthält die Validierungsschicht; die Nutzervorgabe bleibt unverändert",
+                "VK_INSTANCE_LAYERS is already set to {v:?} and includes the validation layer; the user setting stays unchanged"
+            );
+        }
+        Some(ValidationRequest::OptIn) => {}
+    }
+    match vulkan_layer_present(VALIDATION_LAYER) {
+        Some(true) => {
+            say!(
+                "Vulkan-Validierung: Schicht {VALIDATION_LAYER} ist vorhanden und wird über VK_INSTANCE_LAYERS angefordert",
+                "vulkan validation: layer {VALIDATION_LAYER} is present and requested via VK_INSTANCE_LAYERS"
+            );
+            if trace {
+                eprintln!("renderer trace: validation layer {VALIDATION_LAYER} present: true");
+            }
+        }
+        Some(false) => {
+            say!(
+                "S4_RENDERER_VALIDATE=1, aber die Vulkan-Validierungsschicht {VALIDATION_LAYER} ist nicht installiert; es findet keine Validierung statt (Validierungsschicht-Paket installieren oder VK_LAYER_PATH auf ihr Verzeichnis setzen)",
+                "S4_RENDERER_VALIDATE=1, but the Vulkan validation layer {VALIDATION_LAYER} is not installed; no validation takes place (install the validation layer package or point VK_LAYER_PATH at its directory)"
+            );
+            if trace {
+                eprintln!("renderer trace: validation layer {VALIDATION_LAYER} present: false");
+            }
+        }
+        None => {
+            say!(
+                "S4_RENDERER_VALIDATE=1, aber der Vulkan-Lader ließ sich nicht laden; die Validierung konnte nicht geprüft werden",
+                "S4_RENDERER_VALIDATE=1, but the Vulkan loader could not be loaded; validation could not be checked"
+            );
+        }
+    }
+}
+
+// --- Injected present failures (test hook, never an observed error) ---------------------------
+
+/// Test hook `S4_RENDERER_INJECT_PRESENT_FAIL`: makes selected `SDL_RenderPresent` calls report a
+/// failure that never happened — an INJECTED error to exercise the failure policy, never an
+/// observed one (device lost / outdated swapchain have not been observed on the reference system).
+/// Value: a 1-based present number `n` or an inclusive range `a-b`, counted process-wide.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PresentInjection {
+    first: u32,
+    last: u32,
+    seen: u32,
+}
+
+impl PresentInjection {
+    pub fn from_env() -> Self {
+        Self::parse(&std::env::var("S4_RENDERER_INJECT_PRESENT_FAIL").unwrap_or_default())
+    }
+
+    /// Parses the hook value; anything unusable means "off".
+    pub fn parse(s: &str) -> Self {
+        let s = s.trim();
+        if s.is_empty() || s == "0" {
+            return Self::default();
+        }
+        let (a, b) = s.split_once('-').unwrap_or((s, s));
+        match (a.trim().parse::<u32>(), b.trim().parse::<u32>()) {
+            (Ok(a), Ok(b)) if a >= 1 && b >= a => PresentInjection { first: a, last: b, seen: 0 },
+            _ => Self::default(),
+        }
+    }
+
+    pub fn active(&self) -> bool {
+        self.first != 0
+    }
+
+    /// Counts one present; true when this one is injected to fail.
+    pub fn inject(&mut self) -> bool {
+        self.seen += 1;
+        self.active() && self.seen >= self.first && self.seen <= self.last
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -701,5 +1057,203 @@ mod tests {
         // Vulkan spec packing: 1.4.363 = (1 << 22) | (4 << 12) | 363.
         assert_eq!(decode_api_version((1 << 22) | (4 << 12) | 363), (1, 4, 363));
         assert_eq!(decode_api_version(0), (0, 0, 0));
+    }
+
+    #[test]
+    fn holdings_lifecycle_and_order() {
+        // Full lifecycle in dependency order: create window → renderer → texture, destroy back.
+        let mut h = Holdings::new();
+        assert!(!h.holds(Resource::Window));
+        assert_eq!(h.create(Resource::Texture), Err("texture without renderer"));
+        assert_eq!(h.create(Resource::Renderer), Err("renderer without window"));
+        assert_eq!(h.create(Resource::Window), Ok(()));
+        assert_eq!(h.create(Resource::Window), Err("resource created twice"));
+        assert_eq!(h.create(Resource::Renderer), Ok(()));
+        assert_eq!(h.create(Resource::Texture), Ok(()));
+        assert_eq!(h.create(Resource::Texture), Err("resource created twice"));
+        // Teardown must go texture → renderer → window; the reverse is refused.
+        assert_eq!(h.destroy(Resource::Window), Err("window destroyed before its renderer"));
+        assert_eq!(h.destroy(Resource::Renderer), Err("renderer destroyed before its texture"));
+        assert_eq!(h.destroy(Resource::Texture), Ok(()));
+        assert_eq!(h.destroy(Resource::Texture), Err("resource destroyed twice"));
+        assert_eq!(h.destroy(Resource::Renderer), Ok(()));
+        assert_eq!(h.destroy(Resource::Window), Ok(()));
+        assert_eq!(h, Holdings::new());
+        assert_eq!(h.destroy(Resource::Window), Err("resource destroyed twice"));
+    }
+
+    #[test]
+    fn holdings_repeated_cycles_and_fallback() {
+        // Repeated creation/destruction (recreation) never double-destroys or uses after free.
+        let mut h = Holdings::new();
+        for _ in 0..10 {
+            assert_eq!(h.create(Resource::Window), Ok(()));
+            assert_eq!(h.create(Resource::Renderer), Ok(()));
+            assert_eq!(h.create(Resource::Texture), Ok(()));
+            assert_eq!(h.destroy(Resource::Texture), Ok(()));
+            assert_eq!(h.destroy(Resource::Renderer), Ok(()));
+            assert_eq!(h.destroy(Resource::Window), Ok(()));
+        }
+        // The fallback cycle: texture and renderer go, the window stays, both come back.
+        assert_eq!(h.create(Resource::Window), Ok(()));
+        assert_eq!(h.create(Resource::Renderer), Ok(()));
+        assert_eq!(h.create(Resource::Texture), Ok(()));
+        for _ in 0..3 {
+            assert_eq!(h.destroy(Resource::Texture), Ok(()));
+            assert_eq!(h.destroy(Resource::Renderer), Ok(()));
+            assert!(h.holds(Resource::Window));
+            assert_eq!(h.create(Resource::Renderer), Ok(()));
+            assert_eq!(h.create(Resource::Texture), Ok(()));
+        }
+        assert_eq!(h.destroy(Resource::Texture), Ok(()));
+        assert_eq!(h.destroy(Resource::Renderer), Ok(()));
+        assert_eq!(h.destroy(Resource::Window), Ok(()));
+    }
+
+    #[test]
+    fn fallback_policy_is_finite_and_forced_never_falls_back() {
+        // auto: the chain in order, each entry at most once, then None — no endless recursion.
+        assert_eq!(next_fallback(Choice::Auto, &[]), Some(Choice::Opengl));
+        assert_eq!(next_fallback(Choice::Auto, &[Choice::Auto]), Some(Choice::Opengl));
+        assert_eq!(next_fallback(Choice::Auto, &[Choice::Auto, Choice::Opengl]), Some(Choice::Vulkan));
+        assert_eq!(
+            next_fallback(Choice::Auto, &[Choice::Auto, Choice::Opengl, Choice::Vulkan]),
+            Some(Choice::Software)
+        );
+        assert_eq!(
+            next_fallback(Choice::Auto, &[Choice::Auto, Choice::Opengl, Choice::Vulkan, Choice::Software]),
+            None
+        );
+        // A forced renderer never falls back, whatever was tried.
+        for forced in [Choice::Opengl, Choice::Vulkan, Choice::Software] {
+            assert_eq!(next_fallback(forced, &[]), None);
+            assert_eq!(next_fallback(forced, &[forced]), None);
+            assert_eq!(next_fallback(forced, &[Choice::Auto, Choice::Opengl, Choice::Vulkan, Choice::Software]), None);
+        }
+        // Walking the chain from empty always terminates within its length.
+        let mut tried = vec![Choice::Auto];
+        let mut steps = 0;
+        while let Some(next) = next_fallback(Choice::Auto, &tried) {
+            mark_tried(&mut tried, next);
+            steps += 1;
+            assert!(steps <= FALLBACK_ORDER.len(), "chain must be finite");
+        }
+        assert_eq!(steps, FALLBACK_ORDER.len());
+    }
+
+    #[test]
+    fn fallback_marks_and_names() {
+        let mut tried = vec![Choice::Auto];
+        mark_tried(&mut tried, Choice::Opengl);
+        mark_tried(&mut tried, Choice::Opengl);
+        assert_eq!(tried, vec![Choice::Auto, Choice::Opengl], "no duplicates");
+        // The active renderer's name marks its chain entry as tried (auto started as opengl does
+        // not get retried as "opengl" after a present failure).
+        assert_eq!(choice_of_name("opengl"), Some(Choice::Opengl));
+        assert_eq!(choice_of_name(" Vulkan "), Some(Choice::Vulkan));
+        assert_eq!(choice_of_name("SOFTWARE"), Some(Choice::Software));
+        assert_eq!(choice_of_name("gpu"), None);
+        assert_eq!(choice_of_name("opengles2"), None);
+        assert_eq!(choice_of_name(""), None);
+        // After auto resolved to opengl, the next fallback is vulkan, not opengl again.
+        let mut tried = vec![Choice::Auto];
+        if let Some(c) = choice_of_name("opengl") {
+            mark_tried(&mut tried, c);
+        }
+        assert_eq!(next_fallback(Choice::Auto, &tried), Some(Choice::Vulkan));
+    }
+
+    #[test]
+    fn failure_guard_counts_consecutive_and_resets() {
+        let mut g = FailureGuard::new(DRAW_FAILURE_LIMIT);
+        assert_eq!(g.consecutive(), 0);
+        // First failure is flagged for the one bilingual report; the limit hits exactly at limit.
+        assert_eq!(g.failure(), (true, false));
+        assert_eq!(g.consecutive(), 1);
+        for i in 2..DRAW_FAILURE_LIMIT {
+            assert_eq!(g.failure(), (false, false), "failure {i}");
+        }
+        assert_eq!(g.failure(), (false, true), "limit reached exactly at {DRAW_FAILURE_LIMIT}");
+        assert_eq!(g.consecutive(), DRAW_FAILURE_LIMIT);
+        // Further failures keep reporting limit_reached (the caller acts and resets or exits).
+        assert_eq!(g.failure(), (false, true));
+        // A success ends the streak; old errors do not count against a recovered renderer.
+        g.success();
+        assert_eq!(g.consecutive(), 0);
+        assert_eq!(g.failure(), (true, false));
+        // A limit of 1 acts on the first failure; the constructor floors at 1.
+        let mut one = FailureGuard::new(1);
+        assert_eq!(one.failure(), (true, true));
+        let mut zero = FailureGuard::new(0);
+        assert_eq!(zero.failure(), (true, true));
+    }
+
+    #[test]
+    fn validation_layer_properties_layout() {
+        // Mirrors vulkan_core.h: 256 + 4 + 4 + 256 bytes, alignment 4.
+        assert_eq!(std::mem::size_of::<VkLayerProperties>(), 520);
+        assert_eq!(std::mem::align_of::<VkLayerProperties>(), 4);
+        assert_eq!(std::mem::offset_of!(VkLayerProperties, spec_version), 256);
+        assert_eq!(std::mem::offset_of!(VkLayerProperties, description), 264);
+    }
+
+    #[test]
+    fn validation_request_decision() {
+        let state = |requested: bool, applicable: bool, set_by_us: bool, user: Option<&str>| ValidationState {
+            requested,
+            applicable,
+            set_by_us,
+            user_value: user.map(String::from),
+        };
+        // Not requested, or a choice that cannot reach Vulkan: no request at all.
+        assert_eq!(validation_request(&state(false, true, false, None)), None);
+        assert_eq!(validation_request(&state(true, false, false, None)), None);
+        // The opt-in set the variable itself.
+        assert_eq!(validation_request(&state(true, true, true, None)), Some(ValidationRequest::OptIn));
+        // A user setting that already includes the layer requests it (and stays untouched).
+        assert_eq!(
+            validation_request(&state(true, true, false, Some("VK_LAYER_KHRONOS_validation"))),
+            Some(ValidationRequest::UserSetting)
+        );
+        assert_eq!(
+            validation_request(&state(true, true, false, Some("VK_LAYER_MESA_device_select:VK_LAYER_KHRONOS_validation"))),
+            Some(ValidationRequest::UserSetting)
+        );
+        // A user setting without the layer wins and suppresses the request.
+        assert_eq!(
+            validation_request(&state(true, true, false, Some("VK_LAYER_MESA_device_select"))),
+            Some(ValidationRequest::SuppressedByUser)
+        );
+        // Requested and applicable, but nothing was set and no user value exists: no request.
+        assert_eq!(validation_request(&state(true, true, false, None)), None);
+    }
+
+    #[test]
+    fn present_injection_parsing_and_firing() {
+        assert_eq!(PresentInjection::parse(""), PresentInjection::default());
+        assert_eq!(PresentInjection::parse("0"), PresentInjection::default());
+        assert_eq!(PresentInjection::parse("abc"), PresentInjection::default());
+        assert_eq!(PresentInjection::parse("6-2"), PresentInjection::default());
+        assert_eq!(PresentInjection::parse("-3"), PresentInjection::default());
+        assert!(!PresentInjection::parse("").active());
+        // A single number fires exactly once, at that present.
+        let mut one = PresentInjection::parse("3");
+        assert!(one.active());
+        assert!(!one.inject());
+        assert!(!one.inject());
+        assert!(one.inject(), "present 3 is injected");
+        assert!(!one.inject(), "only once");
+        assert_eq!(one.seen, 4);
+        // A range fires at every present inside it, before and after not.
+        let mut range = PresentInjection::parse("2-4");
+        assert!(!range.inject());
+        assert!(range.inject());
+        assert!(range.inject());
+        assert!(range.inject());
+        assert!(!range.inject());
+        assert!(!range.inject());
+        // Whitespace is tolerated.
+        assert!(PresentInjection::parse(" 5 ").active());
+        assert!(PresentInjection::parse(" 2 - 3 ").active());
     }
 }
