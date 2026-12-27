@@ -1,0 +1,44 @@
+name: Absturz mit Protokoll / Crash with log
+description: Das Spiel stürzt ab, hängt oder startet nicht. The game crashes, hangs or does not start.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues sind öffentlich, und Protokolle enthalten oft deinen Benutzernamen. So ersetzt du ihn vor dem Einfügen:
+        Issues are public, and logs often contain your user name. Replace it before pasting:
+
+        ```sh
+        sed -e "s|/var$HOME|~|g" -e "s|$HOME|~|g" -e "s|$USER|USER|g" ~/.local/state/s3-native/s3-launcher.log | tail -n 100
+        ```
+
+        Ohne Launcher: die Ausgabe des Terminals kopieren. Without the launcher: copy the terminal output.
+        Lies das Ergebnis noch einmal durch. Read the result once more.
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: Was ist passiert? / What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: protokoll
+    attributes:
+      label: Protokoll / Log
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: System und Stand / System and commit
+      description: Distribution, Grafikkarte, Spielversion, `git log -1 --format=%h`, Startoptionen.
+    validations:
+      required: true
+  - type: checkboxes
+    id: regeln
+    attributes:
+      label: Bitte bestätigen / Please confirm
+      options:
+        - label: Das Protokoll enthält keinen Benutzernamen und keine privaten Pfade. The log contains no user name or private paths.
+          required: true
+        - label: Ich hänge keine Spieldateien an. I attach no game material.
+          required: true

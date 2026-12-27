@@ -1,0 +1,65 @@
+name: Fehlerbericht / Bug report
+description: Etwas funktioniert nicht wie erwartet. Something does not work as expected.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Deutsch oder Englisch ist willkommen. German or English is welcome.
+        Issues sind öffentlich. Issues are public.
+
+        **Keine Spieldateien anhängen:** keine Spielstände, Screenshots, Videos, `S3.EXE`, Grafikpakete oder gebauten Programme.
+        **Do not attach game material:** no saved games, screenshots, videos, `S3.EXE`, graphics packs or built programs.
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: Was ist passiert? / What happened?
+      description: Mit den Schritten, die dahin führen. Include the steps that lead there.
+    validations:
+      required: true
+  - type: textarea
+    id: erwartet
+    attributes:
+      label: Was hattest du erwartet? / What did you expect?
+  - type: input
+    id: distribution
+    attributes:
+      label: Distribution
+      placeholder: z. B. Fedora Workstation 43, Bazzite DX
+    validations:
+      required: true
+  - type: input
+    id: grafik
+    attributes:
+      label: Grafikkarte und Sitzung / Graphics card and session
+      placeholder: z. B. Radeon RX Vega, GNOME, Wayland
+    validations:
+      required: true
+  - type: input
+    id: spiel
+    attributes:
+      label: Spielversion / Game version
+      placeholder: GOG, The Settlers III Ultimate Collection 1.60
+    validations:
+      required: true
+  - type: input
+    id: stand
+    attributes:
+      label: Stand von Terra Renovata / Terra Renovata commit
+      description: "`git log -1 --format=%h`"
+    validations:
+      required: true
+  - type: input
+    id: optionen
+    attributes:
+      label: Startoptionen / Start options
+      description: Ohne Ordnerpfade. Without folder paths.
+      placeholder: --resolution 1280x720 --hd --slot-names
+  - type: checkboxes
+    id: regeln
+    attributes:
+      label: Bitte bestätigen / Please confirm
+      options:
+        - label: Ich hänge keine Spieldateien an. I attach no game material.
+          required: true
+        - label: Pfade enthalten keinen Benutzernamen. Paths contain no user name.
+          required: true
