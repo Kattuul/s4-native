@@ -59,7 +59,10 @@ Diese Tests brauchen keine Spieldateien; nur für die Tests von `s3-play` muss d
 cargo test --release -p s3-play            # Frontend: Anzeige, Eingabe, Slotnamen, Grafik
 cargo test --release -p s4-x87 --lib
 cargo test --release -p s4-formats-clean
-python3 tools/hd/test_packs.py                              # Grafikpakete (braucht Pillow)
+cargo test -p fsr1probe                     # FSR-1-Prototyp: CPU-Referenz, Muster, WGSL-Validierung (AP 4K-05)
+python3 tools/hd/test_packs.py                              # Grafikpakete inkl. Faktor 2/3 und Blender-Export (braucht Pillow)
+python3 tools/renderer-probe/test_analyze_game.py           # Mess-CSV-Analyzer (synthetische Zeilen)
+python3 tools/renderer-probe/test_fsr1_compare.py           # FSR-Vergleichswerkzeug: Metriken, IO, Bögen (AP 4K-05)
 python3 s3/launcher/tests/test_kern.py                      # Launcher
 bash s3/launcher/tests/oberflaechentest.sh                  # Launcher-Fenster, auf einer eigenen Anzeige
 ```
@@ -67,6 +70,27 @@ bash s3/launcher/tests/oberflaechentest.sh                  # Launcher-Fenster, 
 Die CI führt alle außer den Tests von `s3-play` und des Launchers aus und prüft, dass alles mit Platzhaltern für den übersetzten Code
 kompiliert. `S4_AUTOCLICK`, `S4_FRAME_DUMP` und `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.md)) steuern das Spiel per Skript und zeichnen
 Bild und Ton auf; `tools/headless.sh` führt es auf einer eigenen Anzeige aus.
+
+**Grafikpakete (AP 4K-02/04):** `tools/hd/test_packs.py` prüft mit synthetischen Bildern und einem Upscaler-Ersatz unter anderem die
+Paketheader (`S3HD0001` mit Faktor 2 bitkompatibel, `S3HD0002` mit Little-Endian-Faktorfeld), die Bilddimensionen je Faktor, klare
+Fehler bei ungültigen Faktoren, falscher Upscaler-Größe und vorhandenem Paket anderen Faktors, die Wiederholbarkeit sowie den
+Blender-Export (`blender_pack.py`): Ankerrechnung `crop // factor - anchor`, Kleiderkanäle, Plan-Fehlerfälle und die Dateiprüfung.
+Die Rückgriffskette partieller Pakete ist in `s3/play/src/hdpack.rs` getestet (`a_partial_pack_falls_back_per_graphic`).
+
+**Renderer-Probe (AP 3.6, erweitert in AP 4K-01):** `tools/renderer-probe/run.sh [ergebnis-ordner]` baut das Probe-Werkzeug gegen das System-SDL3 und fährt die
+synthetische Bildvergleichs- und Laufzeitmatrix auf der realen Display-Session (ein Prozess je Fall, `timeout`-begrenzt, bereinigte
+Umgebung; Ergebnisse standardmäßig in einem lokalen Probe-Evidence-Verzeichnis außerhalb des Repositories und nicht committet). `python3 tools/renderer-probe/analyze.py
+<ergebnis-ordner>` vergleicht die Backends (exakte Gleichheit vs. dokumentierte Sampling-Rundungsdifferenzen) und rechnet die
+Bench-Statistiken (Median/p95/p99, Ausreißer) getrennt für VSync aus und an. AP 4K-01 ergänzte den Modus `modes` (Monitor-Raten-Inventar),
+die Bench-Spalte `rss_kb` (Speicher) und eine synthetische 2×/3×/4K-Sektion in `run.sh`. AP 4K-05 erweiterte den `scale`-Modus um einen optionalen Eingabedatei-Parameter (rohes RGBA, abwärtskompatibel), damit SDL-Skalierung und FSR auf identischer Eingabe verglichen werden können. Für reale Spielläufe schreibt `s3play` mit
+`S4_PERF_CSV=<datei>` eine Mess-CSV, die `python3 tools/renderer-probe/analyze_game.py <csv>` auswertet (Tests:
+`python3 tools/renderer-probe/test_analyze_game.py`). Voraussetzungen und Grenzen (reale Surface für
+vulkan/gpu, Readback ≠ physische Monitorpixel, Xvfb/llvmpipe kein GPU-Nachweis) stehen in `tools/renderer-probe/README.md`; Messbedingungen,
+Abnahmekriterien und Grenzen für die 2×/3×/4K-Vergleiche in [messgrundlage-4k.md](messgrundlage-4k.md); die
+Referenzmessung mit allen Bedingungen und der Abnahme-Matrix ist in `EVIDENZREGISTER.md` (`S3-RENDERER-ACCEPT`) dokumentiert.
+
+
+**FSR-1-Prototyp (AP 4K-05, Folge-Commit):** `cargo test -p fsr1probe` prüft die CPU-Referenz (Konstantenformeln, Bit-Trick-Approximationen, Determinismus, flache Flächen bleiben flach, Quadranten-Geometrie, RCAS schärft Kanten, Schwarz bleibt Schwarz, Roundtrip), die WGSL-Shader (Parse + Validierung durch naga **ohne GPU**), Muster-/IO-Hilfen mit Regressionstests für Tiny-/Hochformat-Größen und malformed PPM-Header sowie die CSV-/Aufrufregeln (`device`-Spalte, `--device both` ↔ `--check`). Dazu kommen **GPU-Tests** (Fsr1-Kette, RCAS-only mit Nicht-Schwarz-Prüfung, `set_sharpness`), die auf einem verfügbaren Adapter wirklich laufen (Referenzsystem: Vega, RADV/Vulkan) und sonst mit Hinweis übersprungen werden — `cargo test` bleibt damit auch auf GPU-losen Maschinen grün. Die **Leistungs**-Nachweise (CPU↔GPU-Kreuzprüfung in 4K, `--bench N`) laufen weiterhin über die CLI (`fsr1probe run ... --device both --check`, `--bench N`); Bedingungen und Ergebnisse stehen im Evidenzregister (S4-4K-05) und in [fsr1-prototype.md](fsr1-prototype.md) Abschnitt 7. `python3 tools/renderer-probe/test_fsr1_compare.py` prüft das Vergleichswerkzeug (Metriken gegen handgerechnete Werte, PPM-/Raw-IO, Box-Ableitung, Kontaktbogen-Layout) ohne GPU und läuft seit dem Folge-Commit auch mit `-W error::ResourceWarning` fehlerfrei. **AP 4K-06 (Gesamtabnahme):** Alle genannten Suiten wurden auf dem finalen Stand (`101232f`) wiederholt — `cargo test -p s3-play -p s4-host --target x86_64-unknown-linux-gnu --offline` (137/137 + 17/17), `cargo test -p fsr1probe … -- --test-threads=1` (31/31, davon 3 echte GPU-Tests auf der Vega), `tools/hd/test_packs.py` (36/36), `tools/renderer-probe/test_analyze_game.py` (6/6), `tools/renderer-probe/test_fsr1_compare.py` (18/18, auch mit `-W error::ResourceWarning`), `s3/launcher/tests/test_kern.py` (43/43). Umgebungshinweis: In dieser Sandbox zeigen Python-Tests ohne saubere Umgebung (`env -u LD_LIBRARY_PATH -u LD_LIBRARY_PATH_ORIG PATH=/usr/bin:/bin /usr/bin/python3`) und fork-Startmethode umgebungsbedingte Fehler (`sys.executable` zeigt auf die Vibe-AppImage; forkserver blockiert) — Repo-Code unverändert, Details in `EVIDENZREGISTER.md` S4-4K-06.
 
 ## Was nicht abgedeckt ist
 

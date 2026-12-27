@@ -43,6 +43,27 @@ rate. `--refresh 60` is the behaviour before this option. Only drawing and map s
 own clock keeps its fixed step of 64 ms, so its speed and the settlers' animations stay the same. Edge scrolling (`ScrollMode` 1)
 moves the map as fast as at 60 Hz with the default `ScrollSpeed` 5; at the slowest setting, 1, it was about 13 % slower at 144 Hz.
 
+`s3play --output auto|<width>x<height>` (or `S4_OUTPUT`; default `auto`) sets the output size (window/full screen) in pixels,
+independently of the game resolution (AP 4K-03). The default `auto` is the previous behaviour: the window is at most as large as
+the game picture. `--output 3840x2160` presents the logical 1280×720 picture in 4K: without `--hd` SDL scales it with `--scale`
+(letterbox, defined scaling — no native detail level), with `--hd --hd-factor 3` the game composes it natively at 3840×2160.
+Game resolution, map section, mouse coordinates and savegames stay unchanged; when the requested size does not fit the monitor
+it is capped to the visible area (bilingual message; the `info` row of `S4_PERF_CSV` shows the request (`wanted_output=`) and
+the actual state (`output=`, `window=`)). In full screen the mode closest to the requested size is chosen. A physical 4K output
+needs a 4K monitor; without one, 3840×2160 remains synthetic/open (see `EVIDENZREGISTER.md` S4-4K-03).
+
+`s3play --renderer auto|opengl|vulkan|gpu|software` (or `S4_RENDERER`; default `auto`) chooses the SDL renderer that shows the picture (`gpu` is the SDL_GPU renderer).
+`auto` passes no name to SDL, so `SDL_RENDER_DRIVER` and afterwards SDL's own order decide as before; the program logs the renderer
+actually active. Precedence is `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL default. A forced renderer that SDL cannot
+create exits with a message and code 1 instead of silently falling back to another backend. `s3play --renderer list` (also
+`S4_RENDERER=list`) shows the available SDL render drivers and exits before window or game folder are set up. With
+`S4_RENDERER_TRACE=1` the program logs the state of the active renderer at start-up and at window/display events (debug output,
+English): output size, logical presentation, VSync, native texture formats, output colorspace and, for Vulkan, device, queue
+families, swapchain image count and surface. If a renderer does not natively list the picture format of the guest frames
+(byte-wise RGBA, as an XBGR8888 texture), the program reports that bilingually at start-up; SDL then silently substitutes another
+format and converts on every upload (colours stay correct, but it costs CPU time per frame). For the presentation boundary, the
+format contract and the limits of device selection in SDL see `docs/ARCHITECTURE.en.md`, section "The presentation boundary".
+
 `s3play --lang auto|de|en` (or `S3_LANG`; default `auto`) chooses the language of the messages, of `--help` and of the lines
 `--slot-names` adds to the save menu. `auto` is German if the system is set to German or names no language, otherwise English. The
 game's own texts do not change. Debugging output and `--display list` are always in English.
@@ -75,12 +96,24 @@ own time file is kept). Menus, briefings and loading screens without a map stay 
 objects and shadows are drawn from larger graphics you make beforehand from your own copy, and the ground is smoothed.
 Texts are drawn with letters of twice the size in the place of the game's (`s4/host/src/sharptext.rs`; `--hd-text doubled`
 or `S3_HD_TEXT=doubled` turns that off). In the panel on the left they keep clear of its frame and of the preview of a
-building, which gets a little smaller where there is no room (`s3/play/src/room.rs`); panel and menus are only doubled.
+building, which gets a little smaller where there is no room (`s3/play/src/room.rs`); panel and menus are only enlarged.
 The game itself draws and computes as before; the window puts the larger picture together (`s3/play/src/hd.rs`).
 Scroll Lock or the menu key switches between the original and the large graphics while playing, with Shift between smooth
 and hard ground (and your own, see below); `--hd-ground soft|hard|eigen` (or `S3_HD_GROUND`) sets the ground at the start. It cannot be combined with
 `--filter` or `--scale integer`. Needs the S3.EXE of the GOG edition; after updating from a version without this option or
 without the large texts, run `tools/lift_s3.sh` once more and rebuild.
+
+With `--hd-factor 3` (or `S3_HD_FACTOR=3`; default `2`) the window composes the picture in three times instead of twice
+the size — for 4K with a map section of 1280×720 (AP 4K-02). This needs packs that declare their factor (format `S3HD0002`
+with the factor in the header; `S3HD0001` still means 2 and keeps working unchanged). A pack whose factor does not match
+the setting is not used — a 2× pack is never silently read as a native 3× one — and the game's own graphic applies
+instead, enlarged by the factor; the terminal says so once per pack. The fallback chain per graphic is: the season's pack
+with matching factor, the pack without a season with matching factor, then the game's own graphic enlarged
+(`s3/play/src/hdpack.rs`). Ground, texts, mouse coordinates and pack loading follow the factor as well. A partial pack
+(only some motifs) lets each remaining graphic fall back through the chain on its own, not all together. 3× packs are
+made by `tools/hd/make_packs.py --factor 3` (upscaled) and `tools/hd/blender_pack.py --factor 3` (own renderings, see
+`docs/blender-export.md`); first native 3× motif packs exist locally (AP 4K-04). The launcher does not offer the factor
+choice yet and filters out `S3_HD_FACTOR`; start 3× from the command line for now.
 
 The large graphics are made once, on your computer:
 
@@ -93,13 +126,20 @@ That writes 26 files, 1.9 GB, to `~/.local/share/s3-native/hd` (`--out`; the gam
 about 1.5 hours with a Radeon RX Vega and 16 threads. While it runs it needs up to 0.5 GB more. It can be stopped and started
 again. `--files 10,11,12,13` makes only the ones named: 10 to 13 are the Romans, 20 to 23 the Egyptians, 30 to 33 the
 Asians, 40 to 43 the Amazons (the last of each four are the buildings). Without packs, or where one is missing, the
-game's own graphics are doubled, and the terminal says so. The packs are the game's graphics in another form: do not
+game's own graphics are enlarged, and the terminal says so. The packs are the game's graphics in another form: do not
 share them.
+
+`--factor 3` writes 3× packs in the format `S3HD0002` instead (factor in the header); `--factor 2` is the default and
+stays bit-compatible. Since the game reads only one pack per file and checks the factor inside, 2× and 3× packs need
+separate `--out` folders; an existing pack of another factor is refused with a message. For own graphics rendered
+outside (for example Blender), `tools/hd/blender_pack.py` takes them into a pack — pipeline, plan schema, fallback
+rules and the duty to state each motif's origin (natively rendered / AI-upscaled / resampled) are in
+`docs/blender-export.md`.
 
 With `--hd-seasons` (or `S3_HD_SEASONS=1`; off by default) the graphics can follow the seasons: the packs of the
 current season are taken first from the subfolders `spring`, `summer`, `autumn`, `winter` of the pack folder
 (`tools/hd/make_packs.py ... --season winter` writes there), then the packs without a season, then the game's own
-graphics, doubled; the terminal says which applies. The season is derived from the game's clock
+graphics, enlarged; only packs whose factor matches `--hd-factor` apply; the terminal says which applies. The season is derived from the game's clock
 (`s3/play/src/season.rs`): a year is 16000 clock units by default (`S3_HD_SEASON_YEAR` changes that), a quarter of it
 per season. `S3_HD_SEASON=winter` fixes one season instead, which is useful for trying it out. This is only graphics:
 the game computes as before, and the savegame is not touched. Known limit: in the G0 loading cases the clock was not restored and started at 0, so the derived season was spring until
@@ -152,7 +192,11 @@ the host presses OK. Two instances on one machine find each other too (loopback)
 `S4_HOST_TRACE=1` (every host call), `S4_SEH_TRACE=1` (C++ exceptions), `S4_DD_TRACE=1` (surfaces), `S4_REG_TRACE=1`
 (registry), `S4_MCI_TRACE=1` (MCI commands and movies), `S4_MISSING=1` (imports nothing implements), `S4_CD_SECONDS=n` (every music track ends after n seconds), `S4_PEEK=hexaddr@secs` (print a guest dword), `S4_FONT_TRACE=1`, `S4_DP_TRACE=1`,
 `S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (save the screen), `S4_AUDIO_DUMP=<file>` (raw S16 stereo 44.1 kHz).
-With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the doubled original), `S3_HD_TRACE=1` (times
-of the composing, graphics without a large one), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` also saves the picture of twice the size,
-with large and with doubled texts), `S3_HD_WELLEN=1` (the game's waves on the own ground too).
+`S4_PERF_CSV=<file>` (AP 4K-01) writes a measurement CSV of real runs: output state (resolution, monitor Hz, VSync), per drawn
+frame the phases composition/texture upload/render/presentation/total time, CPU deltas (whole process and process minus the window thread, i.e. the guest threads) and memory
+usage, plus the load times of the graphics packs; evaluated with `tools/renderer-probe/analyze_game.py`, details in
+`docs/messgrundlage-4k.en.md`. Without the variable nothing changes.
+With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the enlarged original), `S3_HD_TRACE=1` (times
+of the composing, graphics without a large one), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` also saves the picture in the factor's size,
+with large and with enlarged texts), `S3_HD_WELLEN=1` (the game's waves on the own ground too).
 `LIFT_TRACE_CALLS=1` when lifting makes every function print its entry (slow; for finding where a codec fails).

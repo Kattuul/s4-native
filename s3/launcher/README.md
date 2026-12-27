@@ -3,8 +3,8 @@
 **Deutsch** · [English](README.en.md)
 
 Ein kleines Fenster, in dem du die Optionen von `s3play` auswählst und Die Siedler III startest: Original- oder HD-Grafik, 4:3 oder
-Breitbild, Scrollen mit der Maus, benannte Speicherslots, Tag und Nacht (experimentell) und unter „Erweitert“ Monitor, Zeichenrate, Filter
-und Ordner. Seine Texte sind deutsch oder englisch. Er installiert, baut und verändert das Spiel nicht.
+Breitbild, Scrollen mit der Maus, benannte Speicherslots, Tag und Nacht (experimentell) und unter „Erweitert“ Monitor, Zeichenrate,
+Renderer, Filter und Ordner. Seine Texte sind deutsch oder englisch. Er installiert, baut und verändert das Spiel nicht.
 
 ## Voraussetzungen
 
@@ -28,6 +28,18 @@ Wähle beim ersten Start den Spielordner. Der Launcher sucht `s3play` in `target
 zwischen ihnen. „HD-Boden“ wählt dort den Boden: weich, hart oder neu gestaltet. Die Kacheln für den neu gestalteten werden aus
 `~/.local/share/s3-native/hd/ground.bin` gelesen. Seine Einstellungen stehen in `~/.config/s3-native/s3-launcher.conf`, die Ausgabe des
 Spiels in `~/.local/state/s3-native/s3-launcher.log`.
+
+Unter „Erweitert“ wählt „Renderer“ den SDL-Renderer des Spiels. Die Vorgabe „Wie bisher“ übergibt keine Option, sodass bei HD die
+Kette `SDL_RENDER_DRIVER=opengl,vulkan,software` unverändert gilt; eine andere Wahl geht als `--renderer` an `s3play` und hat dort
+Vorrang vor der Kette. Den aktiven Renderer protokolliert `s3play` im Protokoll.
+
+Ebenfalls unter „Erweitert“ (AP 4K-03): „Ausgabegröße“ wählt die Fenster-/Vollbildgröße unabhängig von der Spielauflösung
+(Vorgabe „Wie bisher“ = `auto`; „4K (3840 × 2160)“ geht als `--output 3840x2160` an `s3play` und präsentiert das logische
+1280×720-Bild in 4K — ohne HD skaliert SDL, mit `--hd-factor 3` nativ). „HD-Faktor“ wählt, um wie viel HD das Bild
+zusammensetzt (Vorgabe „2×“; „3×“ geht als `--hd-factor 3` an `s3play` und braucht Pakete mit Faktor 3, Format `S3HD0002`).
+Beide Optionen werden nur bei Abweichung von der Vorgabe übergeben, damit der Startbefehl bei den Vorgaben unverändert bleibt.
+Wie alle `S3_*`/`S4_*`-Variablen werden `S3_HD_FACTOR` und `S4_OUTPUT` aus der geerbten Umgebung herausgefiltert — der Launcher
+gibt seine eigenen Einstellungen als Optionen durch, statt sich von Umgebungsvariablen überschreiben zu lassen.
 
 ### Sprache
 

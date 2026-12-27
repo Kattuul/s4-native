@@ -83,6 +83,10 @@ Screenshots von Grafiken des Spiels werden nicht committet.
 - Die vom Programm verwendeten Rust-Crates (darunter `sdl3-sys` (mit der SDL3-Bibliothek, zlib-Lizenz), `iced-x86`, `ab_glyph`,
   `symphonia`, `libc`) behalten ihre eigenen Lizenzen. Prüfe sie vor der Veröffentlichung einer Binärdatei mit
   `cargo license` oder Ähnlichem. Liberation Sans, für Text verwendet, steht unter der SIL Open Font License.
+- **AMD FidelityFX Super Resolution 1 (FSR 1)** (MIT, Copyright 2021 AMD): `tools/fsr1probe/vendor/` enthält die
+  byte-identischen Originaldateien `ffx_a.h` und `ffx_fsr1.h` aus [GPUOpen-Effects/FidelityFX-FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR),
+  Tag `v1.0.2`, sowie `license.txt` mit dem vollständigen MIT-Lizenztext. Die CPU- und WGSL-Implementierung des Prototyps liegt in
+  `tools/fsr1probe/src/`; Urheber- und Lizenzvermerke bleiben erhalten.
 - Der optionale Präsentationsfilter HQ2x verwendet die Crate `hqx` 0.1.1 (LGPL-2.1-or-later,
   https://github.com/hey-jj/hqx). Sie ist eine eigenständige Rust-Abhängigkeit, kein kopierter Code des Spiels oder von ReShade;
   der Weg über Scale2x ist in diesem Repository implementiert.

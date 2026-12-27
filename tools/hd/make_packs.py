@@ -1,15 +1,25 @@
 #!/usr/bin/env python3
-"""Makes the large graphics for `s3play --hd` (<file>.s3hd, twice the size) from your own copy of The Settlers III.
-   tools/hd/make_packs.py <game folder> [--out folder] [--files 10,13] [--jobs n] [--upscayl command] [--season name]
+"""Makes the large graphics for `s3play --hd` (<file>.s3hd, twice or three times the size) from your own copy of The Settlers III.
+   tools/hd/make_packs.py <game folder> [--out folder] [--files 10,13] [--jobs n] [--factor 2|3] [--upscayl command] [--season name]
 The game's files are only read. The packs contain the game's graphics: keep them to yourself.
+
+--factor 2 (default) writes the format S3HD0001 exactly as before; --factor 3 writes S3HD0002 with the factor as a
+little-endian u32 in the four header bytes after the count (see s3/play/src/hdpack.rs). The game uses a pack only when
+its declared factor equals --hd-factor, so packs of different factors need separate --out folders: an existing pack of
+another factor is refused with a message instead of being skipped or overwritten.
 
 With --season spring|summer|autumn|winter the packs go into the subfolder <out>/<name>, from where `s3play --hd-seasons`
 takes them before the packs without a season (a graphic without a season pack comes from the pack without a season,
-then from the game's own graphic, doubled). The graphics themselves still come from your copy of the game.
+then from the game's own graphic, enlarged by the composer's factor). The graphics themselves still come from your copy
+of the game.
 
-Needs Pillow and upscayl-bin with the models realesr-animevideov3-x2 and realesrgan-x4plus; by default the one in the
-Flatpak io.gitlab.theevilskeleton.Upscaler is run, without network access. Another one: --upscayl 'upscayl-bin -m models'.
-Can be stopped at any time and started again: finished portions and packs are kept.
+Needs Pillow and upscayl-bin with the models realesr-animevideov3-x2 and realesrgan-x4plus (factor 2) or
+realesr-animevideov3-x3 and realesrgan-x4plus (factor 3; the 4x model's sheets are reduced to 3x); by default the one in
+the Flatpak io.gitlab.theevilskeleton.Upscaler is run, without network access. Another one: --upscayl 'upscayl-bin -m models'.
+Can be stopped at any time and started again: finished portions and packs are kept. The portions lie in
+`work/<file>-x<factor>` below the output folder, so a restart reuses them only with the same --factor; with another
+factor everything is enlarged anew, and work folders without the factor in their name (left by older versions) are
+never read.
 
 A graphic is taken apart into colour, coverage and, for the clothes, brightness and share of the player's colour. Each is
 enlarged by the model. Colours and brightness get the original's back over larger distances, buildings also half of a
@@ -39,6 +49,7 @@ BLUR = 6        # colours over larger distances than this (in output pixels) com
 LAYERS = 'cover', 'share', 'colour', 'light'
 
 file = number = None    # the file being worked on
+factor = 2              # the enlargement factor of the packs being written (2 or 3)
 
 
 def settlers(n):
@@ -174,16 +185,17 @@ def clean(cover):
 
 
 def head_mask(size, head):
-    x, y = 2 * head[0] + 1, 2 * head[1] + 1
+    x, y = factor * head[0] + factor // 2, factor * head[1] + factor // 2
+    rx, ry = (17 * factor + 1) // 2, (15 * factor + 1) // 2
     m = Image.new('L', size)
-    ImageDraw.Draw(m).ellipse((x - 17, y - 17, x + 17, y + 15), fill=255)
-    return m.filter(ImageFilter.GaussianBlur(3))
+    ImageDraw.Draw(m).ellipse((x - rx, y - rx, x + rx, y + ry), fill=255)
+    return m.filter(ImageFilter.GaussianBlur(3 * factor // 2))
 
 
 def crop(cover):
-    """The rectangle with something in it, from an even position on, or None."""
+    """The rectangle with something in it, from a multiple of the factor on, or None."""
     r = cover.getbbox()
-    return r and (r[0] & ~1, r[1] & ~1, r[2], r[3])
+    return r and (r[0] // factor * factor, r[1] // factor * factor, r[2], r[3])
 
 
 def finish(job):
@@ -192,6 +204,9 @@ def finish(job):
     done = {}
     for n, s in small.items():
         m = large[n]
+        if m.size != (factor * s.width, factor * s.height):
+            raise ValueError(f'layer {n} enlarged to {m.size}, expected {(factor * s.width, factor * s.height)} '
+                             f'at factor {factor}')
         if n in ('colour', 'light'):
             lanczos = s.resize(m.size, Image.LANCZOS)
             m = match_colours(m, lanczos)
@@ -202,10 +217,12 @@ def finish(job):
             c = max(x - 16, 0), max(y - 16, 0), min(x + 17, s.width), min(y + 17, s.height)
             part = s.crop(c)
             part = superxbr.enlarge(part) if n == 'colour' else superxbr.enlarge(part.getchannel(0)).convert('RGB')
+            if factor != 2:
+                part = part.resize((factor * (c[2] - c[0]), factor * (c[3] - c[1])), Image.LANCZOS)
             face = m.copy()
-            face.paste(part, (2 * c[0], 2 * c[1]))
+            face.paste(part, (factor * c[0], factor * c[1]))
             m = Image.composite(face, m, head_mask(m.size, head))
-        e = 2 * MARGIN
+        e = factor * MARGIN
         m = m.crop((e, e, m.width - e, m.height - e))
         done[n] = m if n == 'colour' else m.convert('L') if n == 'light' else clean(m.convert('L'))
     r = crop(done['cover'])
@@ -219,7 +236,7 @@ def finish(job):
             pixels += Image.merge('LA', (done['light'], done['share'])).tobytes()
     else:
         pixels = done['cover'].tobytes()
-    return q, (left + r[0] // 2, top + r[1] // 2, r[2] - r[0], r[3] - r[1]), pixels
+    return q, (left + r[0] // factor, top + r[1] // factor, r[2] - r[0], r[3] - r[1]), pixels
 
 
 def upscale(command, source, target, model, factor):
@@ -242,16 +259,22 @@ def portion(pool, todo, target, work, command):
         for i, n, x, y in items:
             sheet.paste(parts[i][3][n], (x, y))
         sheet.save(os.path.join(source, f'{j:05}.png'), compress_level=1)
-    model, factor = ('realesr-animevideov3-x2', 2) if settlers(number) else ('realesrgan-x4plus', 4)
-    upscale(command, source, result, model, factor)
+    # The model and its own enlargement per target factor; sheets come back at the model's size and are reduced to
+    # the target factor when the two differ (factor 2: settlers 2x, others 4x reduced to 2x, as before).
+    model, mf = {2: ('realesr-animevideov3-x2', 2), 3: ('realesr-animevideov3-x3', 3)}[factor] if settlers(number) \
+        else ('realesrgan-x4plus', 4)
+    upscale(command, source, result, model, mf)
     large = [{} for _ in parts]
     for j, (size, items) in enumerate(plan):
         sheet = Image.open(os.path.join(result, f'{j:05}.png')).convert('RGB')
-        if factor == 4:
-            sheet = sheet.resize((2 * size[0], 2 * size[1]), Image.BOX)
+        if sheet.size != (mf * size[0], mf * size[1]):
+            sys.exit(f'{os.path.join(result, f"{j:05}.png")}: the upscaler returned {sheet.size}, '
+                     f'expected {(mf * size[0], mf * size[1])} (model {model} at {mf}x)')
+        if mf != factor:
+            sheet = sheet.resize((factor * size[0], factor * size[1]), Image.BOX)
         for i, n, x, y in items:
             w, h = parts[i][3][n].size
-            large[i][n] = sheet.crop((2 * x, 2 * y, 2 * (x + w), 2 * (y + h)))
+            large[i][n] = sheet.crop((factor * x, factor * y, factor * (x + w), factor * (y + h)))
     entries = []
     with open(target + '.bin', 'wb') as f:
         for q, place, pixels in pool.imap(finish, [(*p, m) for p, m in zip(parts, large)], chunksize=4):
@@ -273,8 +296,16 @@ def write_pack(path, portions):
         at += os.path.getsize(p + '.bin')
     start = 16 + 40 * len(entries)
     with open(path + '.new', 'wb') as f:
-        f.write(b'S3HD0001' + struct.pack('<II', len(entries), 0))
+        if factor == 2:
+            f.write(b'S3HD0001' + struct.pack('<II', len(entries), 0))
+        elif factor == 3:
+            f.write(b'S3HD0002' + struct.pack('<II', len(entries), factor))
+        else:
+            sys.exit(f'invalid factor {factor}; only 2 and 3 are supported')
         for (kind, offset, clothes, i, j), (x, y, w, h), o in entries:
+            if not (-32768 <= x < 32768 and -32768 <= y < 32768 and 0 < w < 65536 and 0 < h < 65536):
+                sys.exit(f'graphic at {offset:#x}: position and size {(x, y, w, h)} do not fit the pack format '
+                         f'at factor {factor}')
             f.write(struct.pack('<IIHHHHhhHHQQ', offset, clothes, kind, i, j, 0, x, y, w, h, start + o, 0))
         for p in portions:
             with open(p + '.bin', 'rb') as b:
@@ -283,27 +314,40 @@ def write_pack(path, portions):
     return len(entries)
 
 
-def begin(f, n):
-    """In this process and in every one of the pool: the file to work on."""
-    global file, number
-    file, number = f, n
+def begin(f, n, fac=2):
+    """In this process and in every one of the pool: the file to work on and the pack factor."""
+    global file, number, factor
+    file, number, factor = f, n, fac
 
 
 def make(n, game, out, jobs, command):
+    if factor not in (2, 3):
+        sys.exit(f'invalid factor {factor}; only 2 and 3 are supported')
     path, source = os.path.join(out, n + '.s3hd'), s3gfx.path_of(game, n)
     if os.path.exists(path):
+        with open(path, 'rb') as f:
+            head = f.read(16)
+        if head[:8] == b'S3HD0001':
+            have = 2
+        elif head[:8] == b'S3HD0002' and len(head) == 16:
+            have = struct.unpack_from('<I', head, 12)[0]
+        else:
+            have = None
+        if have != factor:
+            sys.exit(f'{path}: the existing pack has factor {have}, requested is {factor}; '
+                     f'packs of different factors need separate --out folders')
         print(f'{n}: {path} is there already', flush=True)
         return
     if not source:
         sys.exit(f'{game} has no GFX/siedler3_{n}.f8007e01f.dat')
     with open(source, 'rb') as f:
-        begin(s3gfx.GraphicsFile(f.read()), n)
+        begin(s3gfx.GraphicsFile(f.read()), n, factor)
     todo = graphics(file)
     step = 1200 if settlers(n) else 240
-    work = os.path.join(out, 'work', n)
+    work = os.path.join(out, 'work', f'{n}-x{factor}')
     os.makedirs(work, exist_ok=True)
     portions = [os.path.join(work, f'{i:03}') for i in range(-(-len(todo) // step))]
-    with Pool(jobs, begin, (file, n)) as pool:
+    with Pool(jobs, begin, (file, n, factor)) as pool:
         for i, p in enumerate(portions):
             if not os.path.exists(p + '.json'):
                 t = time.time()
@@ -311,20 +355,24 @@ def make(n, game, out, jobs, command):
                 print(f'{n}: portion {i + 1} of {len(portions)}, {time.time() - t:.0f} s', flush=True)
     count = write_pack(path, portions)
     shutil.rmtree(work)
-    print(f'{n}: {count} graphics, {os.path.getsize(path) / 1e6:.0f} MB', flush=True)
+    print(f'{n}: {count} graphics, {os.path.getsize(path) / 1e6:.0f} MB, factor {factor}', flush=True)
 
 
 def main(args=None):
+    global factor
     data = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('game', help='folder of the game, with GFX in it')
     a.add_argument('--out', default=os.path.join(data, 's3-native', 'hd'), help='folder for the packs (%(default)s)')
     a.add_argument('--files', default=','.join(FILES), help='numbers of the graphics files (all: %(default)s)')
     a.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='processes (%(default)s)')
+    a.add_argument('--factor', type=int, choices=(2, 3), default=2,
+                   help='enlargement factor of the packs: 2 writes S3HD0001 as before, 3 writes S3HD0002 (%(default)s)')
     a.add_argument('--upscayl', metavar='COMMAND', help='upscayl-bin with its options (default: the one in the Flatpak)')
     a.add_argument('--season', choices='spring summer autumn winter'.split(),
                    help='write the packs into the subfolder of that name, for season graphics (s3play --hd-seasons)')
     a = a.parse_args(args)
+    factor = a.factor
     files = a.files.split(',')
     if unknown := set(files) - set(FILES):
         sys.exit(f'no such graphics file: {", ".join(sorted(unknown))}')

@@ -55,9 +55,10 @@ out: the game saves into its own folder, and without `--slot-names` a click on a
 |---|---|
 | `--resolution 1072x600` or `1280x720` | 16:9 widescreen that shows more of the map instead of stretching the picture. The menus stay at 800×600 |
 | `--refresh auto\|<Hz>` | Draws as often as the monitor refreshes (the default). The game's speed does not change; `60` is the earlier behaviour |
+| `--output auto\|<width>x<height>` | Output size (window/full screen) independent of the game resolution (AP 4K-03). `3840x2160` presents the logical 1280×720 picture in 4K: without `--hd` SDL scales, with `--hd --hd-factor 3` natively. An oversized request is capped to the monitor with a message |
 | `--slot-names` | Name the save slots in the game's own save menu, and be asked before one is overwritten |
 | `--mouse-scroll` | Move the map with the middle mouse button or the wheel |
-| `--hd` | Show the map at twice the resolution, with larger graphics you make from your own copy (`tools/hd`); without them the original graphics are doubled |
+| `--hd` | Show the map at twice the resolution, with larger graphics you make from your own copy (`tools/hd`); without them the original graphics are doubled. `--hd-factor 3` (AP 4K-02) composes natively at 3× |
 | `--hd-seasons`, `--hd-ground eigen` | With `--hd`: season graphics, and a redrawn ground. Both need files you make yourself |
 | `--day-night` | Experimental: night falls on the map along the game's own clock |
 | `--display list\|primary\|largest\|<index>\|<name>` | Choose the monitor |
@@ -76,16 +77,19 @@ libadwaita and PyGObject; see [s3/launcher/README.md](s3/launcher/README.en.md).
 |---|---|
 | Menus, single-player maps, saving and loading, sound, mouse and keyboard | Work; played by hand on Bazzite |
 | Widescreen (1072×600, 1280×720) | Works in single-player maps. Not checked: campaigns, multiplayer, movies |
-| Larger graphics (`--hd`) | Work in the GOG edition. Panel and menus are only doubled; ships not seen in the game |
+| Larger graphics (`--hd`, `--hd-factor 2\|3`) | Work in the GOG version. Bar and menus are only doubled; ships in game not seen. Factor 3 (AP 4K-02) composes the image natively at 3×; the export pipeline (AP 4K-04) produces native 3× packs from 6× renderings — so far partial (7 packs + ground, 3,320 entries, 181 MB; missing groups fall back per graphic to the original). Overall acceptance AP 4K-06: `docs/abnahme-4k.en.md` |
+| 4K presentation (`--output 3840x2160`, AP 4K-03) | Selects the output size explicitly and independently of the game resolution; without `--hd` SDL scales (letterbox), with `--hd --hd-factor 3` natively at 3840×2160. An oversized request is capped to the monitor with a message; actual state in the measurement CSV. Physical 4K output open for lack of a 4K monitor (only synthetically proven) |
 | Day and night (`--day-night`) | Experimental; checked in automated runs only, not on a real screen |
-| Launcher | Tested with a stand-in for the game; one start of the real game (HD) by hand. A screen reader has not been tried |
+| Launcher | Tested with a stand-in for the game; one start of the real game (HD) by hand. A screen reader has not been tried. AP 4K-03: HD factor and output size as own settings |
 | German and English (launcher, messages of `s3play`) | Both languages tested automatically without the game; English, including the lines in the save menu, by hand with the real game. A screen reader has not been tried |
-| Drawing at the monitor's rate | Measured at 75 Hz on a real monitor, and at 144 Hz only without a window. Not checked: a real monitor above 75 Hz |
+| Drawing at the monitor's rate | Measured at 75 Hz on a real monitor, and at 144 Hz only without a window. Not checked: a real monitor above 75 Hz. AP 4K-03: refresh chain investigated (`--refresh` → DirectDraw → SDL VSync), no 75 Hz cap in the code; rates above it only synthetically proven by unit test (S4-4K-03) |
+| Renderer selection and information (`--renderer auto|opengl|vulkan|gpu|software|list`, `S4_RENDERER_TRACE=1`) | Selection measured under Wayland with SDL 3.4.22 (Vega 56): `auto` and the launcher chain choose opengl, forced `vulkan` and `software` run. `--renderer list` shows the drivers (headless too), the trace evidences device, formats, colorspace, VSync as well as resize and monitor change (checked under X11 with wmctrl, with Vulkan, OpenGL and software). AP 3.5 chooses the upload format per renderer from its native list (preferred ABGR8888, memory order R, G, B, A): on Vulkan the previous per-upload conversion is eliminated, software keeps converting with a visible warning (colours verified correct by a read-back probe on all four backends). AP 3.4 hardens operation: runtime errors are counted instead of escalating as panics, with `auto` a controlled fallback follows through the finite chain opengl → vulkan → gpu → software (forced renderers never fall back), the cleanup order texture → renderer → window is secured by unit tests, VSync is checked and logged under trace, and `S4_RENDERER_VALIDATE=1` requests the Vulkan validation layer as an opt-in (details and limits: `S3-RENDERER-ROBUST`). AP 3.5 added the SDL_GPU renderer as choice `gpu` (forced never silently falls back; the trace logs device and driver, proven on the Vega 56 as RADV VEGA10, not llvmpipe) and showed gpu, opengl and vulkan byte-identical in all checked scaling cases in synthetic read-back comparisons (details and limits: `S3-RENDERER-GPU`). An actual Vulkan presentation path is still missing. AP 3.6 delivers the image/runtime acceptance with the probe tool `tools/renderer-probe/` and the acceptance matrix in `S3-RENDERER-ACCEPT` (`EVIDENZREGISTER.en.md`): opengl/vulkan/gpu readback-byte-identical in all 22 scaling cases, software with documented rounding differences; vulkan/gpu pace at VSync on to ≈13.33 ms @74.99 Hz (software VSync not active); baseline/final game comparison without detectable logic difference |
 | Original 4:3 modes (640×480, 800×600, 1024×768) | Work, and stay available |
 | Campaign briefings, intro movie, LAN | Reported as working by the original project; not checked again here |
 
 Not there yet: a map view larger than 1280×720 (the picture is scaled up to fill a WQHD or 4K screen; `--hd` adds detail
-at twice the size, not more map), GPU rendering (the game draws on the CPU), online play and touch control. macOS and
+at twice or three times the size, not more map; `--output 3840x2160` presents the logical picture in 4K without changing the
+map view), GPU rendering (the game draws on the CPU), online play and touch control. macOS and
 Windows are not targets. The plan is in [ROADMAP.md](ROADMAP.en.md), the evidence behind claims in
 [EVIDENZREGISTER.md](EVIDENZREGISTER.en.md).
 

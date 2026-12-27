@@ -45,6 +45,29 @@ Karte: Die eigene Uhr des Spiels behält ihren festen Schritt von 64 ms, Spielge
 Das Scrollen am Bildrand (`ScrollMode` 1) bewegt die Karte bei der Vorgabe `ScrollSpeed` 5 so schnell wie mit 60 Hz; bei der langsamsten
 Einstellung, 1, war es bei 144 Hz etwa 13 % langsamer.
 
+`s3play --output auto|<Breite>x<Höhe>` (oder `S4_OUTPUT`; Vorgabe `auto`) legt die Ausgabegröße (Fenster/Vollbild) in Pixeln
+fest, unabhängig von der Spielauflösung (AP 4K-03). Vorgabe `auto` entspricht dem bisherigen Verhalten: Das Fenster ist höchstens
+so groß wie das Spielbild. `--output 3840x2160` präsentiert das logische 1280×720-Bild in 4K: ohne `--hd` skaliert SDL es mit
+`--scale` (Letterbox, definierte Skalierung — keine native Detailstufe), mit `--hd --hd-factor 3` setzt das Spiel es nativ in
+3840×2160 zusammen. Spielauflösung, Kartenausschnitt, Mauskoordinaten und Savegames bleiben unverändert; passt die Wunschgröße
+nicht auf den Monitor, wird sie auf die sichtbare Fläche begrenzt (zweisprachige Meldung; die `info`-Zeile von `S4_PERF_CSV`
+zeigt Wunsch (`wanted_output=`) und Ist-Zustand (`output=`, `window=`)). Im Vollbild wird der nächste Modus zur Wunschgröße
+gewählt. Eine physische 4K-Ausgabe braucht einen 4K-Monitor; ohne ihn bleibt 3840×2160 synthetisch/offen (siehe
+`EVIDENZREGISTER.md` S4-4K-03).
+
+`s3play --renderer auto|opengl|vulkan|gpu|software` (oder `S4_RENDERER`; Vorgabe `auto`) wählt den SDL-Renderer, der das Bild zeigt (`gpu` ist der SDL_GPU-Renderer).
+`auto` übergibt keinen Namen an SDL, sodass `SDL_RENDER_DRIVER` und danach SDLs eigene Reihenfolge wie bisher entscheiden; das
+Programm protokolliert den tatsächlich aktiven Renderer. Die Präzedenz ist `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` >
+SDL-Vorgabe. Ein erzwungener Renderer, den SDL nicht erzeugen kann, endet mit einer Meldung und Exit-Code 1, statt still auf ein
+anderes Backend auszuweichen. `s3play --renderer list` (auch `S4_RENDERER=list`) zeigt die verfügbaren SDL-Render-Treiber und
+beendet sich, bevor Fenster oder Spielordner eingerichtet werden. Mit `S4_RENDERER_TRACE=1` protokolliert das Programm beim Start
+und bei Fenster-/Display-Ereignissen den Zustand des aktiven Renderers (Debug-Ausgabe, englisch): Output-Größe, logische
+Präsentation, VSync, native Texturformate, Output-Farbraum und bei Vulkan Gerät, Queue-Familien, Swapchain-Image-Count und
+Surface. Führt ein Renderer das Bildformat der Gast-Bilder (byte-weises RGBA, als XBGR8888-Textur) nicht nativ, meldet das
+Programm das beim Start zweisprachig; SDL ersetzt das Format dann still durch ein Ersatzformat und konvertiert bei jedem Upload
+(die Farben bleiben dabei korrekt, es kostet aber Rechenzeit je Bild). Zur Präsentationsgrenze, zum Format-Vertrag und zu den
+Grenzen der Geräteauswahl in SDL siehe `docs/ARCHITECTURE.md`, Abschnitt „Die Präsentationsgrenze“.
+
 `s3play --lang auto|de|en` (oder `S3_LANG`; Vorgabe `auto`) wählt die Sprache der Meldungen, von `--help` und der Zeilen, die
 `--slot-names` im Speichermenü ergänzt. `auto` nimmt Deutsch, wenn das System auf Deutsch eingestellt ist oder keine Sprache nennt, sonst
 Englisch. Die Texte des Spiels selbst ändern sich nicht. Ausgaben zur Fehlersuche und `--display list` sind immer englisch.
@@ -78,12 +101,25 @@ Ladebildschirme ohne Karte bleiben, wie das Spiel sie gezeichnet hat. `S3_DAY_NI
 und Schatten werden aus größeren Grafiken gezeichnet, die du vorher aus deiner eigenen Kopie erzeugst, und der Boden wird geglättet.
 Texte werden anstelle der Buchstaben des Spiels mit doppelt so großen gezeichnet (`s4/host/src/sharptext.rs`; `--hd-text doubled`
 oder `S3_HD_TEXT=doubled` schaltet das ab). In der Leiste links halten sie Abstand zu deren Rahmen und zur Vorschau eines
-Gebäudes, die etwas kleiner wird, wo kein Platz ist (`s3/play/src/room.rs`); Leiste und Menüs werden nur verdoppelt.
+Gebäudes, die etwas kleiner wird, wo kein Platz ist (`s3/play/src/room.rs`); Leiste und Menüs werden nur vergrößert.
 Das Spiel selbst zeichnet und rechnet wie zuvor; das Fenster setzt das größere Bild zusammen (`s3/play/src/hd.rs`).
 Rollen oder die Menütaste wechselt während des Spiels zwischen den originalen und den großen Grafiken, mit Umschalt zwischen glattem
 und hartem Boden (und deinem eigenen, siehe unten); `--hd-ground soft|hard|eigen` (oder `S3_HD_GROUND`) legt den Boden beim Start fest. Nicht
 kombinierbar mit `--filter` oder `--scale integer`. Braucht die S3.EXE der GOG-Ausgabe; wenn du von einer Fassung ohne diese Option
 oder ohne die großen Texte aktualisierst, führe `tools/lift_s3.sh` noch einmal aus und baue neu.
+
+Mit `--hd-factor 3` (oder `S3_HD_FACTOR=3`; Vorgabe `2`) setzt das Fenster das Bild in dreifacher statt doppelter Größe
+zusammen — für 4K bei einem Kartenausschnitt von 1280×720 (AP 4K-02). Dazu braucht es Pakete, die ihren Faktor erklären
+(Format `S3HD0002` mit Faktor im Kopf; `S3HD0001` bedeutet weiterhin 2 und funktioniert unverändert). Ein Paket, dessen
+Faktor nicht zum eingestellten passt, wird nicht benutzt — ein 2×-Paket wird niemals still als natives 3× gelesen —,
+und stattdessen gilt die Grafik des Spiels, um den Faktor vergrößert; das Terminal meldet das je Paket einmal. Die
+Fallback-Kette je Grafik ist: Paket der Jahreszeit mit passendem Faktor, Paket ohne Jahreszeit mit passendem Faktor,
+dann die Grafik des Spiels vergrößert (`s3/play/src/hdpack.rs`). Boden, Texte, Mauskoordinaten und Packloading folgen
+dem Faktor ebenfalls. Ein partielles Paket (nur einige Motive) lässt die übrigen Grafiken je einzeln auf die Kette
+zurückfallen, nicht alle gemeinsam. 3×-Pakete erzeugt `tools/hd/make_packs.py --factor 3` (hochgerechnet) und
+`tools/hd/blender_pack.py --factor 3` (eigene Renderings, siehe `docs/blender-export.md`); lokal liegen erste
+native 3×-Motivpakete (AP 4K-04). Der Launcher bietet die Faktorwahl noch nicht an und filtert `S3_HD_FACTOR` heraus;
+3× startest du bisher über die Befehlszeile.
 
 Die großen Grafiken entstehen einmalig auf deinem Rechner:
 
@@ -96,13 +132,20 @@ Das schreibt 26 Dateien, 1,9 GB, nach `~/.local/share/s3-native/hd` (`--out`; da
 mit einer Radeon RX Vega und 16 Threads etwa 1,5 Stunden. Während es läuft, braucht es bis zu 0,5 GB mehr. Es lässt sich anhalten und
 wieder starten. `--files 10,11,12,13` erzeugt nur die genannten: 10 bis 13 sind die Römer, 20 bis 23 die Ägypter, 30 bis 33 die
 Asiaten, 40 bis 43 die Amazonen (die jeweils letzte der vier enthält die Gebäude). Ohne Pakete, oder wo eines fehlt, werden die
-Grafiken des Spiels verdoppelt, und das Terminal meldet das. Die Pakete sind die Grafiken des Spiels in anderer Form: Gib sie
+Grafiken des Spiels vergrößert, und das Terminal meldet das. Die Pakete sind die Grafiken des Spiels in anderer Form: Gib sie
 nicht weiter.
+
+`--factor 3` schreibt stattdessen 3×-Pakete im Format `S3HD0002` (Faktor im Kopf); `--factor 2` ist die Vorgabe und bleibt
+bitkompatibel. Da das Spiel je Datei nur ein Paket liest und den Faktor darin prüft, brauchen 2×- und 3×-Pakete getrennte
+`--out`-Ordner; ein vorhandenes Paket anderen Faktors wird mit Meldung abgelehnt. Für eigene, außerhalb gerenderte Grafiken
+(z. B. Blender) übernimmt `tools/hd/blender_pack.py` sie in ein Paket — Ablauf, Plan-Schema, Fallback-Regeln und die
+Pflicht, die Herkunft je Motiv auszuweisen (nativ gerendert / KI-hochgerechnet / resampled), steht in
+`docs/blender-export.md`.
 
 Mit `--hd-seasons` (oder `S3_HD_SEASONS=1`; standardmäßig aus) können die Grafiken den Jahreszeiten folgen: Die Pakete der
 aktuellen Jahreszeit werden zuerst aus den Unterordnern `spring`, `summer`, `autumn`, `winter` des Paketordners genommen
 (`tools/hd/make_packs.py ... --season winter` schreibt dorthin), dann die Pakete ohne Jahreszeit, dann die eigenen
-Grafiken des Spiels, verdoppelt; das Terminal meldet, was gilt. Die Jahreszeit wird aus der Uhr des Spiels abgeleitet
+Grafiken des Spiels, vergrößert; es gelten nur Pakete, deren Faktor zu `--hd-factor` passt; das Terminal meldet, was gilt. Die Jahreszeit wird aus der Uhr des Spiels abgeleitet
 (`s3/play/src/season.rs`): Ein Jahr hat standardmäßig 16000 Uhr-Einheiten (`S3_HD_SEASON_YEAR` ändert das), ein Viertel davon
 je Jahreszeit. `S3_HD_SEASON=winter` legt stattdessen eine Jahreszeit fest, was zum Ausprobieren nützlich ist. Das ist nur Grafik:
 Das Spiel rechnet wie zuvor, und der Spielstand wird nicht angetastet. Bekannte Grenze: In den G0-Ladefällen wurde die Uhr nicht
@@ -155,7 +198,11 @@ drückt der Host OK. Zwei Instanzen auf einem Rechner finden einander ebenfalls 
 `S4_HOST_TRACE=1` (jeder Host-Aufruf), `S4_SEH_TRACE=1` (C++-Ausnahmen), `S4_DD_TRACE=1` (Surfaces), `S4_REG_TRACE=1`
 (Registry), `S4_MCI_TRACE=1` (MCI-Befehle und Filme), `S4_MISSING=1` (Importe, die nichts implementiert), `S4_CD_SECONDS=n` (jeder Musiktitel endet nach n Sekunden), `S4_PEEK=hexaddr@secs` (ein Dword des Gasts ausgeben), `S4_FONT_TRACE=1`, `S4_DP_TRACE=1`,
 `S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (Bildschirm speichern), `S4_AUDIO_DUMP=<file>` (rohes S16 stereo mit 44,1 kHz).
-Mit `--hd`: `S3_HD_CHECK=1` (nutzt keine Pakete und vergleicht jedes Bild mit dem verdoppelten Original), `S3_HD_TRACE=1` (Zeiten
-des Zusammensetzens, Grafiken ohne große Fassung), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` speichert auch das Bild in doppelter Größe,
-mit großen und mit verdoppelten Texten), `S3_HD_WELLEN=1` (die Wellen des Spiels auch auf dem eigenen Boden).
+`S4_PERF_CSV=<datei>` (AP 4K-01) schreibt eine Mess-CSV echter Läufe: Ausgabezustand (Auflösung, Monitor-Hz, VSync), je gezeichnetem
+Frame die Phasen Zusammensetzung/Textur-Upload/Render/Präsentation/Gesamtzeit, CPU-Deltas (Prozess und Prozess ohne Fenster-Thread, also die Gast-Threads) und
+Speicherbedarf sowie die Ladezeiten der Grafikpakete; Auswertung mit `tools/renderer-probe/analyze_game.py`, Details in
+`docs/messgrundlage-4k.md`. Ohne die Variable bleibt alles unverändert.
+Mit `--hd`: `S3_HD_CHECK=1` (nutzt keine Pakete und vergleicht jedes Bild mit dem vergrößerten Original), `S3_HD_TRACE=1` (Zeiten
+des Zusammensetzens, Grafiken ohne große Fassung), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` speichert auch das Bild in der Größe des Faktors,
+mit großen und mit vergrößerten Texten), `S3_HD_WELLEN=1` (die Wellen des Spiels auch auf dem eigenen Boden).
 `LIFT_TRACE_CALLS=1` beim Liften lässt jede Funktion ihren Eintritt ausgeben (langsam; um zu finden, wo ein Codec scheitert).

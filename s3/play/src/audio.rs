@@ -40,7 +40,7 @@ fn open(rate: u32) -> Option<Box<dyn Write + Send>> {
         let spec = SDL_AudioSpec { format: SDL_AUDIO_S16, channels: 2, freq: rate as c_int };
         let stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, None, null_mut());
         if stream.is_null() {
-            say!("Ton: Das Wiedergabegerät lässt sich nicht öffnen: {}", "audio: cannot open the playback device: {}", crate::sdl_error());
+            say!("Ton: Das Wiedergabegerät lässt sich nicht öffnen: {}", "audio: cannot open the playback device: {}", crate::renderer::sdl_error());
             return None;
         }
         SDL_ResumeAudioStreamDevice(stream);

@@ -3,8 +3,8 @@
 [Deutsch](README.md) · **English**
 
 A small window for choosing the options of `s3play` and starting The Settlers III: original or HD graphics, 4:3 or widescreen,
-mouse scrolling, named save slots, day and night (experimental), and under "Advanced" the monitor, drawing rate, filter and folders. Its texts are in
-German or English. It does not install, build or change the game.
+mouse scrolling, named save slots, day and night (experimental), and under "Advanced" the monitor, drawing rate, renderer, filter
+and folders. Its texts are in German or English. It does not install, build or change the game.
 
 ## Requirements
 
@@ -27,6 +27,18 @@ At the first start, choose the game folder. The launcher looks for `s3play` in `
 switches between them. "HD ground" there chooses the ground: soft, hard or redesigned. The tiles for the redesigned one are
 read from `~/.local/share/s3-native/hd/ground.bin`. Its settings are in `~/.config/s3-native/s3-launcher.conf`, the output of the game in
 `~/.local/state/s3-native/s3-launcher.log`.
+
+Under "Advanced", "Renderer" chooses the game's SDL renderer. The default "As before" passes no option, so with HD the chain
+`SDL_RENDER_DRIVER=opengl,vulkan,software` applies unchanged; any other choice goes to `s3play` as `--renderer` and takes precedence
+over the chain there. `s3play` logs the active renderer in the log.
+
+Also under "Advanced" (AP 4K-03): "Output size" chooses the window/full screen size independently of the game resolution
+(default "As before" = `auto`; "4K (3840 × 2160)" goes to `s3play` as `--output 3840x2160` and presents the logical 1280×720
+picture in 4K — without HD SDL scales, with `--hd-factor 3` natively). "HD factor" chooses how many times HD composes the
+picture (default "2×"; "3×" goes to `s3play` as `--hd-factor 3` and needs packs declaring factor 3, format `S3HD0002`).
+Both options are passed only when deviating from the default, so the start command stays unchanged at the defaults.
+Like all `S3_*`/`S4_*` variables, `S3_HD_FACTOR` and `S4_OUTPUT` are filtered from the inherited environment — the launcher
+passes its own settings as options instead of letting environment variables override them.
 
 ### Language
 
