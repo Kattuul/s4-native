@@ -14,10 +14,11 @@ Voraussetzung. Die Siedler IV ist nicht Teil dieses Projekts.*
 > *with* its data. The game is sold, for example, [at GOG](https://www.gog.com/en/game/the_settlers_3_ultimate_collection).
 > See [Legal status](#legal-status).
 
-## Why do "s4" and "s4-native" still appear?
+## Why does "s4" still appear?
 
 Terra Renovata grew out of `s4-native`, a port of *The Settlers IV* to which The Settlers III was added later. It
-concentrates on The Settlers III, but keeps the code it is built on. The repository itself is still called `s4-native`.
+concentrates on The Settlers III, but keeps the code it is built on. The repository was itself called `s4-native` until
+December 2026; old links to it are redirected.
 
 - **The Settlers III needs the shared code.** The directories `s4/host`, `s4/x86` and `s4/x87` are named after the first
   game, but `s3play` runs on them too. They cannot simply be removed.
@@ -38,7 +39,7 @@ You need:
   `app/` subfolder must be moved next to `S3.EXE`.
 
 ```sh
-git clone https://github.com/Kattuul/s4-native && cd s4-native
+git clone https://github.com/Kattuul/terra-renovata && cd terra-renovata
 tools/lift_s3.sh /path/to/the/s3/game
 cargo build --release -j8 --target "$(rustc -vV | sed -n 's/host: //p')" -p s3-play
 target/<host triple>/release/s3play /path/to/the/s3/game

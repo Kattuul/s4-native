@@ -81,6 +81,5 @@ Tests operate it by keyboard and read its accessible names; it has not been trie
 
 ## Open Decisions
 
-- Whether and when the GitHub repository `s4-native` is renamed to match, and leaves the fork network.
 - Whether the folders named `s3-native` in the home directory are renamed. They hold settings and HD packs, so that needs a
   migration.
