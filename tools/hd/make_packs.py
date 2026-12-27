@@ -16,7 +16,10 @@ of the game.
 Needs Pillow and upscayl-bin with the models realesr-animevideov3-x2 and realesrgan-x4plus (factor 2) or
 realesr-animevideov3-x3 and realesrgan-x4plus (factor 3; the 4x model's sheets are reduced to 3x); by default the one in
 the Flatpak io.gitlab.theevilskeleton.Upscaler is run, without network access. Another one: --upscayl 'upscayl-bin -m models'.
-Can be stopped at any time and started again: finished portions and packs are kept.
+Can be stopped at any time and started again: finished portions and packs are kept. The portions lie in
+`work/<file>-x<factor>` below the output folder, so a restart reuses them only with the same --factor; with another
+factor everything is enlarged anew, and work folders without the factor in their name (left by older versions) are
+never read.
 
 A graphic is taken apart into colour, coverage and, for the clothes, brightness and share of the player's colour. Each is
 enlarged by the model. Colours and brightness get the original's back over larger distances, buildings also half of a
@@ -341,7 +344,7 @@ def make(n, game, out, jobs, command):
         begin(s3gfx.GraphicsFile(f.read()), n, factor)
     todo = graphics(file)
     step = 1200 if settlers(n) else 240
-    work = os.path.join(out, 'work', n)
+    work = os.path.join(out, 'work', f'{n}-x{factor}')
     os.makedirs(work, exist_ok=True)
     portions = [os.path.join(work, f'{i:03}') for i in range(-(-len(todo) // step))]
     with Pool(jobs, begin, (file, n, factor)) as pool:

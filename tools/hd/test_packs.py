@@ -10,6 +10,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from PIL import Image
 
@@ -361,6 +362,95 @@ class Factors(PackMaker):
         self.make('13', self.sections, factor=3, out=other)
         with open(self.path(out=other), 'rb') as f:
             self.assertEqual(f.read(), first, 'the same input gives the same pack')
+
+
+class PortionCache(PackMaker):
+    """The portion cache below out/work: a restart reuses finished portions only with the same factor.
+    The enlargement itself is replaced by a stand-in that logs every portion call with its factor and writes
+    portions whose pixels carry the run's tag, so a reused portion is recognisable in the finished pack."""
+
+    COUNT = 241     # graphics in file 13: two portions, because a building file's portion holds 240
+
+    def setUp(self):
+        super().setUp()
+        self.sections = {SHADOW: [[graphic([[1] * 8] * 6, 3 + i % 10, 4 + i // 10, None) for i in range(self.COUNT)]]}
+        self.calls = []
+        self.tag = 0
+        self.abort_at = None
+
+    def fake_portion(self, pool, todo, target, work, command):
+        """Stand-in for portion: notes (portion, factor), aborts in portion `abort_at`, else writes a portion
+        whose single entry has factor-sized dimensions and pixels of this run's tag."""
+        i = int(os.path.basename(target))
+        self.calls.append((i, make_packs.factor))
+        if self.abort_at is not None and i >= self.abort_at:
+            raise SystemExit(f'simulated abort in portion {i}')
+        data = bytes([self.tag]) * (make_packs.factor * 2)
+        with open(target + '.bin', 'wb') as f:
+            f.write(data + bytes(-len(data) % 4))
+        with open(target + '.json', 'w') as f:
+            json.dump([[(0, 1000 + i, 0, 0, i), (i, 0, make_packs.factor, 2), 0]], f)
+
+    def start(self, factor, out, tag, abort_at=None):
+        """Makes file 13 at `factor` into `out` with the portion stand-in, aborting in portion `abort_at`.
+        Returns the logged (portion, factor) calls."""
+        self.calls, self.tag, self.abort_at = [], tag, abort_at
+        with open(os.path.join(self.dir, 'game', 'Gfx', 'Siedler3_13.f8007e01f.dat'), 'wb') as f:
+            f.write(graphics_file(self.sections)[0])
+        with mock.patch.object(make_packs, 'portion', self.fake_portion):
+            with contextlib.redirect_stdout(io.StringIO()):
+                make_packs.main([os.path.join(self.dir, 'game'), '--out', out, '--files', '13', '--jobs', '2',
+                                 '--factor', str(factor)])
+        return self.calls
+
+    def check_pack(self, out, factor, tags):
+        """The pack declares `factor`; portion i's entry has factor-sized dimensions and pixels of `tags[i]`."""
+        path = os.path.join(out, '13.s3hd')
+        self.assertEqual(pack_factor(path), factor)
+        pack = read_pack(path)
+        self.assertEqual(len(pack), 2, 'one entry per portion')
+        for i, tag in enumerate(tags):
+            clothes, s, j, x, y, w, h, px = pack[0, 1000 + i]
+            self.assertEqual((w, h), (factor, 2), f'portion {i} at factor {factor}')
+            self.assertEqual(px, bytes([tag]) * (factor * 2), f'portion {i} at factor {factor}')
+
+    def test_restart_with_another_factor_recomputes_the_finished_portion(self):
+        """After an abort, a restart with another factor must enlarge every portion anew: the finished portion
+        was made with the other factor and may never be read."""
+        for first, second in ((2, 3), (3, 2)):
+            with self.subTest(first=first, second=second):
+                out = os.path.join(self.dir, f'hd-{first}-{second}')
+                with self.assertRaises(SystemExit):
+                    self.start(first, out, tag=0xA0 + first, abort_at=1)
+                calls = self.start(second, out, tag=0xB0 + second)
+                self.assertEqual(calls, [(0, second), (1, second)], 'no portion may be reused across factors')
+                self.check_pack(out, second, [0xB0 + second] * 2)
+
+    def test_restart_with_the_same_factor_reuses_the_finished_portion(self):
+        """With the same factor a restart keeps the finished portion: only the missing one is made anew,
+        and the pack still carries the first run's pixels for it."""
+        out = os.path.join(self.dir, 'hd-same')
+        with self.assertRaises(SystemExit):
+            self.start(2, out, tag=0xA2, abort_at=1)
+        calls = self.start(2, out, tag=0xB2)
+        self.assertEqual(calls, [(1, 2)], 'only the missing portion may be recomputed')
+        self.check_pack(out, 2, [0xA2, 0xB2])
+
+    def test_a_workdir_without_factor_in_its_name_is_not_reused(self):
+        """A work/<file> folder left by an older version (no factor in its name) is never read, whatever
+        factor its portions were made with; it stays untouched."""
+        out = os.path.join(self.dir, 'hd-old')
+        blind = os.path.join(out, 'work', '13')
+        os.makedirs(blind)
+        with open(os.path.join(blind, '000.bin'), 'wb') as f:
+            f.write(bytes([0xEE]) * 6 + bytes(2))
+        with open(os.path.join(blind, '000.json'), 'w') as f:
+            json.dump([[(0, 1000, 0, 0, 0), (0, 0, 3, 2), 0]], f)
+        calls = self.start(2, out, tag=0xB2)
+        self.assertEqual(calls, [(0, 2), (1, 2)], 'the old folder must not supply a portion')
+        self.check_pack(out, 2, [0xB2, 0xB2])
+        with open(os.path.join(blind, '000.json')) as f:
+            self.assertEqual(json.load(f), [[[0, 1000, 0, 0, 0], [0, 0, 3, 2], 0]], 'the old folder stays untouched')
 
 
 def write_base_pack(path, entries, factor=2):
