@@ -1,8 +1,5 @@
-# Hook-phase DLLs are loaded into the original 32-bit game.
-[build]
-target = "i686-pc-windows-gnu"
-
+# Only for tools/test.sh, which runs tests as 32-bit Windows binaries under Wine; a normal build is for this machine.
 [target.i686-pc-windows-gnu]
 linker = "i686-w64-mingw32-gcc"
-# DllMain is exported undecorated; the stdcall fixup is expected.
-rustflags = ["-C", "link-arg=-Wl,--enable-stdcall-fixup", "-C", "link-arg=-Wl,--stack,67108864"]
+# The translated code needs a large stack.
+rustflags = ["-C", "link-arg=-Wl,--stack,67108864"]

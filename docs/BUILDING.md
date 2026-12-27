@@ -6,8 +6,7 @@ This page describes how to build Terra Renovata for The Settlers III. For The Se
 ## Requirements
 
 - Linux on x86-64 with a Wayland or X11 session. Terra Renovata targets Fedora Workstation and Bazzite DX first.
-- Rust stable via `rustup`. The workspace default target is `i686-pc-windows-gnu` (for tests that run under Wine), so
-  **always pass `--target <your host triple>`**.
+- Rust stable via `rustup`.
 - RAM: about 1 GB per parallel job (`-j`). Choose `-j` as about the free GB divided by 1.2; build times and peak memory
   are in [s3/README.md](../s3/README.md#build-and-run). Changing `s4/x86` or the lifter rebuilds everything.
 - SDL3 (window, input, audio). Fedora: `sudo dnf install SDL3-devel`. Ubuntu/Debian: `sudo apt install libsdl3-0` is enough
@@ -30,16 +29,14 @@ working with a copy of the game folder is the safest way.
 ## Steps
 
 ```sh
-HOST=$(rustc -vV | sed -n 's/host: //p')
-
 # 1. Translate the game's code. Writes s3/lifted/*/src (generated, never committed).
 tools/lift_s3.sh /path/to/the/s3/game
 
 # 2. Build the program.
-cargo build --release -j 8 --target "$HOST" -p s3-play
+cargo build --release -j 8
 
 # 3. Run it.
-target/$HOST/release/s3play /path/to/the/s3/game
+target/release/s3play /path/to/the/s3/game
 ```
 
 Without a path, steps 1 and 3 use `extracted/s3`. After updating the repository, repeat steps 1 and 2: many changes only
@@ -49,7 +46,6 @@ take effect once the game has been translated again. The options are in [s3/READ
 
 | Symptom | Cause / fix |
 |---|---|
-| `--target takes a target architecture` | `$HOST` was empty; run the `HOST=$(…)` line in the same shell |
 | Build killed or machine freezes | Too many parallel jobs for the RAM; use fewer jobs (about 1 GB each) |
 | `not built: …` from `tools/install_lutris.sh` | Build first, or leave out `--no-build` |
 | No window for the first seconds | Wayland shows a window only after its first frame; a placeholder frame is drawn while the game starts |

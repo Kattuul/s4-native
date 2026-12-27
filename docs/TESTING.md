@@ -27,7 +27,7 @@ divide errors, x87 values outside the normal range, forms that do not occur in t
 
 **Coverage is per module.** Modules added later bring new forms: in The Settlers IV, translating `binkw32.dll` introduced `fsin`, `fcos`, `fpatan` and others the game
 itself never executes, and a bug in them (below) went unnoticed until the sound was wrong. To check
-another module: `target/<host>/release/lift cases s4/x86test/src/cases.rs <module.dll>`, then run with
+another module: `target/release/lift cases s4/x86test/src/cases.rs <module.dll>`, then run with
 `S4_X86_FROM`/`S4_X86_TO` around the segment-register push/pop forms, which crash the native side by
 design. On `binkw32.dll` the remaining differences are `fprem`/`fprem1`/`fptan`/`fscale`/`fyl2x`/`f2xm1`
 on invalid arguments, `fstp m80` of some special values, the memory image written by `fnsave`/`fnstenv`
@@ -45,7 +45,7 @@ A regression test covers the argument-reduction bug that corrupted Bink's audio.
 ## 3. Function level and whole frame
 
 - `s4/difftest`: the differential-test harness (loads the original DLLs under Wine and compares translated
-  functions with them on random inputs; coverage recording).
+  functions with them on random inputs).
 - `s4/formats-clean`: its own test suite (`cargo test` inside that directory): specification vectors for every
   format, plus the review and differential-fuzzing record in its `REVIEW.md`.
 
@@ -54,10 +54,9 @@ A regression test covers the argument-reduction bug that corrupted Bink's audio.
 These need no game files, except that the `s3-play` tests need the translated code to be there (`tools/lift_s3.sh`):
 
 ```sh
-HOST=$(rustc -vV | sed -n 's/host: //p')
-cargo test --release --target "$HOST" -p s3-play            # front end: display, input, slot names, graphics
-cargo test --release --target "$HOST" -p s4-x87 --lib
-cargo test --release --target "$HOST" -p s4-formats-clean
+cargo test --release -p s3-play            # front end: display, input, slot names, graphics
+cargo test --release -p s4-x87 --lib
+cargo test --release -p s4-formats-clean
 python3 tools/hd/test_packs.py                              # graphics packs (needs Pillow)
 python3 s3/launcher/tests/test_kern.py                      # launcher
 bash s3/launcher/tests/oberflaechentest.sh                  # launcher window, on a private display

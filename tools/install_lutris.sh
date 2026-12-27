@@ -14,9 +14,8 @@ case "$which" in
     s3) pkg=s3-play; bin=s3play; slug=settlers-iii-native; title='Settlers III (native Rust)'; year=2000 ;;
     *) echo "only s3 is supported" >&2; exit 2 ;;
 esac
-host=$(rustc -vV | sed -n 's/host: //p')
-[[ "${3:-}" == --no-build ]] || cargo build --release --target "$host" -p "$pkg" -j "${JOBS:-8}"
-exe="$PWD/target/$host/release/$bin"
+[[ "${3:-}" == --no-build ]] || cargo build --release -p "$pkg" -j "${JOBS:-8}"
+exe="$PWD/target/release/$bin"
 [[ -x "$exe" ]] || { echo "not built: $exe" >&2; exit 1; }
 for dir in "${LUTRIS_GAMES_DIR:-}" "$HOME/.config/lutris/games" "$HOME/.local/share/lutris/games"; do
     [[ -n "$dir" && -d "$dir" ]] && { cfgdir=$dir; break; }

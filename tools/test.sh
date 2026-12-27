@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the crates' unit tests (32-bit Windows binaries) under Wine.
+# Run the crates' unit tests as 32-bit Windows binaries under Wine (needs the i686-pc-windows-gnu target and MinGW).
 # WINE defaults to the Lutris arm64ec build (i686 code via FEX on ARM64) when
 # it exists, else to the system wine (x86-64 hosts run the code natively).
 set -euo pipefail
@@ -10,4 +10,4 @@ if [[ -z "${WINE:-}" ]]; then
 fi
 export CARGO_TARGET_I686_PC_WINDOWS_GNU_RUNNER="$WINE"
 export WINEPREFIX="${WINEPREFIX:-$PWD/target/wineprefix}" WINEDEBUG="${WINEDEBUG:--all}"
-exec cargo test --release "$@"
+exec cargo test --release --target i686-pc-windows-gnu "$@"

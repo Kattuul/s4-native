@@ -34,7 +34,7 @@ project was published the history was squashed; `PROCESS-LOG.md` and `REVIEW.md`
 process, and the commit hashes mentioned in them refer to the pre-publication history.
 
 ```sh
-cargo test --target "$(rustc -vV | sed -n 's/host: //p')"   # inside the main project, whose default target is i686 Windows
+cargo test
 ```
 
 This is a statement of what was done, not legal advice; see `docs/LEGAL.md` of the main project.

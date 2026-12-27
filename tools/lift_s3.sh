@@ -4,8 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 game="${1:-extracted/s3}"
-host=$(rustc -vV | sed -n 's/host: //p')
-cargo build --release --target "$host" -p lift 2>&1 | grep -E "^error" -A6 || true
+cargo build --release -p lift 2>&1 | grep -E "^error" -A6 || true
 # The 27,000 functions go to 64 crates (s3/lifted/s3main-pNN) that compile in parallel and in little memory each;
 # s3main only picks the crate by address.
 # Widescreen: the 800x600 mode's sizes and what the 1024x768 selector asks for come from guest memory, which s3play
@@ -47,7 +46,7 @@ hooks+=(--hook 0x5fadb0 --hook 0x5f64c0)
 # Changes to the program itself: where the panel of a building site shows "0 % planiert".
 hooks+=(--patch tools/lift/S3.EXE.patch.tsv)
 rm -rf s3/lifted/s3main/src s3/lifted/s3main-p*/src
-"target/$host/release/lift" "$game/S3.EXE" tools/lift/functions/S3.EXE.tsv s3/lifted/s3main/src --parts s3/lifted/s3main-p 64 --prefix s3_ "${wide[@]}" "${grid[@]}" "${slots[@]}" "${hooks[@]}" "${@:2}"
+"target/release/lift" "$game/S3.EXE" tools/lift/functions/S3.EXE.tsv s3/lifted/s3main/src --parts s3/lifted/s3main-p 64 --prefix s3_ "${wide[@]}" "${grid[@]}" "${slots[@]}" "${hooks[@]}" "${@:2}"
 # The Indeo 5 video codec the game's movies use (a Video for Windows driver: DriverProc).
 rm -rf s3/lifted/ir50/src
-"target/$host/release/lift" "$game/ir50_32.dll" /nonexistent.tsv s3/lifted/ir50/src
+"target/release/lift" "$game/ir50_32.dll" /nonexistent.tsv s3/lifted/ir50/src
