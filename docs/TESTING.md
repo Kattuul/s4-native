@@ -11,7 +11,7 @@ Wine, 32-bit) and as translated Rust, from the same random registers, flags, mem
 requires equal registers, defined flags, memory window and x87 state (registers, tags, TOP, condition
 codes, exception flags).
 
-The original project ran it with The Settlers IV (about 7,000 forms, hundreds of thousands of runs per pass). In this fork
+The original project ran it with The Settlers IV (about 7,000 forms, hundreds of thousands of runs per pass). In Terra Renovata
 the cases come from `S3.EXE` and `ir50_32.dll`; **that has not been run yet**.
 
 ```sh

@@ -1,6 +1,6 @@
-# Launcher for The Settlers III
+# Launcher of Terra Renovata
 
-A small window for choosing the options of `s3play` and starting the game: original or HD graphics, 4:3 or widescreen,
+A small window for choosing the options of `s3play` and starting The Settlers III: original or HD graphics, 4:3 or widescreen,
 mouse scrolling, named save slots, day and night (experimental), and under "Erweitert" the monitor, drawing rate, filter and folders. Its texts are in
 German. It does not install, build or change the game.
 

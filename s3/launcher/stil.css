@@ -2,7 +2,10 @@
 window { --dim-opacity: 0.8; }
 
 .kopftitel { font-size: 40px; font-weight: 800; }
-.kopftitel.gross { font-size: 52px; }
+.kopfzusatz { font-size: 16px; font-weight: bold; }
+.gross .kopftitel { font-size: 52px; }
+.gross .kopfzusatz { font-size: 22px; }
+.schmal .kopftitel { font-size: 34px; }
 .kopf.hell, .kopf.hell headerbar { color: #1b2f23; }
 .kopf.dunkel, .kopf.dunkel headerbar { color: #f4f1e2; }
 .kopf headerbar { background: none; box-shadow: none; }

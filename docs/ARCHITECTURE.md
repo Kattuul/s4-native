@@ -1,4 +1,4 @@
-# Architecture
+# Architecture of Terra Renovata
 
 ```
  your copy of the game                         this repository (hand-written)

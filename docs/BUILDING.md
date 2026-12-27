@@ -1,11 +1,11 @@
 # Building
 
-This page describes The Settlers III, the game this fork is about. For The Settlers IV see the original project,
+This page describes how to build Terra Renovata for The Settlers III. For The Settlers IV see the original project,
 [rengare/s4-native](https://github.com/rengare/s4-native).
 
 ## Requirements
 
-- Linux on x86-64 with a Wayland or X11 session. This fork targets Fedora Workstation and Bazzite DX first.
+- Linux on x86-64 with a Wayland or X11 session. Terra Renovata targets Fedora Workstation and Bazzite DX first.
 - Rust stable via `rustup`. The workspace default target is `i686-pc-windows-gnu` (for tests that run under Wine), so
   **always pass `--target <your host triple>`**.
 - RAM: about 1 GB per parallel job (`-j`). Choose `-j` as about the free GB divided by 1.2; build times and peak memory

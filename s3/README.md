@@ -1,6 +1,6 @@
 # The Settlers III
 
-`s3play` runs the GOG edition of *The Settlers III* (Ultimate Collection 1.60) without Wine: `S3.EXE` is translated to Rust on your machine by `tools/lift` and runs on the host layer
+`s3play`, the program of Terra Renovata, runs the GOG edition of *The Settlers III* (Ultimate Collection 1.60) without Wine: `S3.EXE` is translated to Rust on your machine by `tools/lift` and runs on the host layer
 (`s4/host`), with an SDL3 window, mouse, keyboard and sound. You need your own copy of the game; nothing from it
 is in this repository.
 

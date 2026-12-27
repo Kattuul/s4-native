@@ -19,6 +19,7 @@ import kern
 
 HIER = Path(__file__).resolve().parent
 KENNUNG = "io.github.kattuul.S3Launcher"
+NAME = "Terra Renovata"
 BAUBEFEHL = (
     "cargo build --release --target "
     "\"$(rustc -vV | sed -n 's/host: //p')\" -p s3-play"
@@ -262,7 +263,7 @@ class Fenster(Adw.ApplicationWindow):
     __gtype_name__ = "S3LauncherFenster"
 
     def __init__(self, app: Adw.Application, pfade: kern.Pfade):
-        super().__init__(application=app, title="Die Siedler III", default_width=760, default_height=920)
+        super().__init__(application=app, title=NAME, default_width=760, default_height=920)
         self.app, self.p = app, pfade
         self.e, self.hinweise = kern.laden(pfade.einstellungen)
         self._defekt_sichern = bool(self.hinweise)
@@ -309,15 +310,25 @@ class Fenster(Adw.ApplicationWindow):
     def _startseite(self) -> Adw.NavigationPage:
         self.kopfbild = Kopfbild(0, 150)
         self.kopftitel = Gtk.Label(
-            label="Die Siedler III", xalign=0, valign=Gtk.Align.CENTER, margin_start=24,
-            margin_end=24, ellipsize=Pango.EllipsizeMode.END,
+            label=NAME, xalign=0, ellipsize=Pango.EllipsizeMode.END,
             accessible_role=Gtk.AccessibleRole.HEADING,
         )
         self.kopftitel.add_css_class("kopftitel")
+        self.kopfzusatz = Gtk.Label(
+            label="Für Die Siedler III", xalign=0, ellipsize=Pango.EllipsizeMode.END,
+        )
+        self.kopfzusatz.add_css_class("kopfzusatz")
+        self.kopftext = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER,
+            margin_start=24, margin_end=24, margin_bottom=24,
+        )
+        self.kopftext.add_css_class("kopftext")
+        self.kopftext.append(self.kopftitel)
+        self.kopftext.append(self.kopfzusatz)
         self.kopf = Gtk.Overlay(child=self.kopfbild)
         self.kopf.add_css_class("kopf")
         self.kopf.add_overlay(Adw.Clamp(
-            child=self.kopftitel, maximum_size=760, tightening_threshold=760, can_target=False
+            child=self.kopftext, maximum_size=760, tightening_threshold=760, can_target=False
         ))
         self.kopf.add_overlay(Adw.HeaderBar(show_title=False, valign=Gtk.Align.START))
 
@@ -386,7 +397,7 @@ class Fenster(Adw.ApplicationWindow):
         seite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         for kind in (self.kopf, self.rollbereich, self.fuss):
             seite.append(kind)
-        return Adw.NavigationPage(title="Die Siedler III", tag="start", child=seite)
+        return Adw.NavigationPage(title=NAME, tag="start", child=seite)
 
     def _kartengruppe(self, titel: str, *karten: Karte) -> Gtk.Box:
         gruppe = Gtk.Box(
@@ -511,7 +522,11 @@ class Fenster(Adw.ApplicationWindow):
             for karte in paar.karten:
                 karte.ausrichten(schmal)
         self.kopfbild.groesse(0, 96 if niedrig else 150)
-        self.kopftitel.set_margin_top(14 if niedrig else 0)
+        self.kopftext.set_margin_top(14 if niedrig else 0)
+        # Hebt den Zusatz über den dunkleren Hügel im Kopfbild.
+        self.kopftext.set_margin_bottom(0 if niedrig else 24)
+        (self.kopftext.add_css_class if schmal else self.kopftext.remove_css_class)("schmal")
+        self.kopfzusatz.set_visible(not niedrig)
         if schmal and self.status.get_parent() is self.fusszeile:
             self.fusszeile.remove(self.status)
             self.fuss.prepend(self.status)
@@ -526,7 +541,7 @@ class Fenster(Adw.ApplicationWindow):
         dpi = self.get_settings().get_property("gtk-xft-dpi")
         faktor = dpi / 1024 / 96 if dpi > 0 else 1
         self.set_size_request(max(360, round(240 * faktor)), 320)
-        (self.kopftitel.add_css_class if faktor > 1.4 else self.kopftitel.remove_css_class)("gross")
+        (self.kopftext.add_css_class if faktor > 1.4 else self.kopftext.remove_css_class)("gross")
 
     def _wirksam(self) -> kern.Einstellungen:
         return kern.wirksam(self.e, self._hd_moeglich(), self.monitore, self._boden_da())
@@ -960,7 +975,7 @@ class Launcher(Adw.Application):
 
 
 def main(argv: list[str]) -> int:
-    GLib.set_application_name("Die Siedler III")
+    GLib.set_application_name(NAME)
     # Für Tests: eigenes Fenster, auch wenn schon ein Launcher offen ist.
     eigenes = os.environ.get("S3_LAUNCHER_EIGENES_FENSTER") == "1"
     flags = Gio.ApplicationFlags.NON_UNIQUE if eigenes else Gio.ApplicationFlags.DEFAULT_FLAGS
