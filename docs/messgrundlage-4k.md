@@ -14,7 +14,7 @@ Eine kleine, reproduzierbare Messgrundlage, damit die späteren Vergleiche 2×/3
 
 `s3play` schreibt mit gesetzter Variable eine CSV-Datei (eine Kopfzeile, drei Zeilenarten in der Spalte `kind`):
 
-- `info` — Ausgabezustand, den SDL meldet: Renderer, Ausgabe-/Fenstergröße in Pixeln, logische Präsentation, Anzeigemodus mit Hz, VSync-Rücklese; beim Start und bei Anzeige-/Moduswechseln. `detail` trägt die key=value-Paare.
+- `info` — Ausgabezustand, den SDL meldet: Renderer, Ausgabe-/Fenstergröße in Pixeln, logische Präsentation, Anzeigemodus mit Hz, VSync-Rücklese; beim Start, bei Anzeige-/Moduswechseln und nach einem erfolgreichen kontrollierten Renderer-Wechsel (`reason=renderer switch`, vor der nächsten Frame-Zeile). `detail` trägt die key=value-Paare.
 - `frame` — ein gezeichneter Frame: Gast-Frame-Sequenz (`seq`), Gast-/Textur-/Fenstergrößen, die Frontend-Phasen in ms (`compose_ms`, `update_ms`, `render_ms`, `present_ms`, `total_ms`), die CPU-Deltas seit der vorherigen Frame-Zeile (`cpu_proc_ms` Prozess, `cpu_guest_ms` Haupt-Gast-Thread) und die residente Speichergröße (`rss_kb`). `compose_ms` ist bei Redraws leer (der komponierte Frame wird aus dem Cache wiederverwendet); Redraws erkennt man an wiederholter `seq`.
 - `pack` — ein bei erster Benutzung gelesenes Grafikpaket (`.s3hd`): `seq` = Dateinummer, `total_ms` = Ladezeit, `detail` = Dateiname, Jahreszeit, Bytes, Grafikzahl.
 - `ground` — eine geladene eigene Bodenkachel-Datei; `total_ms` = Ladezeit.
@@ -43,7 +43,7 @@ Auswertung: `python3 tools/renderer-probe/analyze_game.py <csv> [<csv>...]` (Sta
 2. **Bildzeit:** Ziel unter 13 ms bei 75 Hz (ROADMAP Ziel 4). Bei VSync an gilt das Pacing des Monitors (≈13,33 ms @74,99 Hz); CPU-seitige Gesamtzeit und Pacing werden getrennt gemessen, VSync aus und an nie vermischt.
 3. **Speicher:** RSS-Verlauf (`rss_kb`) und Paket-Bytes je Ladevorgang; 2× gegen 3×/4K mit derselben Szene vergleichen — kein unkontrolliertes Wachstum.
 4. **Pack-Ladevorgänge:** Ladezeit und Bytes je Paket (`pack`/`ground`-Zeilen); erster Aufbau und laufender Betrieb getrennt ausweisen.
-5. **Ausgabeauflösung, Monitor-Hz, VSync:** `info`-Zeilen beim Start und bei Display-Wechseln. Eine physische 4K-Ausgabe wird nur mit belegtem 4K-Monitor behauptet; sonst gilt 3840×2160 als synthetischer/offener Fall.
+5. **Ausgabeauflösung, Monitor-Hz, VSync:** `info`-Zeilen beim Start, bei Display-Wechseln und nach erfolgreichem kontrolliertem Renderer-Wechsel. Eine physische 4K-Ausgabe wird nur mit belegtem 4K-Monitor behauptet; sonst gilt 3840×2160 als synthetischer/offener Fall.
 6. **Bildgleichheit:** Readback-Vergleiche (`probe format`/`scale`) bleiben auf opengl/vulkan/gpu byte-genau; Readback ist nicht mit physischen Monitorpixeln gleichzusetzen.
 7. **Ehrlichkeit:** Keine FPS- oder 4K-Behauptung ohne Messung; automatisiert geprüft, manuell geprüft, injiziert und nicht geprüft klar trennen (AGENTS.md).
 

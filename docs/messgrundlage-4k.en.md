@@ -14,7 +14,7 @@ A small, reproducible measurement basis so that the later 2×/3×/4K comparisons
 
 With the variable set, `s3play` writes one CSV file (one header line, three row kinds in the `kind` column):
 
-- `info` — the output state SDL reports: renderer, output/window size in pixels, logical presentation, display mode with Hz, VSync read-back; at start and on display/mode changes. `detail` carries the key=value pairs.
+- `info` — the output state SDL reports: renderer, output/window size in pixels, logical presentation, display mode with Hz, VSync read-back; at start, on display/mode changes and after a successful controlled renderer switch (`reason=renderer switch`, before the next frame row). `detail` carries the key=value pairs.
 - `frame` — one drawn frame: guest frame sequence (`seq`), guest/texture/window sizes, the front-end phases in ms (`compose_ms`, `update_ms`, `render_ms`, `present_ms`, `total_ms`), the CPU deltas since the previous frame row (`cpu_proc_ms` process, `cpu_guest_ms` main guest thread) and the resident set size (`rss_kb`). `compose_ms` is empty on redraws (the composed frame is reused from the cache); redraws are recognizable by a repeated `seq`.
 - `pack` — one graphics pack (`.s3hd`) read on first use: `seq` = file number, `total_ms` = load time, `detail` = file name, season, bytes, graphic count.
 - `ground` — one own-ground tile file loaded; `total_ms` = load time.
@@ -43,7 +43,7 @@ Analysis: `python3 tools/renderer-probe/analyze_game.py <csv> [<csv>...]` (stati
 2. **Frame time:** target under 13 ms at 75 Hz (ROADMAP goal 4). With VSync on, the monitor's pacing applies (≈13.33 ms @74.99 Hz); CPU-side total time and pacing are measured separately, VSync off and on never mixed.
 3. **Memory:** RSS course (`rss_kb`) and pack bytes per load; compare 2× against 3×/4K with the same scene — no uncontrolled growth.
 4. **Pack loads:** load time and bytes per pack (`pack`/`ground` rows); first build-up and steady operation reported separately.
-5. **Output resolution, monitor Hz, VSync:** `info` rows at start and on display changes. A physical 4K output is only claimed with a proven 4K monitor; otherwise 3840×2160 counts as a synthetic/open case.
+5. **Output resolution, monitor Hz, VSync:** `info` rows at start, on display changes and after a successful controlled renderer switch. A physical 4K output is only claimed with a proven 4K monitor; otherwise 3840×2160 counts as a synthetic/open case.
 6. **Image equality:** readback comparisons (`probe format`/`scale`) stay byte-exact on opengl/vulkan/gpu; readback is not the same as physical monitor pixels.
 7. **Honesty:** no FPS or 4K claim without measurement; automatically checked, manually checked, injected and not checked clearly separated (AGENTS.md).
 

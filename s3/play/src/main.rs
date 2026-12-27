@@ -457,6 +457,10 @@ impl App {
                     }
                     self.failures.success();
                     self.setup_renderer();
+                    // AP 4K-01: the perf metadata row for the switch, after the new renderer is
+                    // fully set up (setup_renderer) and before the next frame is drawn, so the
+                    // CSV names the renderer and VSync state that the following frames ran on.
+                    self.perf_info("renderer switch");
                     // tick_video cleared redraw before the failed draw: without this the new
                     // backend would present nothing until the next guest frame or window event
                     // (an idle guest would leave the window stale). Review follow-up AP 3.4.
@@ -1891,5 +1895,167 @@ mod tests {
         assert_eq!(window_size((800, 600), Some((1600, 1200)), (1920, 1080)), (1600, 1080));
         // The minimum window size is kept even on a tiny desktop.
         assert_eq!(window_size((800, 600), Some((3840, 2160)), (300, 200)), (320, 240));
+    }
+
+    /// Regression test (AP 4K-01) for the perf metadata row after a controlled renderer switch:
+    /// after a successful switch `App::fallback_renderer` must write exactly one `info` row with
+    /// `reason=renderer switch` naming the renderer SDL reports after the switch, ordered before
+    /// the next frame row; when no backend of the chain can be created, no switch row may appear.
+    ///
+    /// The scenario runs in a subprocess of this test binary (marker variable below): `S4_PERF_CSV`
+    /// is read once per process (perf::enabled), the SDL video driver once at SDL_Init, and
+    /// `App::new`/`draw_failed` end the process on unrecoverable errors — none of that may disturb
+    /// the parallel test harness or depend on test order. The child uses the SDL dummy video driver
+    /// (headless) with `SDL_RENDER_DRIVER=software` and drives the real
+    /// draw → draw_failed → fallback_renderer path through the existing present-injection hook and
+    /// `present::publish`/`tick_video`, with a synthetic guest frame.
+    ///
+    /// Proven: the row is emitted by the real switch code path (not a source-text check), carries
+    /// the post-switch renderer name read back from SDL, stands before the following frame row,
+    /// and is absent when every remaining chain entry fails to create (policy exit code 1).
+    /// Not proven: a backend change on real GPUs/displays — under the dummy driver only the
+    /// software backend is creatable, so the switch recreates the software renderer on the same
+    /// window (the tried-list is pinned so the chain deterministically ends there); no statement
+    /// about real hardware, visuals or timing.
+    #[test]
+    fn renderer_switch_perf_info_row() {
+        const CHILD: &str = "S4_TEST_PERF_SWITCH_CHILD";
+        if let Some(scenario) = std::env::var_os(CHILD) {
+            perf_switch_scenario(scenario.to_str().unwrap_or(""));
+            return;
+        }
+        // The scenario CSVs live next to the test executable (the cargo target directory), not in
+        // the system temp: they are short-lived build artifacts, and this does not depend on a
+        // writable system temp (a quota-filled tmpfs would break the test). Unique per process,
+        // removed after the run.
+        let dir = std::env::current_exe().unwrap().parent().unwrap().join(format!("s3play-perf-switch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for scenario in ["success", "failure"] {
+            let csv = dir.join(format!("{scenario}.csv"));
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tests::renderer_switch_perf_info_row", "--nocapture", "--test-threads=1"])
+                .env(CHILD, scenario)
+                .env("SDL_VIDEODRIVER", "dummy")
+                .env("SDL_RENDER_DRIVER", "software")
+                .env("S4_PERF_CSV", &csv)
+                // Hermetic child: nothing else from the caller's environment may steer its draw path.
+                .env_remove("SDL_FRAMEBUFFER_ACCELERATION")
+                .env_remove("S4_RENDERER_INJECT_PRESENT_FAIL")
+                .env_remove("S4_NODRAW")
+                .env_remove("S4_RENDERER_TRACE")
+                .env_remove("S4_DRAW_TRACE")
+                .env_remove("S4_INPUT_TRACE")
+                .env_remove("S4_VSYNC")
+                .env_remove("S4_TITLE")
+                .env_remove("S4_AUTODRAG")
+                .env_remove("S4_AUTOKEY")
+                .env_remove("S4_AUTOCLICK")
+                .env_remove("S4_FPS")
+                .output()
+                .expect("spawn child");
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let text = std::fs::read_to_string(&csv).unwrap_or_default();
+            let rows: Vec<&str> = text.lines().collect();
+            let switch_rows: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.contains("reason=renderer switch")).map(|(i, _)| i).collect();
+            let frame_rows: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.starts_with("frame,")).map(|(i, _)| i).collect();
+            match scenario {
+                "success" => {
+                    assert!(out.status.success(), "child failed: {}\nstdout:\n{stdout}\nstderr:\n{stderr}", out.status);
+                    // The child reports the renderer SDL actually created for the switch. The
+                    // harness prints "test <name> ... " without a newline, so the marker can share
+                    // its line — search for the substring, not a line prefix.
+                    let name = stdout
+                        .split("PERF_SWITCH_RESULT switched_to=")
+                        .nth(1)
+                        .and_then(|rest| rest.lines().next())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| panic!("child reported no switched-to renderer; status={}\nstdout:\n{stdout}\nstderr:\n{stderr}", out.status));
+                    assert!(!name.is_empty(), "empty renderer name");
+                    assert_eq!(switch_rows.len(), 1, "exactly one switch row expected:\n{text}");
+                    let row = rows[switch_rows[0]];
+                    assert!(row.contains(&format!("reason=renderer switch renderer={name} ")), "switch row must name the new renderer {name:?}: {row}");
+                    // Ordering: start row, a frame row from before the switch, the switch row,
+                    // then a frame row drawn on the new renderer — the switch row precedes it.
+                    let start = rows.iter().position(|r| r.contains("reason=start")).expect("no start row");
+                    assert!(frame_rows.len() >= 2, "frame rows before and after the switch expected:\n{text}");
+                    assert!(
+                        start < frame_rows[0] && frame_rows[0] < switch_rows[0] && switch_rows[0] < *frame_rows.last().unwrap(),
+                        "row order wrong:\n{text}"
+                    );
+                }
+                "failure" => {
+                    assert_eq!(out.status.code(), Some(1), "the exhausted chain must end with exit code 1\nstdout:\n{stdout}\nstderr:\n{stderr}");
+                    assert!(rows.iter().any(|r| r.contains("reason=start")), "perf was on, the start row must exist:\n{text}");
+                    assert!(!frame_rows.is_empty(), "the frame drawn before the failures must be recorded:\n{text}");
+                    assert!(switch_rows.is_empty(), "no switch row on failed creation:\n{text}");
+                }
+                _ => unreachable!(),
+            }
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The child side of [`renderer_switch_perf_info_row`], run in a fresh process with
+    /// `SDL_VIDEODRIVER=dummy`, `SDL_RENDER_DRIVER=software` and `S4_PERF_CSV` set by the parent.
+    /// `scenario` is "success" or "failure"; anything else is a usage error.
+    fn perf_switch_scenario(scenario: &str) {
+        assert!(matches!(scenario, "success" | "failure"), "unknown scenario {scenario:?}");
+        unsafe {
+            assert!(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS), "SDL_Init failed: {}", sdl_error());
+        }
+        perf::init();
+        let mut app = App::new((800, 600), Scale::PixelArt, Filter::None, Choice::Auto, false, None, SDL_DisplayID(0), None);
+        app.perf_info("start");
+        // Set the tried-list and the injection BEFORE the first draw, so the present numbering is
+        // exact (PresentInjection counts the presents since its creation): draw 1 presents #1 and
+        // succeeds, draws 2..=6 present #2..#6 and fail injected.
+        match scenario {
+            "success" => {
+                // Pin the tried-list so the chain deterministically ends at the software backend,
+                // the one renderer the dummy driver always creates (opengl/vulkan need a GL
+                // context / Vulkan surface it does not provide; gpu is skipped as uncertain
+                // headless). Which backend was active before does not matter: the row must name
+                // the renderer active after the switch, read back from SDL below.
+                app.renderer_tried = vec![Choice::Auto, Choice::Gpu];
+                app.injection = renderer::PresentInjection::parse("2-6");
+            }
+            "failure" => {
+                // Every remaining chain entry fails to create under the dummy driver: opengl and
+                // vulkan cannot be created on a dummy window, gpu and software are marked as
+                // tried — the chain is exhausted after the two real creation failures and the
+                // policy ends the process with code 1 before any switch row could be written.
+                app.renderer_tried = vec![Choice::Auto, Choice::Gpu, Choice::Software];
+                app.injection = renderer::PresentInjection::parse("2-100");
+            }
+            _ => unreachable!(),
+        }
+        // A synthetic opaque guest frame through the real publication path; the dummy driver
+        // presents it without any real hardware.
+        let frame = || present::Frame { w: 800, h: 600, pixels: vec![255; 800 * 600 * 4] };
+        present::publish(frame());
+        app.tick_video(); // draw 1: present #1 succeeds -> frame row (seq 1)
+        assert_eq!(app.failures.consecutive(), 0, "the first draw must succeed");
+        if scenario == "success" {
+            // The existing injection hook: presents 2..=6 fail; the 5th consecutive failure
+            // (DRAW_FAILURE_LIMIT) triggers the controlled switch inside draw_failed at draw 6.
+            for _ in 2..=renderer::DRAW_FAILURE_LIMIT + 1 {
+                present::publish(frame());
+                app.tick_video();
+            }
+            let after = unsafe { renderer::name(app.renderer) };
+            println!("PERF_SWITCH_RESULT switched_to={after}");
+            // The next draw presents on the new renderer -> frame row after the switch row.
+            present::publish(frame());
+            app.tick_video();
+            assert_eq!(app.failures.consecutive(), 0, "the draw after the switch must succeed");
+        } else {
+            for _ in 2..=renderer::DRAW_FAILURE_LIMIT + 1 {
+                present::publish(frame());
+                app.tick_video();
+            }
+            panic!("the exhausted chain must exit with code 1 inside draw_failed");
+        }
     }
 }

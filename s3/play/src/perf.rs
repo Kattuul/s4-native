@@ -4,8 +4,9 @@
 //!
 //! One CSV file, one header, three row kinds in the `kind` column:
 //! - `info` — the output state SDL reports (renderer, output/window size, logical presentation,
-//!   display mode with Hz, VSync readback) at start and on display changes; `detail` carries the
-//!   key=value pairs, `rss_kb` the resident set size.
+//!   display mode with Hz, VSync readback) at start, on display/mode changes and after a
+//!   successful controlled renderer switch (`reason=renderer switch`, before the next frame row);
+//!   `detail` carries the key=value pairs, `rss_kb` the resident set size.
 //! - `frame` — one drawn frame: guest frame sequence (`seq`), guest/texture/window sizes, the
 //!   front-end phases in ms (compose, texture update, render, present, total), the CPU deltas
 //!   since the previous frame row (`cpu_proc_ms` whole process, `cpu_guest_ms` all threads except
