@@ -81,6 +81,10 @@ struct App {
     tinted_with: daynight::Tint,
     /// `--refresh`: the rate the game draws at; `None` follows the display the window is on.
     refresh: Option<f32>,
+    /// `--output` (AP 4K-03): the explicit presentation output size in pixels; `None` fits the
+    /// window to the guest picture as before. The logical picture and guest coordinates stay
+    /// unchanged; SDL scales the logical presentation to the output with the `--scale` mode.
+    output: Option<(i32, i32)>,
     /// The unmodified guest frame (also used by the frame-dump test hooks).
     frame: Option<std::sync::Arc<present::Frame>>,
     /// Cached filtered texture frame; invalidated whenever a new guest frame arrives.
@@ -161,7 +165,7 @@ fn printable(key: u32, upper: bool, shift: bool) -> Option<char> {
 }
 
 impl App {
-    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, renderer_choice: Choice, fullscreen: bool, wide: Option<(u32, u32)>, display: SDL_DisplayID) -> App {
+    fn new(window_size: (i32, i32), scale: Scale, filter: Filter, renderer_choice: Choice, fullscreen: bool, wide: Option<(u32, u32)>, display: SDL_DisplayID, output: Option<(i32, i32)>) -> App {
         let title = CString::new(std::env::var("S4_TITLE").unwrap_or_else(|_| "The Settlers III (native)".into())).unwrap();
         // Vollbild wird erst nach der Positionierung auf dem Ziel-Monitor aktiviert.
         let flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -188,9 +192,25 @@ impl App {
             }
             if fullscreen {
                 if display != 0 {
-                    let m = SDL_GetCurrentDisplayMode(display);
+                    // AP 4K-03: with an explicit `--output` size, pick the display mode closest to
+                    // it (SDL_GetClosestFullscreenDisplayMode scans size first, then format, then
+                    // refresh rate; the mode is copied by SDL_SetWindowFullscreenMode). Without
+                    // `--output`, the monitor's current mode is taken, as before. When no mode is
+                    // close enough SDL reports false and the current mode stays.
+                    let mut closest = std::mem::MaybeUninit::<SDL_DisplayMode>::uninit();
+                    let m = match output {
+                        Some((ow, oh)) => {
+                            if SDL_GetClosestFullscreenDisplayMode(display, ow, oh, 0.0, true, closest.as_mut_ptr()) {
+                                closest.as_ptr()
+                            } else {
+                                SDL_GetCurrentDisplayMode(display)
+                            }
+                        }
+                        None => SDL_GetCurrentDisplayMode(display),
+                    };
                     if !m.is_null() {
-                        // Nativen Modus des Monitors uebernehmen (Aufloesung UND Hz).
+                        // Nativen Modus des Monitors uebernehmen (Aufloesung UND Hz),
+                        // bei --output den naechstgelegenen zur Wunschgroesse.
                         SDL_SetWindowFullscreenMode(window, m);
                     }
                 }
@@ -263,6 +283,7 @@ impl App {
             day_night: false,
             tinted_with: daynight::DAY,
             refresh: None,
+            output,
             frame: None,
             filtered: None,
             hd: None,
@@ -524,8 +545,11 @@ impl App {
                 .logical
                 .map(|(w, h, m)| format!("{w}x{h}{}", renderer::logical_presentation_name(m)))
                 .unwrap_or_else(|| "none".into());
+            // AP 4K-03: the requested `--output` size next to what SDL actually reports, so a
+            // capped request (4K on a smaller monitor) is visible in the measurement data.
+            let wanted = self.output.map(|(w, h)| format!("{w}x{h}")).unwrap_or_else(|| "auto".into());
             perf::info(&format!(
-                "reason={reason} renderer={} output={}x{} current={}x{} window={ww}x{wh} logical={logical} display={display} vsync={}",
+                "reason={reason} renderer={} output={}x{} current={}x{} window={ww}x{wh} logical={logical} display={display} vsync={} wanted_output={wanted}",
                 info.name, info.output.0, info.output.1, info.current_output.0, info.current_output.1, info.vsync
             ));
         }
@@ -1342,6 +1366,49 @@ fn parse_refresh(s: &str) -> Result<Option<f32>, String> {
     }
 }
 
+/// `--output`: `None` for `auto` (the window fits the guest picture to the desktop, as before),
+/// else the explicit presentation output size in pixels (AP 4K-03). The guest's logical picture
+/// and its coordinates stay unchanged; SDL scales the logical presentation to this output size
+/// with the `--scale` mode (letterbox/integer, never stretching or cropping).
+fn parse_output(s: &str) -> Result<Option<(i32, i32)>, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "" | "auto" => Ok(None),
+        o => {
+            let Some((w, h)) = o.split_once('x') else {
+                return Err(tr!(
+                    "unbekannte Ausgabegröße {o:?}: möglich sind auto oder <Breite>x<Höhe>, etwa 3840x2160",
+                    "unknown output size {o:?}: use auto or <width>x<height>, e.g. 3840x2160"
+                ));
+            };
+            match (w.trim().parse::<i32>(), h.trim().parse::<i32>()) {
+                (Ok(w), Ok(h)) if (320..=7680).contains(&w) && (240..=4320).contains(&h) => Ok(Some((w, h))),
+                _ => Err(tr!(
+                    "unbekannte Ausgabegröße {o:?}: möglich sind auto oder <Breite>x<Höhe> von 320x240 bis 7680x4320",
+                    "unknown output size {o:?}: use auto or <width>x<height> from 320x240 to 7680x4320"
+                )),
+            }
+        }
+    }
+}
+
+/// The window size in pixels (pure, unit-tested). Default (`auto`): the guest picture fitted to
+/// the usable desktop, never larger than itself — exactly the behaviour before `--output` existed.
+/// With `--output <W>x<H>` (AP 4K-03): that size, capped to the usable desktop bounds, so a 4K
+/// request on a smaller monitor yields the largest fitting window instead of one reaching past
+/// the screen edge; the `info` row of `S4_PERF_CSV` reports what actually came out. In fullscreen
+/// the window size is overridden by the display mode (see `App::new`).
+fn window_size(guest: (i32, i32), output: Option<(i32, i32)>, usable: (i32, i32)) -> (i32, i32) {
+    match output {
+        None => {
+            let k = (usable.0 as f64 * 0.9 / guest.0 as f64)
+                .min(usable.1 as f64 * 0.9 / guest.1 as f64)
+                .min(1.0);
+            ((guest.0 as f64 * k).round() as i32, (guest.1 as f64 * k).round() as i32)
+        }
+        Some((ow, oh)) => (ow.min(usable.0).max(320), oh.min(usable.1).max(240)),
+    }
+}
+
 /// `S4_AUTOCLICK="x,y@seconds[:l|r|m];..."`: (positions and times, kinds).
 fn parse_clicks() -> (Vec<(i32, i32, f32, bool)>, Vec<char>) {
     let mut clicks = Vec::new();
@@ -1425,6 +1492,7 @@ fn main() {
     let mut mouse_scroll = std::env::var("S3_MOUSE_SCROLL").is_ok_and(|v| v == "1");
     let mut day_night = std::env::var("S3_DAY_NIGHT").is_ok_and(|v| v == "1");
     let mut refresh = std::env::var("S3_REFRESH").ok();
+    let mut output = std::env::var("S4_OUTPUT").ok();
     let mut hd = std::env::var("S3_HD").is_ok_and(|v| v == "1");
     let mut hd_factor = std::env::var("S3_HD_FACTOR").ok();
     let mut hd_ground = std::env::var("S3_HD_GROUND").ok();
@@ -1440,6 +1508,7 @@ fn main() {
             "--resolution" => resolution = args.next(),
             "--display" => display_sel = args.next(),
             "--refresh" => refresh = args.next(),
+            "--output" => output = args.next(),
             "--hd" => hd = true,
             "--hd-factor" => hd_factor = args.next(),
             "--hd-ground" => hd_ground = args.next(),
@@ -1506,6 +1575,12 @@ fn main() {
         }
     };
     let refresh = parse_refresh(refresh.as_deref().unwrap_or("")).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2)
+    });
+    // AP 4K-03: the explicit presentation output size (`--output`, `S4_OUTPUT`); `auto` keeps the
+    // previous behaviour. The guest's logical picture and coordinates stay unchanged.
+    let output = parse_output(output.as_deref().unwrap_or("")).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(2)
     });
@@ -1609,11 +1684,26 @@ fn main() {
         },
     };
     let (ww, wh) = wide.map_or_else(|| mode.map_or((800, 600), |m| modes[m]), |(w, h)| (w as i32, h as i32));
-    let k = (usable.0 as f64 * 0.9 / ww as f64).min(usable.1 as f64 * 0.9 / wh as f64).min(1.0);
+    // AP 4K-03: the window size comes from `window_size` — the guest picture fitted to the desktop
+    // (default, as before), or the explicit `--output` size capped to the usable desktop.
+    let (win_w, win_h) = window_size((ww, wh), output, usable);
+    if let Some((ow, oh)) = output {
+        if (win_w, win_h) != (ow, oh) {
+            say!(
+                "Ausgabegröße {ow}×{oh} passt nicht auf den Monitor; das Fenster wird {win_w}×{win_h} (sichtbar in der info-Zeile von S4_PERF_CSV)",
+                "output size {ow}×{oh} does not fit the display; the window becomes {win_w}×{win_h} (visible in the info row of S4_PERF_CSV)"
+            );
+        } else {
+            say!(
+                "Ausgabegröße {ow}×{oh}: das logische Bild bleibt unverändert, SDL skaliert es mit --scale (Letterbox, kein Stretching/Cropping)",
+                "output size {ow}×{oh}: the logical picture stays unchanged, SDL scales it with --scale (letterbox, no stretching/cropping)"
+            );
+        }
+    }
     if filter != Filter::None {
         say!("Filter: {} (Textur {}-fach; Koordinaten des Spiels unverändert)", "filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
     }
-    let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, renderer_choice, !windowed, wide, target_id);
+    let mut app = App::new((win_w, win_h), scale, filter, renderer_choice, !windowed, wide, target_id, output);
     app.refresh = refresh;
     app.follow_refresh();
     app.perf_info("start");
@@ -1754,5 +1844,49 @@ mod tests {
         for bad in ["0", "19", "1001", "NaN", "fast"] {
             assert!(parse_refresh(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn output_option() {
+        assert_eq!(parse_output(""), Ok(None));
+        assert_eq!(parse_output("Auto"), Ok(None));
+        assert_eq!(parse_output("3840x2160"), Ok(Some((3840, 2160))));
+        assert_eq!(parse_output("2560x1440"), Ok(Some((2560, 1440))));
+        assert_eq!(parse_output("1280x720"), Ok(Some((1280, 720))));
+        assert_eq!(parse_output(" 1920x1080 "), Ok(Some((1920, 1080))));
+        for bad in ["4k", "3840", "3840x", "x2160", "0x0", "100x100", "7681x4321", "abcxdef", "3840*2160"] {
+            assert!(parse_output(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn window_size_default_fits_the_desktop_like_before() {
+        // Without --output the behaviour is exactly what the inline k-factor computed before:
+        // the guest picture fitted to 90% of the usable desktop, never larger than itself.
+        assert_eq!(window_size((1280, 720), None, (1920, 1080)), (1280, 720));
+        assert_eq!(window_size((1280, 720), None, (2560, 1440)), (1280, 720));
+        assert_eq!(window_size((800, 600), None, (1920, 1080)), (800, 600));
+        // A guest picture larger than the desktop is scaled down to 90% of it.
+        assert_eq!(window_size((1920, 1080), None, (1280, 720)), (1152, 648));
+        // 1024x768 on a 1920x1080 desktop: k = min(1920*0.9/1024, 1080*0.9/768, 1) = min(1.69, 1.27, 1) = 1.
+        assert_eq!(window_size((1024, 768), None, (1920, 1080)), (1024, 768));
+    }
+
+    #[test]
+    fn window_size_explicit_output_is_capped_to_the_desktop() {
+        // A 4K request on a 4K desktop yields exactly 3840x2160 (true 4K presentation).
+        assert_eq!(window_size((1280, 720), Some((3840, 2160)), (3840, 2160)), (3840, 2160));
+        // On a smaller desktop the request is capped to the usable bounds (documented, and the
+        // info row of S4_PERF_CSV reports the truth) — no window reaching past the screen edge.
+        assert_eq!(window_size((1280, 720), Some((3840, 2160)), (2560, 1440)), (2560, 1440));
+        assert_eq!(window_size((1280, 720), Some((3840, 2160)), (1920, 1080)), (1920, 1080));
+        // A request smaller than the desktop is honoured as-is.
+        assert_eq!(window_size((1280, 720), Some((2560, 1440)), (3840, 2160)), (2560, 1440));
+        assert_eq!(window_size((800, 600), Some((1600, 900)), (1920, 1080)), (1600, 900));
+        // Each dimension is capped independently; a 4:3 request on a 16:9 desktop keeps its width
+        // and loses height (SDL letterboxes the logical picture, so nothing is distorted).
+        assert_eq!(window_size((800, 600), Some((1600, 1200)), (1920, 1080)), (1600, 1080));
+        // The minimum window size is kept even on a tiny desktop.
+        assert_eq!(window_size((800, 600), Some((3840, 2160)), (300, 200)), (320, 240));
     }
 }

@@ -56,9 +56,10 @@ einen Slot diesen ohne Rückfrage.
 |---|---|
 | `--resolution 1072x600` oder `1280x720` | Breitbild in 16:9, das mehr von der Karte zeigt, statt das Bild zu strecken. Die Menüs bleiben bei 800×600 |
 | `--refresh auto\|<Hz>` | Zeichnet so oft, wie der Monitor das Bild erneuert (Vorgabe). Die Spielgeschwindigkeit ändert sich nicht; `60` ist das frühere Verhalten |
+| `--output auto\|<Breite>x<Höhe>` | Ausgabegröße (Fenster/Vollbild) unabhängig von der Spielauflösung (AP 4K-03). `3840x2160` präsentiert das logische 1280×720-Bild in 4K: ohne `--hd` skaliert SDL, mit `--hd --hd-factor 3` nativ. Bei zu großer Wunschgröße Begrenzung auf den Monitor mit Meldung |
 | `--slot-names` | Speicherslots im Speichermenü des Spiels benennen, mit Rückfrage vor dem Überschreiben |
 | `--mouse-scroll` | Karte mit der mittleren Maustaste oder dem Mausrad bewegen |
-| `--hd` | Karte in doppelter Auflösung zeigen, mit größeren Grafiken, die du aus deiner eigenen Kopie erzeugst (`tools/hd`); ohne sie werden die Originalgrafiken verdoppelt |
+| `--hd` | Karte in doppelter Auflösung zeigen, mit größeren Grafiken, die du aus deiner eigenen Kopie erzeugst (`tools/hd`); ohne sie werden die Originalgrafiken verdoppelt. `--hd-factor 3` (AP 4K-02) setzt nativ in 3× zusammen |
 | `--hd-seasons`, `--hd-ground eigen` | Mit `--hd`: Grafiken nach Jahreszeit und ein neu gezeichneter Boden. Beide brauchen Dateien, die du selbst erzeugst |
 | `--day-night` | Experimentell: Auf der Karte wird es entlang der Spieluhr Nacht |
 | `--display list\|primary\|largest\|<index>\|<name>` | Monitor auswählen |
@@ -77,17 +78,19 @@ braucht GTK 4, libadwaita und PyGObject; siehe [s3/launcher/README.md](s3/launch
 |---|---|
 | Menüs, Einzelspielerkarten, Speichern und Laden, Ton, Maus und Tastatur | Funktionieren; von Hand auf Bazzite gespielt |
 | Breitbild (1072×600, 1280×720) | Funktioniert auf Einzelspielerkarten. Nicht geprüft: Kampagnen, Mehrspieler, Filme |
-| Größere Grafiken (`--hd`) | Funktionieren in der GOG-Ausgabe. Leiste und Menüs werden nur verdoppelt; Schiffe im Spiel nicht gesehen |
+| Größere Grafiken (`--hd`, `--hd-factor 2\|3`) | Funktionieren in der GOG-Ausgabe. Leiste und Menüs werden nur verdoppelt; Schiffe im Spiel nicht gesehen. Faktor 3 (AP 4K-02) setzt das Bild nativ in 3× zusammen; ein kleiner lokaler 3×-Beweisdatensatz existiert, die allgemeine 3×-Exportpipeline ist offen (AP 4K-04) |
+| 4K-Präsentation (`--output 3840x2160`, AP 4K-03) | Wählt die Ausgabegröße ausdrücklich und unabhängig von der Spielauflösung; ohne `--hd` skaliert SDL (Letterbox), mit `--hd --hd-factor 3` nativ in 3840×2160. Auf dem Monitor begrenzte Wunschgröße mit Meldung; Ist-Zustand in der Mess-CSV. Physische 4K-Ausgabe mangels 4K-Monitor offen (nur synthetisch belegt) |
 | Tag und Nacht (`--day-night`) | Experimentell; nur in automatisierten Läufen geprüft, nicht auf einem echten Bildschirm |
-| Launcher | Mit einer Attrappe anstelle des Spiels getestet; ein Start des echten Spiels (HD) von Hand. Ein Screenreader wurde nicht ausprobiert |
+| Launcher | Mit einer Attrappe anstelle des Spiels getestet; ein Start des echten Spiels (HD) von Hand. Ein Screenreader wurde nicht ausprobiert. AP 4K-03: HD-Faktor und Ausgabegröße als eigene Einstellungen |
 | Deutsch und Englisch (Launcher, Meldungen von `s3play`) | Beide Sprachen automatisiert ohne das Spiel getestet; Englisch samt den Zeilen im Speichermenü von Hand mit dem echten Spiel. Ein Screenreader wurde nicht ausprobiert |
-| Zeichnen in der Rate des Monitors | Gemessen bei 75 Hz auf einem echten Monitor und bei 144 Hz nur ohne Fenster. Nicht geprüft: ein echter Monitor über 75 Hz |
+| Zeichnen in der Rate des Monitors | Gemessen bei 75 Hz auf einem echten Monitor und bei 144 Hz nur ohne Fenster. Nicht geprüft: ein echter Monitor über 75 Hz. AP 4K-03: Refresh-Kette untersucht (`--refresh` → DirectDraw → SDL-VSync), keine 75-Hz-Grenze im Code; Raten darüber nur synthetisch per Unit-Test belegt (S4-4K-03) |
 | Renderer-Auswahl und -Information (`--renderer auto|opengl|vulkan|gpu|software|list`, `S4_RENDERER_TRACE=1`) | Auswahl unter Wayland mit SDL 3.4.22 gemessen (Vega 56): `auto` und die Launcher-Kette wählen opengl, erzwungenes `vulkan` und `software` laufen. `--renderer list` zeigt die Treiber (auch headless), der Trace belegt Gerät, Formate, Farbraum, VSync sowie Resize und Monitorwechsel (unter X11 mit wmctrl geprüft, mit Vulkan, OpenGL und Software). AP 3.5 wählt das Upload-Format je Renderer aus seiner nativen Liste (bevorzugt ABGR8888, Speicherfolge R, G, B, A): Auf Vulkan entfällt die bisherige Konvertierung je Upload, Software konvertiert weiterhin mit sichtbarer Warnung (Farben per Readback-Probe auf allen vier Backends korrekt). AP 3.4 härtet den Betrieb: Laufzeitfehler werden gezählt statt als Panic zu eskalieren, bei `auto` folgt ein kontrollierter Fallback durch die endliche Kette opengl → vulkan → gpu → software (erzwungene Renderer fallen nie zurück), die Cleanup-Reihenfolge Textur → Renderer → Fenster ist unit-testbar abgesichert, VSync wird geprüft und unter Trace protokolliert, und `S4_RENDERER_VALIDATE=1` fordert die Vulkan-Validierungsschicht als Opt-in an (Details und Grenzen: `S3-RENDERER-ROBUST`). AP 3.5 ergänzte den SDL_GPU-Renderer als Wahl `gpu` (erzwungen fällt er nie still zurück; Trace protokolliert Gerät und Treiber, auf der Vega 56 belegt als RADV VEGA10, nicht llvmpipe) und zeigte in synthetischen Readback-Vergleichen gpu, opengl und vulkan in allen geprüften Skalierungsfällen byte-identisch (Details und Grenzen: `S3-RENDERER-GPU`). Ein eigentlicher Vulkan-Präsentationspfad fehlt noch. AP 3.6 liefert die Bild-/Laufzeitabnahme mit dem Probe-Werkzeug `tools/renderer-probe/` und der Abnahme-Matrix in `S3-RENDERER-ACCEPT` (`EVIDENZREGISTER.md`): opengl/vulkan/gpu in allen 22 Skalierungsfällen readback-byte-identisch, software mit dokumentierten Rundungsdifferenzen; vulkan/gpu pacen bei VSync an auf ≈13,33 ms @74,99 Hz (software-VSync nicht aktiv); Spielvergleich Baseline/Final ohne erkennbaren Logikunterschied |
 | Originale 4:3-Modi (640×480, 800×600, 1024×768) | Funktionieren und bleiben verfügbar |
 | Kampagnen-Briefings, Intro-Film, LAN | Vom ursprünglichen Projekt als funktionierend gemeldet; hier nicht erneut geprüft |
 
 Noch nicht vorhanden: ein größerer Kartenausschnitt als 1280×720 (das Bild wird auf einen WQHD- oder 4K-Bildschirm
-hochskaliert; `--hd` bringt mehr Einzelheiten in doppelter Größe, nicht mehr Karte), Rendering auf der GPU (das Spiel zeichnet
+hochskaliert; `--hd` bringt mehr Einzelheiten in doppelter oder dreifacher Größe, nicht mehr Karte; `--output 3840x2160`
+präsentiert das logische Bild in 4K, ohne den Kartenausschnitt zu ändern), Rendering auf der GPU (das Spiel zeichnet
 auf der CPU), Online-Spiel und Touch-Bedienung. macOS und Windows sind keine Zielsysteme. Der Plan steht in
 [ROADMAP.md](ROADMAP.md), die Belege für die Aussagen stehen in [EVIDENZREGISTER.md](EVIDENZREGISTER.md).
 

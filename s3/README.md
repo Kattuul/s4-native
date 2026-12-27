@@ -45,6 +45,16 @@ Karte: Die eigene Uhr des Spiels behält ihren festen Schritt von 64 ms, Spielge
 Das Scrollen am Bildrand (`ScrollMode` 1) bewegt die Karte bei der Vorgabe `ScrollSpeed` 5 so schnell wie mit 60 Hz; bei der langsamsten
 Einstellung, 1, war es bei 144 Hz etwa 13 % langsamer.
 
+`s3play --output auto|<Breite>x<Höhe>` (oder `S4_OUTPUT`; Vorgabe `auto`) legt die Ausgabegröße (Fenster/Vollbild) in Pixeln
+fest, unabhängig von der Spielauflösung (AP 4K-03). Vorgabe `auto` entspricht dem bisherigen Verhalten: Das Fenster ist höchstens
+so groß wie das Spielbild. `--output 3840x2160` präsentiert das logische 1280×720-Bild in 4K: ohne `--hd` skaliert SDL es mit
+`--scale` (Letterbox, definierte Skalierung — keine native Detailstufe), mit `--hd --hd-factor 3` setzt das Spiel es nativ in
+3840×2160 zusammen. Spielauflösung, Kartenausschnitt, Mauskoordinaten und Savegames bleiben unverändert; passt die Wunschgröße
+nicht auf den Monitor, wird sie auf die sichtbare Fläche begrenzt (zweisprachige Meldung; die `info`-Zeile von `S4_PERF_CSV`
+zeigt Wunsch (`wanted_output=`) und Ist-Zustand (`output=`, `window=`). Im Vollbild wird der nächsten Modus zur Wunschgröße
+gewählt. Eine physische 4K-Ausgabe braucht einen 4K-Monitor; ohne ihn bleibt 3840×2160 synthetisch/offen (siehe
+`EVIDENZREGISTER.md` S4-4K-03).
+
 `s3play --renderer auto|opengl|vulkan|gpu|software` (oder `S4_RENDERER`; Vorgabe `auto`) wählt den SDL-Renderer, der das Bild zeigt (`gpu` ist der SDL_GPU-Renderer).
 `auto` übergibt keinen Namen an SDL, sodass `SDL_RENDER_DRIVER` und danach SDLs eigene Reihenfolge wie bisher entscheiden; das
 Programm protokolliert den tatsächlich aktiven Renderer. Die Präzedenz ist `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` >

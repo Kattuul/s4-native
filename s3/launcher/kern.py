@@ -25,6 +25,8 @@ SKALIERUNG = ("pixelart", "linear", "nearest", "integer")
 BILDRATE = ("auto", "60")
 HD_BODEN = ("soft", "hard", "eigen")
 RENDERER = ("auto", "opengl", "vulkan", "gpu", "software")
+HD_FAKTOR = ("2", "3")
+AUSGABE = ("auto", "3840x2160")
 
 # Dateien, die tools/hd/make_packs.py erzeugt.
 HD_DATEIEN = tuple(
@@ -128,6 +130,8 @@ class Einstellungen:
     tag_nacht: bool = False
     sprache: str = "auto"
     renderer: str = "auto"
+    hd_faktor: str = "2"
+    ausgabe: str = "auto"
 
 
 ORIGINAL = Einstellungen()
@@ -138,6 +142,8 @@ _AUSWAHL = {
     "hd_boden": HD_BODEN,
     "sprache": SPRACHEN,
     "renderer": RENDERER,
+    "hd_faktor": HD_FAKTOR,
+    "ausgabe": AUSGABE,
 }
 _JA_NEIN = {"ja": True, "nein": False}
 _ABSCHNITT = "launcher"
@@ -467,6 +473,9 @@ def argumente(e: Einstellungen) -> list[str]:
         # Nur eine Abweichung von auto wird übergeben: Bei der Vorgabe bleiben Startbefehl und
         # HD-Kette unverändert, und ein älteres s3play würde die Option ablehnen.
         a += ["--renderer", e.renderer]
+    if e.ausgabe != "auto":
+        # Wie beim Renderer: nur die Abweichung, damit der Vorgabe-Startbefehl unverändert bleibt.
+        a += ["--output", e.ausgabe]
     if not e.vollbild:
         a.append("--windowed")
     if e.spielstaende:
@@ -477,6 +486,10 @@ def argumente(e: Einstellungen) -> list[str]:
         a.append("--day-night")
     if e.hd:
         a += ["--hd", "--hd-ground", e.hd_boden]
+        if e.hd_faktor != "2":
+            # Nur die Abweichung von der s3play-Vorgabe 2; ein älteres s3play ohne --hd-factor
+            # bliebe bei der Vorgabe-Startweise unverändert nutzbar.
+            a += ["--hd-factor", e.hd_faktor]
     return a
 
 
@@ -544,8 +557,8 @@ def _mit_home(text: str, home: str) -> str:
 
 # Variablen, die s3play etwas einschalten oder ändern, ohne dass eine Option es zurücknimmt.
 STOERENDE_VARIABLEN = (
-    "S3_HD", "S3_HD_TEXT", "S3_HD_CHECK", "S3_SLOT_NAMES", "S3_MOUSE_SCROLL", "S3_WINDOWED", "S4_VSYNC",
-    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT", "S4_RENDERER",
+    "S3_HD", "S3_HD_TEXT", "S3_HD_CHECK", "S3_HD_FACTOR", "S3_SLOT_NAMES", "S3_MOUSE_SCROLL", "S3_WINDOWED", "S4_VSYNC",
+    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT", "S4_RENDERER", "S4_OUTPUT",
 )
 
 

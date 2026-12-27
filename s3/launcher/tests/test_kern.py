@@ -137,6 +137,57 @@ class Startbefehl(Basis):
         self.assertEqual(e, ORIGINAL)
         self.assertEqual(len(hinweise), 1)
 
+    def test_hd_faktor_nur_mit_hd_und_nur_bei_abweichung(self):
+        # AP 4K-03: der HD-Faktor wird nur bei HD und nur als Abweichung von der Vorgabe 2
+        # übergeben, damit der Vorgabe-Startbefehl unverändert bleibt.
+        self.assertNotIn("--hd-factor", kern.argumente(kern.wirksam(ORIGINAL, True)))
+        for faktor in kern.HD_FAKTOR:
+            e = replace(ORIGINAL, hd=True, hd_faktor=faktor)
+            a = kern.argumente(kern.wirksam(e, True))
+            if faktor == "2":
+                self.assertNotIn("--hd-factor", a)
+            else:
+                self.assertEqual(option(a, "--hd-factor"), faktor)
+        # Ohne HD bleibt der Faktor ohne Option (s3play meldet ihn sonst als wirkungslos).
+        a = kern.argumente(kern.wirksam(replace(ORIGINAL, hd_faktor="3"), True))
+        self.assertNotIn("--hd-factor", a)
+        # Ein unbekannter Wert fällt auf die Vorgabe zurück.
+        d = self.p.einstellungen
+        d.parent.mkdir(parents=True)
+        d.write_text("[launcher]\nhd_faktor=4\n")
+        e, hinweise = kern.laden(d)
+        self.assertEqual(e.hd_faktor, "2")
+        self.assertEqual(len(hinweise), 1)
+
+    def test_ausgabe_nur_bei_abweichung(self):
+        # AP 4K-03: die Ausgabegröße wird nur als Abweichung von auto übergeben.
+        self.assertNotIn("--output", kern.argumente(kern.wirksam(ORIGINAL, True)))
+        for ausgabe in kern.AUSGABE:
+            a = kern.argumente(kern.wirksam(replace(ORIGINAL, ausgabe=ausgabe), True))
+            if ausgabe == "auto":
+                self.assertNotIn("--output", a)
+            else:
+                self.assertEqual(option(a, "--output"), ausgabe)
+        # Ein unbekannter Wert fällt auf die Vorgabe zurück.
+        d = self.p.einstellungen
+        d.parent.mkdir(parents=True)
+        d.write_text("[launcher]\nausgabe=8k\n")
+        e, hinweise = kern.laden(d)
+        self.assertEqual(e.ausgabe, "auto")
+        self.assertEqual(len(hinweise), 1)
+
+    def test_hd_faktor_und_ausgabe_werden_aus_der_umgebung_ferngehalten(self):
+        # Wie alle S3_*/S4_*-Variablen filtert umgebung() auch S3_HD_FACTOR und S4_OUTPUT;
+        # der Launcher gibt seine eigenen Einstellungen als Optionen durch (siehe oben).
+        basis = {"S3_HD_FACTOR": "3", "S4_OUTPUT": "3840x2160", "PATH": "/bin"}
+        env = kern.umgebung(replace(ORIGINAL, hd=True, hd_faktor="3", ausgabe="3840x2160"), Path("/hd"), basis)
+        self.assertNotIn("S3_HD_FACTOR", env)
+        self.assertNotIn("S4_OUTPUT", env)
+        self.assertEqual(env["PATH"], "/bin")
+        # Und sie stehen in der Liste, die der kopierte Startbefehl ausdrücklich abstellt.
+        self.assertIn("S3_HD_FACTOR", kern.STOERENDE_VARIABLEN)
+        self.assertIn("S4_OUTPUT", kern.STOERENDE_VARIABLEN)
+
     def test_bodendatei_nur_mit_hd(self):
         basis = {"S3_HD_BODEN": "/alt"}
         for boden in kern.HD_BODEN:

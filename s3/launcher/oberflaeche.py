@@ -40,6 +40,8 @@ RENDERER = (
     ("gpu", merken("SDL-GPU")),
     ("software", merken("Software")),
 )
+AUSGABE = (("auto", merken("Wie bisher")), ("3840x2160", merken("4K (3840 × 2160)")))
+HD_FAKTOR = (("2", merken("2× (Vorgabe)")), ("3", merken("3× (für 4K)")))
 MONITORE = (("largest", merken("Größter Monitor")), ("primary", merken("Hauptmonitor")))
 # Die Namen der Sprachen bleiben unübersetzt, damit jeder seine findet.
 SPRACHE = (("auto", merken("Wie das System")), ("de", merken("Deutsch")), ("en", merken("English")))
@@ -487,6 +489,10 @@ class Fenster(Adw.ApplicationWindow):
             tr("_Vollbild"), tr("Im Spiel jederzeit mit Alt+Eingabe umschaltbar"), "vollbild"
         )
         self.bildrate = auswahl(tr("_Bildrate"), tr("So oft wird das Bild neu gezeichnet"), BILDRATE, "bildrate")
+        self.ausgabe = auswahl(
+            tr("_Ausgabegröße"), tr("Fenster-/Vollbildgröße; 4K skaliert das logische 1280×720-Bild"),
+            AUSGABE, "ausgabe",
+        )
         self.renderer = auswahl(
             tr("R_enderer"), tr("Welches SDL-Backend das Bild auf den Monitor bringt"), RENDERER, "renderer"
         )
@@ -495,6 +501,10 @@ class Fenster(Adw.ApplicationWindow):
             tr("_Skalierung"), tr("So wird das Bild auf Monitorgröße gebracht"), SKALIERUNG, "skalierung"
         )
         self.boden = auswahl(tr("HD-B_oden"), "", BODEN, "hd_boden")
+        self.hd_faktor = auswahl(
+            tr("HD-Fak_tor"), tr("Um wie viel HD das Bild zusammensetzt; 3× für native 4K-Details"),
+            HD_FAKTOR, "hd_faktor",
+        )
         self.pakete = Auswahlzeile(
             tr("_Grafikpakete"), tr("Aussehen von Bäumen, Waren, Tieren und Gebäuden mit HD"),
             (("", tr("Keine gefunden")),), lambda wert: self.hd_ordner_setzen(Path(wert)),
@@ -526,9 +536,9 @@ class Fenster(Adw.ApplicationWindow):
         seite = Adw.PreferencesPage()
         self.grafik_gruppe = Adw.PreferencesGroup(title=tr("Grafik"))
         for gruppe, zeilen in (
-            (Adw.PreferencesGroup(title=tr("Bildschirm")), (self.monitor, self.vollbild, self.bildrate, self.renderer)),
+            (Adw.PreferencesGroup(title=tr("Bildschirm")), (self.monitor, self.vollbild, self.bildrate, self.ausgabe, self.renderer)),
             (self.grafik_gruppe, (
-                self.filter, self.skalierung, self.boden, self.pakete, self.hd_zeile,
+                self.filter, self.skalierung, self.boden, self.hd_faktor, self.pakete, self.hd_zeile,
             )),
             (Adw.PreferencesGroup(title=tr("Sprache")), (self.sprache,)),
             (
@@ -649,12 +659,15 @@ class Fenster(Adw.ApplicationWindow):
         # Während des Spiels bliebe eine Umstellung für das Spiel ohne Wirkung.
         self.sprache.set_sensitive(not (self.lauf or self.startet))
         self.bildrate.setzen(uebersetzt(BILDRATE), e.bildrate)
+        self.ausgabe.setzen(uebersetzt(AUSGABE), e.ausgabe)
         self.renderer.setzen(uebersetzt(RENDERER), e.renderer)
         self.filter.setzen(uebersetzt(FILTER), w.filter)
         self.filter.set_sensitive(not w.hd and w.skalierung != "integer")
         self.skalierung.setzen(uebersetzt(SKALIERUNG[:3] if w.hd else SKALIERUNG), w.skalierung)
         self.boden.setzen(uebersetzt(BODEN if self._boden_da() else BODEN_FEHLT), e.hd_boden)
         self.boden.set_sensitive(w.hd)
+        self.hd_faktor.setzen(uebersetzt(HD_FAKTOR), e.hd_faktor)
+        self.hd_faktor.set_sensitive(w.hd)
         if w.hd_boden != e.hd_boden:
             self.boden.set_subtitle(
                 tr(

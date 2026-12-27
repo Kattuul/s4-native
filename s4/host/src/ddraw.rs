@@ -801,6 +801,27 @@ mod tests {
         assert_eq!(pacing(50.0), (20_000, 8000));
     }
 
+    /// AP 4K-03: rates above the 74.99 Hz reference monitor. No such display exists here, so
+    /// these are synthetic unit proofs of the pacing arithmetic only — not a hardware
+    /// acceptance. The period shrinks with the rate and the show interval stays well under the
+    /// period, so the guest's own pace (one frame per period) always fits and no frame is
+    /// systematically held back; there is no 75 Hz cap anywhere in the chain.
+    #[test]
+    fn pacing_above_75_hz_is_synthetic_but_uncapped() {
+        assert_eq!(pacing(75.0), (13_333, 8000));
+        assert_eq!(pacing(120.0), (8333, 6249));
+        assert_eq!(pacing(144.0), (6944, 5208));
+        assert_eq!(pacing(165.0), (6061, 4545));
+        assert_eq!(pacing(240.0), (4167, 3125));
+        assert_eq!(pacing(360.0), (2778, 2083));
+        for hz in [20.0, 30.0, 60.0, 74.99, 75.0, 120.0, 144.0, 165.0, 240.0, 360.0, 1000.0] {
+            let (period, show) = pacing(hz);
+            assert!(show < period, "{hz} Hz: show {show} us must be under period {period} us");
+            assert!(show <= period * 3 / 4, "{hz} Hz: show {show} us exceeds 3/4 of period {period} us");
+            assert!(period > 0, "{hz} Hz");
+        }
+    }
+
     #[test]
     fn an_unknown_rate_is_60_hz() {
         for hz in [0.0, -1.0, 1.0, 5000.0, f32::NAN, f32::INFINITY] {

@@ -85,6 +85,15 @@ TEXTE = {
     "So oft wird das Bild neu gezeichnet": "How often the picture is redrawn",
     "Wie der Monitor": "Same as the monitor",
     "60 Hz wie bisher": "60 Hz as before",
+    "_Ausgabegröße": "Output si_ze",
+    "Fenster-/Vollbildgröße; 4K skaliert das logische 1280×720-Bild":
+        "Window/full screen size; 4K scales the logical 1280×720 picture",
+    "4K (3840 × 2160)": "4K (3840 × 2160)",
+    "HD-Fak_tor": "HD f_actor",
+    "Um wie viel HD das Bild zusammensetzt; 3× für native 4K-Details":
+        "How many times HD composes the picture; 3× for native 4K detail",
+    "2× (Vorgabe)": "2× (default)",
+    "3× (für 4K)": "3× (for 4K)",
     "R_enderer": "Ren_derer",
     "Welches SDL-Backend das Bild auf den Monitor bringt": "Which SDL backend brings the picture to the monitor",
     "Wie bisher": "As before",

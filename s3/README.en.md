@@ -43,6 +43,15 @@ rate. `--refresh 60` is the behaviour before this option. Only drawing and map s
 own clock keeps its fixed step of 64 ms, so its speed and the settlers' animations stay the same. Edge scrolling (`ScrollMode` 1)
 moves the map as fast as at 60 Hz with the default `ScrollSpeed` 5; at the slowest setting, 1, it was about 13 % slower at 144 Hz.
 
+`s3play --output auto|<width>x<height>` (or `S4_OUTPUT`; default `auto`) sets the output size (window/full screen) in pixels,
+independently of the game resolution (AP 4K-03). The default `auto` is the previous behaviour: the window is at most as large as
+the game picture. `--output 3840x2160` presents the logical 1280×720 picture in 4K: without `--hd` SDL scales it with `--scale`
+(letterbox, defined scaling — no native detail level), with `--hd --hd-factor 3` the game composes it natively at 3840×2160.
+Game resolution, map section, mouse coordinates and savegames stay unchanged; when the requested size does not fit the monitor
+it is capped to the visible area (bilingual message; the `info` row of `S4_PERF_CSV` shows the request (`wanted_output=`) and
+the actual state (`output=`, `window=`)). In full screen the mode closest to the requested size is chosen. A physical 4K output
+needs a 4K monitor; without one, 3840×2160 remains synthetic/open (see `EVIDENZREGISTER.md` S4-4K-03).
+
 `s3play --renderer auto|opengl|vulkan|gpu|software` (or `S4_RENDERER`; default `auto`) chooses the SDL renderer that shows the picture (`gpu` is the SDL_GPU renderer).
 `auto` passes no name to SDL, so `SDL_RENDER_DRIVER` and afterwards SDL's own order decide as before; the program logs the renderer
 actually active. Precedence is `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL default. A forced renderer that SDL cannot

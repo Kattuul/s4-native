@@ -1,4 +1,4 @@
-Aufruf: s3play [Spielordner] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|gpu|software|list] [--display list|primary|largest|<Nummer>|<Name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-factor 2|3] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
+Aufruf: s3play [Spielordner] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|gpu|software|list] [--display list|primary|largest|<Nummer>|<Name>] [--refresh auto|<Hz>] [--output auto|<Breite>x<Höhe>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-factor 2|3] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
   --resolution  Bildschirmmodus des Spiels (Vorgabe auto: der größte, der auf den Bildschirm passt; keep: wie im Spiel eingestellt;
                 1072x600 (wide) oder 1280x720: Breitbild 16:9 mit der Oberfläche von 800x600, Menüs bleiben 800x600, F3 ist aus)
   --scale       Skalierung des fertigen Bildes durch SDL (Vorgabe pixelart)
@@ -15,6 +15,12 @@ Aufruf: s3play [Spielordner] [--resolution auto|keep|640x480|800x600|1024x768|10
                 (wirkt nur, wenn sie installiert ist)
   --display     Monitor für das Spiel (Vorgabe primary: Hauptmonitor; largest: die meisten Bildpunkte; list: alle anzeigen)
   --refresh     so oft zeichnet das Spiel (Vorgabe auto: so oft wie der Monitor; 60: wie bisher; Variable S3_REFRESH)
+  --output      Ausgabegröße des Fensters/Vollbilds in Pixeln (Vorgabe auto: wie bisher, das Fenster ist höchstens so
+                groß wie das Spielbild; Variable S4_OUTPUT). 3840x2160 präsentiert das logische 1280x720-Bild in 4K:
+                ohne --hd skaliert SDL es mit --scale (Letterbox, definierte Skalierung — keine native Detailstufe),
+                mit --hd --hd-factor 3 setzt das Spiel es nativ in 3840x2160 zusammen. Spielauflösung, Kartenausschnitt,
+                Mauskoordinaten und Savegames bleiben unverändert; passt die Wunschgröße nicht auf den Monitor, wird
+                sie auf die sichtbare Fläche begrenzt (Meldung; die info-Zeile von S4_PERF_CSV zeigt den Ist-Zustand).
   --windowed    startet im Fenster (Vorgabe Vollbild; Alt+Eingabe wechselt)
   --slot-names  Speicherslots im Speichermenü benennen; fragt vor dem Überschreiben nach (Variable S3_SLOT_NAMES=1)
   --mouse-scroll  Karte mit der mittleren Taste ziehen, mit dem Rad scrollen (Umschalt: seitwärts; Variable S3_MOUSE_SCROLL=1)
