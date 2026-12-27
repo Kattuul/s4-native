@@ -60,6 +60,7 @@ cargo test --release -p s3-play            # Frontend: Anzeige, Eingabe, Slotnam
 cargo test --release -p s4-x87 --lib
 cargo test --release -p s4-formats-clean
 python3 tools/hd/test_packs.py                              # Grafikpakete (braucht Pillow)
+python3 tools/renderer-probe/test_analyze_game.py           # Mess-CSV-Analyzer (synthetische Zeilen)
 python3 s3/launcher/tests/test_kern.py                      # Launcher
 bash s3/launcher/tests/oberflaechentest.sh                  # Launcher-Fenster, auf einer eigenen Anzeige
 ```
@@ -68,12 +69,16 @@ Die CI führt alle außer den Tests von `s3-play` und des Launchers aus und prü
 kompiliert. `S4_AUTOCLICK`, `S4_FRAME_DUMP` und `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.md)) steuern das Spiel per Skript und zeichnen
 Bild und Ton auf; `tools/headless.sh` führt es auf einer eigenen Anzeige aus.
 
-**Renderer-Probe (AP 3.6):** `tools/renderer-probe/run.sh [ergebnis-ordner]` baut das Probe-Werkzeug gegen das System-SDL3 und fährt die
+**Renderer-Probe (AP 3.6, erweitert in AP 4K-01):** `tools/renderer-probe/run.sh [ergebnis-ordner]` baut das Probe-Werkzeug gegen das System-SDL3 und fährt die
 synthetische Bildvergleichs- und Laufzeitmatrix auf der realen Display-Session (ein Prozess je Fall, `timeout`-begrenzt, bereinigte
 Umgebung; Ergebnisse standardmäßig unter `/tmp/renderer-probe` und nicht committet). `python3 tools/renderer-probe/analyze.py
 <ergebnis-ordner>` vergleicht die Backends (exakte Gleichheit vs. dokumentierte Sampling-Rundungsdifferenzen) und rechnet die
-Bench-Statistiken (Median/p95/p99, Ausreißer) getrennt für VSync aus und an. Voraussetzungen und Grenzen (reale Surface für
-vulkan/gpu, Readback ≠ physische Monitorpixel, Xvfb/llvmpipe kein GPU-Nachweis) stehen in `tools/renderer-probe/README.md`; die
+Bench-Statistiken (Median/p95/p99, Ausreißer) getrennt für VSync aus und an. AP 4K-01 ergänzte den Modus `modes` (Monitor-Raten-Inventar),
+die Bench-Spalte `rss_kb` (Speicher) und eine synthetische 2×/3×/4K-Sektion in `run.sh`. Für reale Spielläufe schreibt `s3play` mit
+`S4_PERF_CSV=<datei>` eine Mess-CSV, die `python3 tools/renderer-probe/analyze_game.py <csv>` auswertet (Tests:
+`python3 tools/renderer-probe/test_analyze_game.py`). Voraussetzungen und Grenzen (reale Surface für
+vulkan/gpu, Readback ≠ physische Monitorpixel, Xvfb/llvmpipe kein GPU-Nachweis) stehen in `tools/renderer-probe/README.md`; Messbedingungen,
+Abnahmekriterien und Grenzen für die 2×/3×/4K-Vergleiche in [messgrundlage-4k.md](messgrundlage-4k.md); die
 Referenzmessung mit allen Bedingungen und der Abnahme-Matrix ist in `EVIDENZREGISTER.md` (`S3-RENDERER-ACCEPT`) dokumentiert.
 
 ## Was nicht abgedeckt ist

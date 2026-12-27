@@ -168,6 +168,10 @@ drückt der Host OK. Zwei Instanzen auf einem Rechner finden einander ebenfalls 
 `S4_HOST_TRACE=1` (jeder Host-Aufruf), `S4_SEH_TRACE=1` (C++-Ausnahmen), `S4_DD_TRACE=1` (Surfaces), `S4_REG_TRACE=1`
 (Registry), `S4_MCI_TRACE=1` (MCI-Befehle und Filme), `S4_MISSING=1` (Importe, die nichts implementiert), `S4_CD_SECONDS=n` (jeder Musiktitel endet nach n Sekunden), `S4_PEEK=hexaddr@secs` (ein Dword des Gasts ausgeben), `S4_FONT_TRACE=1`, `S4_DP_TRACE=1`,
 `S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (Bildschirm speichern), `S4_AUDIO_DUMP=<file>` (rohes S16 stereo mit 44,1 kHz).
+`S4_PERF_CSV=<datei>` (AP 4K-01) schreibt eine Mess-CSV echter Läufe: Ausgabezustand (Auflösung, Monitor-Hz, VSync), je gezeichnetem
+Frame die Phasen Zusammensetzung/Textur-Upload/Render/Präsentation/Gesamtzeit, CPU-Deltas (Prozess und Prozess ohne Fenster-Thread, also die Gast-Threads) und
+Speicherbedarf sowie die Ladezeiten der Grafikpakete; Auswertung mit `tools/renderer-probe/analyze_game.py`, Details in
+`docs/messgrundlage-4k.md`. Ohne die Variable bleibt alles unverändert.
 Mit `--hd`: `S3_HD_CHECK=1` (nutzt keine Pakete und vergleicht jedes Bild mit dem verdoppelten Original), `S3_HD_TRACE=1` (Zeiten
 des Zusammensetzens, Grafiken ohne große Fassung), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` speichert auch das Bild in doppelter Größe,
 mit großen und mit verdoppelten Texten), `S3_HD_WELLEN=1` (die Wellen des Spiels auch auf dem eigenen Boden).

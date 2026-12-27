@@ -60,6 +60,7 @@ cargo test --release -p s3-play            # front end: display, input, slot nam
 cargo test --release -p s4-x87 --lib
 cargo test --release -p s4-formats-clean
 python3 tools/hd/test_packs.py                              # graphics packs (needs Pillow)
+python3 tools/renderer-probe/test_analyze_game.py           # measurement-CSV analyzer (synthetic rows)
 python3 s3/launcher/tests/test_kern.py                      # launcher
 bash s3/launcher/tests/oberflaechentest.sh                  # launcher window, on a private display
 ```
@@ -68,13 +69,17 @@ CI runs all but the `s3-play` and launcher tests, and checks that everything com
 `S4_AUTOCLICK`, `S4_FRAME_DUMP` and `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.en.md)) script the game and capture its picture and
 sound; `tools/headless.sh` runs it on a private display.
 
-**Renderer probe (AP 3.6):** `tools/renderer-probe/run.sh [result-dir]` builds the probe tool against the system SDL3 and runs the
+**Renderer probe (AP 3.6, extended in AP 4K-01):** `tools/renderer-probe/run.sh [result-dir]` builds the probe tool against the system SDL3 and runs the
 synthetic image-comparison and runtime matrix on the real display session (one process per case, bounded by `timeout`, cleaned
 environment; results by default under `/tmp/renderer-probe` and not committed). `python3 tools/renderer-probe/analyze.py <result-dir>`
 compares the backends (exact equality vs. documented sampling rounding differences) and computes the bench statistics
-(median/p95/p99, outliers) separately for VSync off and on. Requirements and limits (real surface for vulkan/gpu, readback ≠
-physical monitor pixels, Xvfb/llvmpipe not a GPU proof) are in `tools/renderer-probe/README.en.md`; the reference measurement with
-all conditions and the acceptance matrix is documented in `EVIDENZREGISTER.en.md` (`S3-RENDERER-ACCEPT`).
+(median/p95/p99, outliers) separately for VSync off and on. AP 4K-01 added the `modes` mode (monitor-rate inventory), the bench
+column `rss_kb` (memory) and a synthetic 2×/3×/4K section in `run.sh`. For real game runs, `s3play` writes a measurement CSV with
+`S4_PERF_CSV=<file>`, evaluated by `python3 tools/renderer-probe/analyze_game.py <csv>` (tests:
+`python3 tools/renderer-probe/test_analyze_game.py`). Requirements and limits (real surface for vulkan/gpu, readback ≠
+physical monitor pixels, Xvfb/llvmpipe not a GPU proof) are in `tools/renderer-probe/README.en.md`; measurement conditions,
+acceptance criteria and limits for the 2×/3×/4K comparisons in [messgrundlage-4k.en.md](messgrundlage-4k.en.md); the reference
+measurement with all conditions and the acceptance matrix is documented in `EVIDENZREGISTER.en.md` (`S3-RENDERER-ACCEPT`).
 
 ## What is not covered
 

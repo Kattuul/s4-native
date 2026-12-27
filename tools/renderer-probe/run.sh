@@ -55,6 +55,9 @@ run() {
 
 : > "$RESULT_DIR/exits.txt"
 
+# --- display modes (monitor-rate inventory, AP 4K-01) ---------------------------
+run "modes" 30 modes
+
 # --- info --------------------------------------------------------------------
 for b in $BACKENDS; do
     run "info-$b" 30 info "$b"
@@ -116,6 +119,29 @@ done
 for b in $BACKENDS; do
     run "bench-$b-vsync0" 300 bench "$b" 0 "$BENCH_WARMUP" "$BENCH_FRAMES" 800 600 640 480 "$RESULT_DIR/bench-$b-vsync0.csv"
     run "bench-$b-vsync1" 300 bench "$b" 1 "$BENCH_WARMUP" "$BENCH_FRAMES" 800 600 640 480 "$RESULT_DIR/bench-$b-vsync1.csv"
+done
+
+# --- synthetic 2x/3x/4K cases (AP 4K-01) ----------------------------------------
+# SYNTHETIC: no physical 4K monitor is assumed. These cases stress upload, scaling
+# and memory at 2x (2560x1440) and 3x/4K (3840x2160) frame sizes on the real GPU.
+# They are NOT a physical 4K output measurement and must be labelled as synthetic
+# in every statement. VSync pacing at 4K cannot be measured without a 4K display,
+# so the large benches run with VSync 0 (raw backend times) only.
+SCALE_CASES_4K="
+W|nearest|1280|720|2560|1440
+X|nearest|1280|720|3840|2160
+Y|pixelart|1280|720|3840|2160
+Z|linear|1280|720|3840|2160
+"
+echo "$SCALE_CASES_4K" | grep -v '^[[:space:]]*$' >> "$RESULT_DIR/scale-cases.txt"
+for b in $BACKENDS; do
+    echo "$SCALE_CASES_4K" | while IFS='|' read -r name mode sw sh ow oh; do
+        [ -z "$name" ] && continue
+        run "scale-$name-$b" 300 scale "$b" "$mode" "$sw" "$sh" "$ow" "$oh" "$RESULT_DIR/scale-$name-$b.raw"
+    done
+    # Large source textures into a small window: upload + memory stress, synthetic.
+    run "bench2x-$b-vsync0" 300 bench "$b" 0 10 60 2560 1440 640 480 "$RESULT_DIR/bench2x-$b-vsync0.csv"
+    run "bench4k-$b-vsync0" 300 bench "$b" 0 10 60 3840 2160 640 480 "$RESULT_DIR/bench4k-$b-vsync0.csv"
 done
 
 echo "done. results in $RESULT_DIR (logs, raw dumps, CSVs — not committed)"

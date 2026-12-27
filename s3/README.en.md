@@ -164,6 +164,10 @@ the host presses OK. Two instances on one machine find each other too (loopback)
 `S4_HOST_TRACE=1` (every host call), `S4_SEH_TRACE=1` (C++ exceptions), `S4_DD_TRACE=1` (surfaces), `S4_REG_TRACE=1`
 (registry), `S4_MCI_TRACE=1` (MCI commands and movies), `S4_MISSING=1` (imports nothing implements), `S4_CD_SECONDS=n` (every music track ends after n seconds), `S4_PEEK=hexaddr@secs` (print a guest dword), `S4_FONT_TRACE=1`, `S4_DP_TRACE=1`,
 `S4_FRAME_DUMP=<file.ppm> S4_FRAME_AT=<seconds>` (save the screen), `S4_AUDIO_DUMP=<file>` (raw S16 stereo 44.1 kHz).
+`S4_PERF_CSV=<file>` (AP 4K-01) writes a measurement CSV of real runs: output state (resolution, monitor Hz, VSync), per drawn
+frame the phases composition/texture upload/render/presentation/total time, CPU deltas (whole process and process minus the window thread, i.e. the guest threads) and memory
+usage, plus the load times of the graphics packs; evaluated with `tools/renderer-probe/analyze_game.py`, details in
+`docs/messgrundlage-4k.en.md`. Without the variable nothing changes.
 With `--hd`: `S3_HD_CHECK=1` (uses no packs and compares every picture with the doubled original), `S3_HD_TRACE=1` (times
 of the composing, graphics without a large one), `S3_HD_DUMP=1` (`S4_FRAME_SEQ` also saves the picture of twice the size,
 with large and with doubled texts), `S3_HD_WELLEN=1` (the game's waves on the own ground too).

@@ -1,14 +1,18 @@
-# Renderer-Probe (AP 3.6)
+# Renderer-Probe (AP 3.6, erweitert um AP 4K-01)
 
 **Deutsch** · [English](README.en.md)
 
 Quelltext eines reproduzierbaren Messwerkzeugs für die Bild- und Laufzeitvergleiche an der
 Präsentationsgrenze (`s3play --renderer auto|opengl|vulkan|gpu|software`). Nur der Quelltext
 gehört ins Repository; gebaute Binaries, Logs, Rohbilder und CSVs bleiben außerhalb (Standard:
-`/tmp/renderer-probe`) und werden nicht committet.
+`/tmp/renderer-probe`) und werden nicht committet. Die Messgrundlage für reale Spielläufe
+(`S4_PERF_CSV`, Auswertung `analyze_game.py`) und die Abnahmekriterien für die 2×/3×/4K-Vergleiche
+stehen in [docs/messgrundlage-4k.md](../../docs/messgrundlage-4k.md).
 
 ## Was es misst
 
+- `modes` (AP 4K-01): alle Displays mit allen Modi (Auflösung @ Hz) — das Monitor-Raten-Inventar
+  für die Messbedingungen; ohne Renderer und Fenster, nur lesend.
 - `info`: aktiver Renderer, SDL-/Video-Treiber, native Texturformate, die nach
   `renderer.rs::select_frame_format` gewählte Upload-Formatwahl (bevorzugt ABGR8888, sonst
   XBGR8888) und ob sie nativ ist, VSync-Rücklese, Monitormodus; für `gpu` die SDL_GPU-Geräteinfo.
@@ -25,8 +29,13 @@ gehört ins Repository; gebaute Binaries, Logs, Rohbilder und CSVs bleiben auße
   welche Größe SDL tatsächlich meldet (unter Wayland entscheidet der Compositor).
 - `bench`: Laufzeitmessung mit identischem Inhalt und identischem Frameformat — Warmup, dann
   wiederholte Upload-/Render-/Present-Aufrufe, je Frame Update-/Render-/Present-/Gesamtzeit in
-  eine CSV. VSync 0 = rohe Backend-Zeiten, VSync 1 = Pacing; beide werden getrennt gemessen und
+  eine CSV (AP 4K-01: sechste Spalte `rss_kb`, residente Speichergröße aus /proc unter Linux).
+  VSync 0 = rohe Backend-Zeiten, VSync 1 = Pacing; beide werden getrennt gemessen und
   nie vermischt verglichen.
+- Synthetische 2×/3×/4K-Fälle (AP 4K-01, in `run.sh`): Skalierungs-Readbacks 1280×720 →
+  2560×1440 (2×) und → 3840×2160 (3×/4K) sowie Benches mit großen Quelltexturen bei VSync 0.
+  Sie messen Upload, Skalierung und Speicher auf der realen GPU — **keine physische 4K-Ausgabe
+  und kein 4K-Pacing** und sind in jeder Aussage als synthetisch zu kennzeichnen.
 
 ## Grenzen (stehen in jeder Aussage mit)
 
@@ -47,7 +56,13 @@ gehört ins Repository; gebaute Binaries, Logs, Rohbilder und CSVs bleiben auße
 ```sh
 tools/renderer-probe/run.sh [result-dir]     # baut und fährt die ganze Matrix
 python3 tools/renderer-probe/analyze.py [result-dir]   # Vergleiche und Statistiken
+python3 tools/renderer-probe/test_analyze_game.py      # synthetische Tests des Spiellauf-Analyzers
 ```
+
+Für reale Spielläufe schreibt `s3play` mit `S4_PERF_CSV=<datei>` eine Mess-CSV (Schema in
+`s3/play/src/perf.rs`); `python3 tools/renderer-probe/analyze_game.py <csv> [<csv>...]` wertet sie
+aus (Phasen je Frame, neue Gast-Frames vs. Redraws, Paketladungen, RSS). Details, Messbedingungen,
+Abnahmekriterien und Grenzen: [docs/messgrundlage-4k.md](../../docs/messgrundlage-4k.md).
 
 Voraussetzungen: eine reale Display-Session (Wayland oder X11) mit der GPU; `vulkan` und `gpu`
 brauchen eine reale Surface. Das Skript findet die SDL3-Header über `pkg-config`, sonst über den

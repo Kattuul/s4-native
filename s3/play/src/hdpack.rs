@@ -217,14 +217,20 @@ impl Packs {
                 Some(_) => pick("es gilt das Paket ohne Jahreszeit", "the pack without a season applies instead"),
                 None => pick("stattdessen wird die Grafik des Spiels verdoppelt", "the game's own graphics are doubled instead"),
             };
-            match map(&path) {
-                Ok(b) => parse(b, &path.display().to_string(), or).unwrap_or_default(),
-                Err(e) if season.is_some() && e.kind() == std::io::ErrorKind::NotFound => Pack::new(),
+            // S4_PERF_CSV (AP 4K-01): time the pack load; without the variable no clock is read.
+            let t = crate::perf::enabled().then(std::time::Instant::now);
+            let (pack, bytes) = match map(&path) {
+                Ok(b) => (parse(b, &path.display().to_string(), or).unwrap_or_default(), b.len()),
+                Err(e) if season.is_some() && e.kind() == std::io::ErrorKind::NotFound => (Pack::new(), 0),
                 Err(e) => {
                     eprintln!("hd: {}: {e}; {or}", path.display());
-                    Pack::new()
+                    (Pack::new(), 0)
                 }
+            };
+            if let Some(t) = t {
+                crate::perf::load("pack", file as u64, &format!("{file:02}.s3hd"), season.map(Season::name), bytes, pack.len(), t.elapsed().as_secs_f64() * 1e3);
             }
+            pack
         });
         pack.get(&(kind, offset)).cloned()
     }

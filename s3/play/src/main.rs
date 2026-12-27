@@ -19,6 +19,7 @@ mod daynight;
 mod filter;
 mod gamestate;
 mod mousescroll;
+mod perf;
 mod renderer;
 mod slotmenu;
 mod slotnames;
@@ -502,6 +503,34 @@ impl App {
         unsafe { renderer::trace_output(self.window, self.renderer, reason) };
     }
 
+    /// `S4_PERF_CSV` (AP 4K-01): one `info` row with the output state SDL reports now — output
+    /// resolution, window pixels, logical presentation, display mode with Hz, VSync readback.
+    /// Reads only; without the variable a no-op.
+    fn perf_info(&self, reason: &str) {
+        if !perf::enabled() {
+            return;
+        }
+        unsafe {
+            let info = renderer::info(self.renderer);
+            let (mut ww, mut wh) = (0, 0);
+            SDL_GetWindowSizeInPixels(self.window, &mut ww, &mut wh);
+            let mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(self.window));
+            let display = if mode.is_null() {
+                "unknown".to_string()
+            } else {
+                format!("{}x{}@{:.2}Hz", (*mode).w, (*mode).h, (*mode).refresh_rate)
+            };
+            let logical = info
+                .logical
+                .map(|(w, h, m)| format!("{w}x{h}{}", renderer::logical_presentation_name(m)))
+                .unwrap_or_else(|| "none".into());
+            perf::info(&format!(
+                "reason={reason} renderer={} output={}x{} current={}x{} window={ww}x{wh} logical={logical} display={display} vsync={}",
+                info.name, info.output.0, info.output.1, info.current_output.0, info.current_output.1, info.vsync
+            ));
+        }
+    }
+
     /// Window pixels per guest pixel.
     fn scale(&self) -> f32 {
         let (mut w, mut h) = (0, 0);
@@ -704,7 +733,9 @@ impl App {
                 }
                 SDL_EVENT_WINDOW_DISPLAY_CHANGED | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED => {
                     self.follow_refresh();
-                    self.trace_output(if ty == SDL_EVENT_WINDOW_DISPLAY_CHANGED { "display changed" } else { "display mode changed" });
+                    let reason = if ty == SDL_EVENT_WINDOW_DISPLAY_CHANGED { "display changed" } else { "display mode changed" };
+                    self.trace_output(reason);
+                    self.perf_info(reason);
                 }
                 SDL_EVENT_WINDOW_EXPOSED | SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_SHOWN => {
                     self.redraw = true;
@@ -1179,10 +1210,16 @@ impl App {
                 }
                 return Ok(());
             };
+            // S4_PERF_CSV (AP 4K-01): total draw time from here; without the variable no clock is read.
+            let perf_on = perf::enabled();
+            let draw_t0 = perf_on.then(std::time::Instant::now);
             // Filter only when a new guest frame arrived; exposes and redraws reuse the cache.
             // --day-night also composes anew when the clock has moved the time of day to another colour.
             let tint = if self.day_night { daynight::now(&gamestate::current()) } else { daynight::DAY };
+            let compose_t0 = perf_on.then(std::time::Instant::now);
+            let mut composed = false;
             if self.filtered.is_none() || tint != self.tinted_with {
+                composed = true;
                 self.tinted_with = tint;
                 self.filtered = match &mut self.hd {
                     Some(hd) => {
@@ -1199,6 +1236,8 @@ impl App {
                     }
                 };
             }
+            // The composition time is empty on redraws that reused the cached composed frame.
+            let compose_ms = if composed { compose_t0.map(|t| t.elapsed().as_secs_f64() * 1e3) } else { None };
             // Copy out what the draw needs from the composed frame, so the borrow ends before the
             // texture is recreated through &mut self methods; the pixels stay put meanwhile.
             let (fw, fh, pixels) = {
@@ -1258,6 +1297,23 @@ impl App {
             }
             if std::env::var_os("S4_DRAW_TRACE").is_some() {
                 eprintln!("draw: guest {}x{} -> texture {}x{}, update {:.1} ms, render {:.1} ms, present {:.1} ms", source.w, source.h, fw, fh, (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3);
+            }
+            // S4_PERF_CSV (AP 4K-01): one row per drawn frame, after a successful present.
+            if let Some(start) = draw_t0 {
+                let (mut ww, mut wh) = (0, 0);
+                SDL_GetWindowSizeInPixels(self.window, &mut ww, &mut wh);
+                perf::frame(&perf::Frame {
+                    seq: self.seen,
+                    guest: (source.w, source.h),
+                    tex: (fw, fh),
+                    win: (ww, wh),
+                    compose_ms,
+                    update_ms: (t1 - t0).as_secs_f64() * 1e3,
+                    render_ms: (t2 - t1).as_secs_f64() * 1e3,
+                    present_ms: t2.elapsed().as_secs_f64() * 1e3,
+                    total_ms: start.elapsed().as_secs_f64() * 1e3,
+                    scene: self.scene,
+                });
             }
             Ok(())
         }
@@ -1349,6 +1405,8 @@ fn data_dir() -> std::path::PathBuf {
 }
 
 fn main() {
+    // Opt-in measurement of real runs (AP 4K-01): without S4_PERF_CSV this is a no-op.
+    perf::init();
     // First, so that whatever comes before it on the command line is reported in this language too.
     if let Err(wrong) = lang::init(std::env::args().skip(1).skip_while(|a| a != "--lang").nth(1)) {
         say!("unbekannte Sprache {wrong:?}: möglich sind auto, de oder en", "unknown language {wrong:?}: use auto, de or en");
@@ -1541,6 +1599,7 @@ fn main() {
     let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, renderer_choice, !windowed, wide, target_id);
     app.refresh = refresh;
     app.follow_refresh();
+    app.perf_info("start");
     if hd {
         app.hd = Some(hd::Composer::new(hd_ground, std::env::var_os("S3_HD_DIR").map_or_else(|| data_dir().join("hd"), Into::into), hd_seasons));
     }

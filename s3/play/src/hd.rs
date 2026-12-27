@@ -513,11 +513,21 @@ impl Ground {
 }
 
 fn own_ground(path: PathBuf) -> Option<Boden> {
-    std::fs::read(&path)
+    // S4_PERF_CSV (AP 4K-01): time the ground-tile load; without the variable no clock is read.
+    let t = crate::perf::enabled().then(std::time::Instant::now);
+    let bytes = std::fs::read(&path);
+    let r = bytes
+        .as_ref()
         .map_err(|e| e.to_string())
-        .and_then(|b| Boden::neu(&b, 2))
+        .and_then(|b| Boden::neu(b, 2))
         .map_err(|e| eprintln!("hd: {}: {e}", path.display()))
-        .ok()
+        .ok();
+    if let Some(t) = t {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let len = bytes.as_ref().map(|b| b.len()).unwrap_or(0);
+        crate::perf::load("ground", 0, &name, None, len, 0, t.elapsed().as_secs_f64() * 1e3);
+    }
+    r
 }
 
 /// The season graphics over the HD packs: off by default. The season follows the game's clock (`season.rs`); nothing

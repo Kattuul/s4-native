@@ -12,11 +12,14 @@ result directory (default /tmp/renderer-probe) and prints:
 2. Absolute checks re-verified from the dumps where cheap: nearest at an exact integer factor
    must reproduce exact source blocks (small cases; big cases rely on the probe's own C check,
    whose PASS/FAIL line is quoted from the log); letterbox bars must be black.
-3. Bench statistics per backend and VSync setting: n, min, median, p95, p99, max, mean, stddev
-   and outlier count (frames with total > 3x median) for update/render/present/total.
+3. Bench statistics per CSV file matching bench*.csv (the classic bench-<backend>-vsync<0|1>
+   and the synthetic AP 4K-01 large-frame benches bench2x-*/bench4k-*): n, min, median, p95, p99,
+   max, mean, stddev and outlier count (frames with total > 3x median) for update/render/present/
+   total, plus the resident-set-size range when the CSV carries the rss_kb column (AP 4K-01).
    VSync 0 (raw backend times) and VSync 1 (pacing) are reported separately, never mixed.
 4. Resize steps: the sizes each backend actually reached (from the logs).
 5. Format proofs and exit codes (from the logs).
+6. The display-mode inventory (modes.log): every display with all its modes and refresh rates.
 
 Usage: python3 tools/renderer-probe/analyze.py [result-dir]
 Diagnostic output is English only (debug output, cf. AGENTS.md).
@@ -167,16 +170,17 @@ def pct(p, data):
 
 def bench_stats(path):
     rows = {"update": [], "render": [], "present": [], "total": []}
+    rss = []
     with open(path) as f:
         f.readline()
         for line in f:
             parts = line.strip().split(",")
-            if len(parts) != 5:
+            if len(parts) < 5:
                 continue
-            rows["update"].append(float(parts[1]))
-            rows["render"].append(float(parts[2]))
-            rows["present"].append(float(parts[3]))
-            rows["total"].append(float(parts[4]))
+            for i, k in enumerate(("update", "render", "present", "total")):
+                rows[k].append(float(parts[1 + i]))
+            if len(parts) >= 6 and parts[5] and parts[5] != "-1":
+                rss.append(int(parts[5]))
     out = {}
     for k, v in rows.items():
         if not v:
@@ -189,6 +193,7 @@ def bench_stats(path):
             "max": max(v), "mean": statistics.fmean(v),
             "stddev": statistics.pstdev(v) if len(v) > 1 else 0.0, "outliers": outliers,
         }
+    out["rss_kb"] = (min(rss), max(rss), rss[-1]) if rss else None
     return out
 
 
@@ -266,16 +271,16 @@ def main():
             print(f"    letterbox bar check: all backends black outside ~{vx},{vy} {vw}x{vh} (1px margin)")
     print()
     print("=== 2. Bench statistics (ms per frame; vsync0 = raw backend, vsync1 = pacing) ===")
-    for b in BACKENDS:
-        for vs in (0, 1):
-            path = os.path.join(RESULT, f"bench-{b}-vsync{vs}.csv")
-            if not os.path.exists(path):
-                print(f"{b} vsync{vs}: no CSV")
-                continue
-            st = bench_stats(path)
-            print(f"{b} vsync{vs}:")
-            for k in ("update", "render", "present", "total"):
-                print(f"    {k:8s} {fmt_stats(st[k])}")
+    import glob
+    for path in sorted(glob.glob(os.path.join(RESULT, "bench*.csv"))):
+        name = os.path.basename(path)[:-4]
+        st = bench_stats(path)
+        print(f"{name}:")
+        for k in ("update", "render", "present", "total"):
+            print(f"    {k:8s} {fmt_stats(st[k])}")
+        if st["rss_kb"]:
+            lo, hi, last = st["rss_kb"]
+            print(f"    rss_kb   min={lo} max={hi} last={last}")
     print()
     print("=== 3. Resize steps (sizes actually reached, from logs) and dump comparison ===")
     for b in BACKENDS:
@@ -331,6 +336,14 @@ def main():
     if os.path.exists(path):
         with open(path) as f:
             print(f.read().strip())
+    print()
+    print("=== 6. Display modes (monitor-rate inventory, from modes.log) ===")
+    path = os.path.join(RESULT, "modes.log")
+    if os.path.exists(path):
+        with open(path) as f:
+            print(f.read().strip())
+    else:
+        print("no modes.log")
 
 
 if __name__ == "__main__":

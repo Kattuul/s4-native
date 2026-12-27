@@ -12,6 +12,9 @@
  * mean identical readback, never physical monitor pixels.
  *
  * Modes:
+ *   modes
+ *       Every display SDL sees with all its modes (resolution @ refresh rate): the monitor-rate
+ *       inventory for measurement conditions. No renderer, no window; reads only.
  *   info <driver>
  *       Active renderer name check, SDL/version/video driver, texture format list, native
  *       ABGR8888/XBGR8888 flags, max texture size, output size, VSync readback, display mode,
@@ -45,7 +48,8 @@
  *       the game default). Every frame uploads the SAME buffer (SDL_UpdateTexture), clears,
  *       renders the texture and presents. `warmup` frames run unrecorded; then `frames` frames
  *       are timed per phase (update / clear+render / present / total) into a CSV:
- *       frame,update_ms,render_ms,present_ms,total_ms. VSync is set with SDL_SetRenderVSync and
+ *       frame,update_ms,render_ms,present_ms,total_ms,rss_kb (rss_kb: resident set size in kB
+ *       from /proc/self/status, -1 off Linux; AP 4K-01). VSync is set with SDL_SetRenderVSync and
  *       the read-back state is printed. VSync 0 gives raw backend times, VSync 1 gives pacing
  *       (present waits for the display); the two must not be mixed in one comparison.
  *
@@ -66,6 +70,23 @@ static double now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
+
+/* Resident set size in kB from /proc/self/status (Linux); -1 when unavailable. */
+static long rss_kb(void) {
+#ifdef __linux__
+    FILE *f = fopen("/proc/self/status", "r");
+    if (!f) return -1;
+    char line[256];
+    long v = -1;
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, "VmRSS:", 6) == 0) { sscanf(line + 6, "%ld", &v); break; }
+    }
+    fclose(f);
+    return v;
+#else
+    return -1;
+#endif
 }
 
 static SDL_Window *make_window(int w, int h) {
@@ -160,6 +181,35 @@ static void print_env(void) {
     if (m) printf("primary display mode: %dx%d@%.2f Hz\n", m->w, m->h, m->refresh_rate);
     const char *name = d ? SDL_GetDisplayName(d) : NULL;
     printf("primary display: %s\n", name ? name : "?");
+}
+
+/* Every display SDL sees with all its modes (resolution @ Hz): the monitor-rate inventory for
+ * measurement conditions. No renderer, no window; reads only. */
+static int mode_modes(void) {
+    if (!SDL_Init(SDL_INIT_VIDEO)) { printf("FAIL: SDL_Init: %s\n", SDL_GetError()); return 2; }
+    print_env();
+    int n = 0;
+    SDL_DisplayID *ids = SDL_GetDisplays(&n);
+    if (!ids) { printf("FAIL: SDL_GetDisplays: %s\n", SDL_GetError()); SDL_Quit(); return 2; }
+    SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+    for (int i = 0; i < n; i++) {
+        SDL_DisplayID d = ids[i];
+        const char *name = SDL_GetDisplayName(d);
+        printf("display %d: %s (primary: %d)\n", i, name ? name : "?", d == primary);
+        const SDL_DisplayMode *cur = SDL_GetCurrentDisplayMode(d);
+        if (cur) printf("  current mode: %dx%d@%.2f Hz\n", cur->w, cur->h, cur->refresh_rate);
+        int count = 0;
+        SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(d, &count);
+        if (!modes) { printf("  modes: unavailable: %s\n", SDL_GetError()); continue; }
+        printf("  modes (%d):\n", count);
+        for (int j = 0; j < count; j++)
+            printf("    %dx%d@%.2f Hz format=%s\n", modes[j]->w, modes[j]->h, modes[j]->refresh_rate,
+                   SDL_GetPixelFormatName(modes[j]->format));
+        SDL_free(modes);
+    }
+    SDL_free(ids);
+    SDL_Quit();
+    return failures ? 1 : 0;
 }
 
 /* ---- synthetic patterns (byte-wise RGBA, guest contract: A=255) ---- */
@@ -518,7 +568,7 @@ static int mode_bench(const char *driver, int vsync, int warmup, int frames,
 
     FILE *csv = fopen(csvfile, "w");
     if (!csv) { printf("FAIL: cannot write %s\n", csvfile); return 2; }
-    fprintf(csv, "frame,update_ms,render_ms,present_ms,total_ms\n");
+    fprintf(csv, "frame,update_ms,render_ms,present_ms,total_ms,rss_kb\n");
 
     int ww = 0, wh = 0;
     SDL_GetWindowSizeInPixels(w, &ww, &wh);
@@ -542,7 +592,7 @@ static int mode_bench(const char *driver, int vsync, int warmup, int frames,
             break;
         }
         if (i >= warmup) {
-            fprintf(csv, "%d,%.3f,%.3f,%.3f,%.3f\n", i - warmup, t1 - t0, t2 - t1, t3 - t2, t3 - t0);
+            fprintf(csv, "%d,%.3f,%.3f,%.3f,%.3f,%ld\n", i - warmup, t1 - t0, t2 - t1, t3 - t2, t3 - t0, rss_kb());
         }
     }
     fclose(csv);
@@ -557,11 +607,16 @@ static int mode_bench(const char *driver, int vsync, int warmup, int frames,
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        fprintf(stderr, "usage: probe info <driver> | format <driver> <abgr8888|xbgr8888|auto> <game|layout|alphagrid> [W H] | scale <driver> <mode> <srcW> <srcH> <outW> <outH> <outfile> | resize <driver> <prefix> | bench <driver> <vsync> <warmup> <frames> <srcW> <srcH> <winW> <winH> <csvfile>\n");
+    if (argc < 2) {
+        fprintf(stderr, "usage: probe modes | info <driver> | format <driver> <abgr8888|xbgr8888|auto> <game|layout|alphagrid> [W H] | scale <driver> <mode> <srcW> <srcH> <outW> <outH> <outfile> | resize <driver> <prefix> | bench <driver> <vsync> <warmup> <frames> <srcW> <srcH> <winW> <winH> <csvfile>\n");
         return 2;
     }
-    SDL_SetAppMetadata("s4-renderer-probe", "0.2", "org.example.s4rendererprobe");
+    SDL_SetAppMetadata("s4-renderer-probe", "0.3", "org.example.s4rendererprobe");
+    if (strcmp(argv[1], "modes") == 0) return mode_modes();
+    if (argc < 3) {
+        fprintf(stderr, "usage: probe modes | info <driver> | format <driver> <abgr8888|xbgr8888|auto> <game|layout|alphagrid> [W H] | scale <driver> <mode> <srcW> <srcH> <outW> <outH> <outfile> | resize <driver> <prefix> | bench <driver> <vsync> <warmup> <frames> <srcW> <srcH> <winW> <winH> <csvfile>\n");
+        return 2;
+    }
     if (strcmp(argv[1], "info") == 0) return mode_info(argv[2]);
     if (strcmp(argv[1], "format") == 0 && argc >= 5) {
         int W = argc > 5 ? atoi(argv[5]) : 7;
