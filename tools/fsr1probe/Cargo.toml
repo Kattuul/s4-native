@@ -1,0 +1,10 @@
+[package]
+name = "fsr1probe"
+version = "0.1.0"
+edition = "2024"
+description = "Offscreen FSR 1 prototype (AP 4K-05): CPU reference and WGSL GPU pass of AMD FidelityFX Super Resolution 1 (MIT), with image comparison and runtime measurement"
+
+[dependencies]
+wgpu = "30"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }

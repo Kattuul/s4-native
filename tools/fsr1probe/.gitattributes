@@ -1,0 +1,4 @@
+# Die vendorten AMD-Originaldateien (FFX FSR 1, MIT) muessen byte-identisch zum offiziellen
+# Release bleiben (Provenienz/SHA-256 in README.md dokumentiert); ihr Upstream-Trailing-
+# Whitespace ist absichtlich unveraendert und wird deshalb hier von der Pruefung ausgenommen.
+vendor/** whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

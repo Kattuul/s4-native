@@ -25,6 +25,10 @@ comparisons are in [docs/messgrundlage-4k.en.md](../../docs/messgrundlage-4k.en.
   a deterministic feature pattern, several frame sizes (8x8, odd 13x11, game-like
   640x480/800x600/1024x768), letterbox geometry, an absolute block check for nearest at an exact
   integer factor, and a raw dump per backend for cross-backend comparison.
+  **New in AP 4K-05:** optional argument `[infile.raw]` — the source is then read from a raw RGBA
+  file (srcW*srcH*4 bytes) instead of the built-in pattern, so SDL scaling and other upscalers
+  (e.g. `tools/fsr1probe`) can be compared on the **identical input**; without the argument the
+  behaviour is unchanged (the absolute block check only applies to the built-in pattern).
 - `resize`: window size requests (including odd sizes) with a readback per step; logs which size
   SDL actually reports (on Wayland the compositor decides).
 - `bench`: runtime measurement with identical content and identical frame format — warmup, then
@@ -58,6 +62,16 @@ tools/renderer-probe/run.sh [result-dir]     # builds and runs the whole matrix
 python3 tools/renderer-probe/analyze.py [result-dir]   # comparisons and statistics
 python3 tools/renderer-probe/test_analyze_game.py      # synthetic tests of the game-run analyzer
 ```
+
+**FSR 1 comparisons (AP 4K-05):** `python3 tools/renderer-probe/fsr1_compare.py matrix|files ...`
+compares upscalers on identical input at 3840x2160: (a) SDL nearest/linear via the `scale` mode
+with an input file (real GPU readback per backend), (b) FSR 1 (EASU, EASU+RCAS) via
+`tools/fsr1probe` (WGSL compute pass on the real GPU or CPU reference), (c) a native reference.
+Synthetic inputs are derived from the reference by box filter (labelled as simulation); real
+scenes are frame dumps provided by the caller. Outputs (raw images, metrics as CSV/Markdown,
+contact sheets as PNG) go exclusively to the `--out` directory outside the repository. Tests:
+`python3 tools/renderer-probe/test_fsr1_compare.py` (pure function tests, no GPU/SDL needed).
+Design and boundaries: `docs/fsr1-prototype.en.md`.
 
 For real game runs, `s3play` writes a measurement CSV with `S4_PERF_CSV=<file>` (schema in
 `s3/play/src/perf.rs`); `python3 tools/renderer-probe/analyze_game.py <csv> [<csv>...]` evaluates

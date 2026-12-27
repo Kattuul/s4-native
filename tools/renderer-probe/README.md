@@ -25,6 +25,11 @@ stehen in [docs/messgrundlage-4k.md](../../docs/messgrundlage-4k.md).
   mit deterministischem Feature-Muster, flera Framegrößen (8×8, ungerade 13×11, spielnah
   640×480/800×600/1024×768), Letterbox-Geometrie, absoluter Block-Check bei nearest mit
   ganzzahligem Faktor und Rohextrakt je Backend zum backend-übergreifenden Vergleich.
+  **Neu in AP 4K-05:** optionaler Parameter `[infile.raw]` — die Quelle wird dann aus einer
+  rohen RGBA-Datei (srcW·srcH·4 Bytes) statt aus dem eingebauten Muster gelesen, damit SDL-
+  Skalierung und andere Upscaler (z. B. `tools/fsr1probe`) auf **identischer Eingabe** verglichen
+  werden können; ohne den Parameter bleibt das Verhalten unverändert (der absolute Block-Check
+  gilt nur für das eingebaute Muster).
 - `resize`: Fenstergrößen-Anfragen (inkl. ungerader Größen) mit Readback je Schritt; protokolliert,
   welche Größe SDL tatsächlich meldet (unter Wayland entscheidet der Compositor).
 - `bench`: Laufzeitmessung mit identischem Inhalt und identischem Frameformat — Warmup, dann
@@ -58,6 +63,16 @@ tools/renderer-probe/run.sh [result-dir]     # baut und fährt die ganze Matrix
 python3 tools/renderer-probe/analyze.py [result-dir]   # Vergleiche und Statistiken
 python3 tools/renderer-probe/test_analyze_game.py      # synthetische Tests des Spiellauf-Analyzers
 ```
+
+**FSR-1-Vergleiche (AP 4K-05):** `python3 tools/renderer-probe/fsr1_compare.py matrix|files ...`
+vergleicht Upscaler auf identischer Eingabe bei 3840×2160: (a) SDL-Nearest/Linear über den
+`scale`-Modus mit Eingabedatei (echter GPU-Readback je Backend), (b) FSR 1 (EASU, EASU+RCAS) über
+`tools/fsr1probe` (WGSL-Compute-Pass auf der realen GPU oder CPU-Referenz), (c) eine native
+Referenz. Synthetische Eingaben werden per Box-Filter aus der Referenz abgeleitet (als Simulation
+gekennzeichnet); reale Szenen sind Frame-Dumps, die der Aufrufer bereitstellt. Ausgaben (Rohbilder,
+Metriken als CSV/Markdown, Kontaktbögen als PNG) gehen ausschließlich in das mit `--out` angegebene
+Verzeichnis außerhalb des Repositorys. Tests: `python3 tools/renderer-probe/test_fsr1_compare.py`
+(reine FunktionsTests, kein GPU/SDL nötig). Design und Grenzen: `docs/fsr1-prototype.md`.
 
 Für reale Spielläufe schreibt `s3play` mit `S4_PERF_CSV=<datei>` eine Mess-CSV (Schema in
 `s3/play/src/perf.rs`); `python3 tools/renderer-probe/analyze_game.py <csv> [<csv>...]` wertet sie

@@ -28,13 +28,17 @@
  *       an odd width). Default size 7x5; odd widths like 13x11 or 21x9 are supported.
  *       Expected: colours exact on every backend; ABGR8888 keeps the alpha byte exactly,
  *       XBGR8888 ignores the fourth byte (X). Software converts mask-based and stays colour-exact.
- *   scale <driver> <nearest|linear|pixelart|integer> <srcW> <srcH> <outW> <outH> <outfile>
+ *   scale <driver> <nearest|linear|pixelart|integer> <srcW> <srcH> <outW> <outH> <outfile> [infile.raw]
  *       Scaling readback: deterministic feature pattern, ABGR8888 streaming texture, target
  *       texture outW x outH, logical presentation letterbox (integer-scale for `integer`).
  *       Prints the letterbox geometry (logical presentation + viewport), disables the logical
  *       presentation for the readback so the full target including letterbox bars is read (the
  *       rendered content is unaffected), checks nearest at an exact integer factor against
  *       absolutely expected source blocks, and writes the raw RGBA readback to <outfile>.
+ *       With the optional [infile.raw] (AP 4K-05), the source is read from that raw RGBA file
+ *       (srcW*srcH*4 bytes) instead of the built-in pattern, so the SDL scaling can be compared
+ *       with other upscalers (e.g. tools/fsr1probe) on the identical input; without it the
+ *       behaviour is unchanged.
  *   resize <driver> <outfile-prefix>
  *       Resize behaviour: renders the feature pattern, then requests several window sizes
  *       (including odd ones) via SDL_SetWindowSize, pumps events, and dumps a readback per step.
@@ -374,7 +378,7 @@ static int mode_format(const char *driver, const char *fmtname, const char *kind
     return failures ? 1 : 0;
 }
 
-static int mode_scale(const char *driver, const char *modename, int srcW, int srcH, int outW, int outH, const char *outfile) {
+static int mode_scale(const char *driver, const char *modename, int srcW, int srcH, int outW, int outH, const char *outfile, const char *infile) {
     SDL_ScaleMode sm;
     SDL_RendererLogicalPresentation pres = SDL_LOGICAL_PRESENTATION_LETTERBOX;
     if (strcmp(modename, "nearest") == 0) sm = SDL_SCALEMODE_NEAREST;
@@ -388,7 +392,23 @@ static int mode_scale(const char *driver, const char *modename, int srcW, int sr
 
     unsigned char *src = malloc((size_t)srcW * srcH * 4);
     unsigned char *got = malloc((size_t)outW * outH * 4);
-    pattern_scale(src, srcW, srcH);
+    if (infile) {
+        /* AP 4K-05: take the source from a raw RGBA file so other upscalers can be compared on
+         * the identical input. The file must hold exactly srcW*srcH*4 bytes. */
+        FILE *f = fopen(infile, "rb");
+        if (!f) { printf("FAIL: cannot open %s\n", infile); free(src); free(got); return 2; }
+        size_t want = (size_t)srcW * srcH * 4;
+        size_t gotn = fread(src, 1, want, f);
+        int extra = fgetc(f);
+        fclose(f);
+        if (gotn != want || extra != EOF) {
+            printf("FAIL: %s holds %zu bytes (+%d), expected exactly %zu\n", infile, gotn, extra == EOF ? 0 : 1, want);
+            free(src); free(got); return 2;
+        }
+        printf("source read from %s (%zu bytes)\n", infile, want);
+    } else {
+        pattern_scale(src, srcW, srcH);
+    }
 
     SDL_Window *w = make_window(64, 48);
     SDL_Renderer *r = make_renderer(w, driver);
@@ -430,7 +450,9 @@ static int mode_scale(const char *driver, const char *modename, int srcW, int sr
 
     /* Absolute anchor: nearest at an exact integer factor with matching aspect must
      * reproduce exact source blocks. */
-    if (ok && sm == SDL_SCALEMODE_NEAREST && pres == SDL_LOGICAL_PRESENTATION_LETTERBOX
+    /* The absolute block check only applies to the built-in pattern (a file source has no
+     * absolutely expected blocks). */
+    if (ok && !infile && sm == SDL_SCALEMODE_NEAREST && pres == SDL_LOGICAL_PRESENTATION_LETTERBOX
         && outW % srcW == 0 && outH % srcH == 0 && outW / srcW == outH / srcH) {
         int f = outW / srcW;
         int bad = 0;
@@ -608,13 +630,13 @@ static int mode_bench(const char *driver, int vsync, int warmup, int frames,
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: probe modes | info <driver> | format <driver> <abgr8888|xbgr8888|auto> <game|layout|alphagrid> [W H] | scale <driver> <mode> <srcW> <srcH> <outW> <outH> <outfile> | resize <driver> <prefix> | bench <driver> <vsync> <warmup> <frames> <srcW> <srcH> <winW> <winH> <csvfile>\n");
+        fprintf(stderr, "usage: probe modes | info <driver> | format <driver> <abgr8888|xbgr8888|auto> <game|layout|alphagrid> [W H] | scale <driver> <mode> <srcW> <srcH> <outW> <outH> <outfile> [infile.raw] | resize <driver> <prefix> | bench <driver> <vsync> <warmup> <frames> <srcW> <srcH> <winW> <winH> <csvfile>\n");
         return 2;
     }
     SDL_SetAppMetadata("s4-renderer-probe", "0.3", "org.example.s4rendererprobe");
     if (strcmp(argv[1], "modes") == 0) return mode_modes();
     if (argc < 3) {
-        fprintf(stderr, "usage: probe modes | info <driver> | format <driver> <abgr8888|xbgr8888|auto> <game|layout|alphagrid> [W H] | scale <driver> <mode> <srcW> <srcH> <outW> <outH> <outfile> | resize <driver> <prefix> | bench <driver> <vsync> <warmup> <frames> <srcW> <srcH> <winW> <winH> <csvfile>\n");
+        fprintf(stderr, "usage: probe modes | info <driver> | format <driver> <abgr8888|xbgr8888|auto> <game|layout|alphagrid> [W H] | scale <driver> <mode> <srcW> <srcH> <outW> <outH> <outfile> [infile.raw] | resize <driver> <prefix> | bench <driver> <vsync> <warmup> <frames> <srcW> <srcH> <winW> <winH> <csvfile>\n");
         return 2;
     }
     if (strcmp(argv[1], "info") == 0) return mode_info(argv[2]);
@@ -623,7 +645,7 @@ int main(int argc, char **argv) {
         int H = argc > 6 ? atoi(argv[6]) : 5;
         return mode_format(argv[2], argv[3], argv[4], W, H);
     }
-    if (strcmp(argv[1], "scale") == 0 && argc >= 9) return mode_scale(argv[2], argv[3], atoi(argv[4]), atoi(argv[5]), atoi(argv[6]), atoi(argv[7]), argv[8]);
+    if (strcmp(argv[1], "scale") == 0 && argc >= 9) return mode_scale(argv[2], argv[3], atoi(argv[4]), atoi(argv[5]), atoi(argv[6]), atoi(argv[7]), argv[8], argc > 9 ? argv[9] : NULL);
     if (strcmp(argv[1], "resize") == 0 && argc >= 4) return mode_resize(argv[2], argv[3]);
     if (strcmp(argv[1], "bench") == 0 && argc >= 11) return mode_bench(argv[2], atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]), atoi(argv[7]), atoi(argv[8]), atoi(argv[9]), argv[10]);
     fprintf(stderr, "bad arguments\n");

@@ -59,8 +59,10 @@ These need no game files, except that the `s3-play` tests need the translated co
 cargo test --release -p s3-play            # front end: display, input, slot names, graphics
 cargo test --release -p s4-x87 --lib
 cargo test --release -p s4-formats-clean
+cargo test -p fsr1probe                     # FSR 1 prototype: CPU reference, patterns, WGSL validation (AP 4K-05)
 python3 tools/hd/test_packs.py                              # graphics packs incl. factor 2/3 and Blender export (needs Pillow)
 python3 tools/renderer-probe/test_analyze_game.py           # measurement-CSV analyzer (synthetic rows)
+python3 tools/renderer-probe/test_fsr1_compare.py           # FSR comparison tool: metrics, IO, sheets (AP 4K-05)
 python3 s3/launcher/tests/test_kern.py                      # launcher
 bash s3/launcher/tests/oberflaechentest.sh                  # launcher window, on a private display
 ```
@@ -80,12 +82,15 @@ synthetic image-comparison and runtime matrix on the real display session (one p
 environment; results by default under `/tmp/renderer-probe` and not committed). `python3 tools/renderer-probe/analyze.py <result-dir>`
 compares the backends (exact equality vs. documented sampling rounding differences) and computes the bench statistics
 (median/p95/p99, outliers) separately for VSync off and on. AP 4K-01 added the `modes` mode (monitor-rate inventory), the bench
-column `rss_kb` (memory) and a synthetic 2×/3×/4K section in `run.sh`. For real game runs, `s3play` writes a measurement CSV with
+column `rss_kb` (memory) and a synthetic 2×/3×/4K section in `run.sh`. AP 4K-05 extended the `scale` mode by an optional input-file argument (raw RGBA, backward compatible) so SDL scaling and FSR can be compared on identical input. For real game runs, `s3play` writes a measurement CSV with
 `S4_PERF_CSV=<file>`, evaluated by `python3 tools/renderer-probe/analyze_game.py <csv>` (tests:
 `python3 tools/renderer-probe/test_analyze_game.py`). Requirements and limits (real surface for vulkan/gpu, readback ≠
 physical monitor pixels, Xvfb/llvmpipe not a GPU proof) are in `tools/renderer-probe/README.en.md`; measurement conditions,
 acceptance criteria and limits for the 2×/3×/4K comparisons in [messgrundlage-4k.en.md](messgrundlage-4k.en.md); the reference
 measurement with all conditions and the acceptance matrix is documented in `EVIDENZREGISTER.en.md` (`S3-RENDERER-ACCEPT`).
+
+
+**FSR 1 prototype (AP 4K-05):** `cargo test -p fsr1probe` checks the CPU reference (constant formulas, bit-trick approximations, determinism, flat areas stay flat, quadrant geometry, RCAS sharpens edges, black stays black, roundtrip) as well as the WGSL shaders (parse + validation through naga **without a GPU**) and pattern/IO helpers. The CPU↔GPU cross-check and the runtime measurements need a real GPU session and run through the CLI (`fsr1probe run ... --device both --check`, `--bench N`), not in `cargo test`; conditions and results are in the evidence register (S4-4K-05). `python3 tools/renderer-probe/test_fsr1_compare.py` checks the comparison tool (metrics against hand-computed values, PPM/raw IO, box derivation, contact-sheet layout) without a GPU. Design and integration check: [fsr1-prototype.en.md](fsr1-prototype.en.md).
 
 ## What is not covered
 
