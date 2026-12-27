@@ -1,5 +1,6 @@
 """Tests des Kerns: python3 -m unittest discover -s s3/launcher/tests -p test_kern.py"""
 
+import ast
 import itertools
 import os
 import platform
@@ -13,11 +14,14 @@ import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from string import Formatter
 from unittest import mock
 
 ORDNER = Path(__file__).resolve().parent
 sys.path.insert(0, str(ORDNER.parent))
+import englisch
 import kern
+import sprache
 from kern import ORIGINAL, Einstellungen, HdPakete, Lage, Pfade
 
 ATTRAPPE = ORDNER / "attrappe.sh"
@@ -154,7 +158,7 @@ class Konfiguration(Basis):
         self.assertFalse(self.p.einstellungen.parent.exists())
 
     def test_hin_und_zurueck(self):
-        e = Einstellungen(True, True, True, True, 'Beispiel 27" %x', False, "60", "hq2x", "linear", "hard", "/hd ü", "/s", True)
+        e = Einstellungen(True, True, True, True, 'Beispiel 27" %x', False, "60", "hq2x", "linear", "hard", "/hd ü", "/s", True, "en")
         kern.speichern(self.p.einstellungen, e)
         self.assertEqual(kern.laden(self.p.einstellungen), (e, []))
         self.assertEqual([x.name for x in self.p.einstellungen.parent.iterdir()], ["s3-launcher.conf"])
@@ -187,6 +191,73 @@ class Konfiguration(Basis):
         d.write_text("kaputt")
         self.assertEqual(kern.sichern(d).read_text(), "kaputt")
         self.assertFalse(d.exists())
+
+
+class Sprache(Basis):
+    def setUp(self):
+        super().setUp()
+        umgebung = mock.patch.dict(os.environ)
+        umgebung.start()
+        self.addCleanup(umgebung.stop)
+        self.addCleanup(sprache.einstellen, "de")
+
+    def test_sprache_des_systems(self):
+        # Dieselben Fälle wie in s3/play/src/lang.rs.
+        for variablen, soll in (
+            ("", "de"),
+            ("LANG=C.UTF-8", "de"),
+            ("LANG=POSIX", "de"),
+            ("LANG=de_DE.UTF-8", "de"),
+            ("LANG=de_AT@euro", "de"),
+            ("LANG=en_US.UTF-8", "en"),
+            ("LANG=fr_FR.UTF-8", "en"),
+            ("LANG=de_DE.UTF-8 LC_MESSAGES=en_GB.UTF-8", "en"),
+            ("LANG=en_US.UTF-8 LC_MESSAGES= LC_ALL=de_DE.UTF-8", "de"),
+            ("LANG=en_US.UTF-8 LANGUAGE=de", "de"),
+            ("LANG=fr_FR.UTF-8 LANGUAGE=fr:de:en", "de"),
+            ("LANG=C LANGUAGE=en", "de"),
+            ("LANG=de_DE.UTF-8 S3_LANG=en", "en"),
+            ("LANG=en_US.UTF-8 S3_LANG=auto", "en"),
+        ):
+            env = dict(v.split("=", 1) for v in variablen.split())
+            self.assertEqual(sprache.aus_umgebung(env), soll, variablen)
+
+    def test_wahl_geht_vor(self):
+        for wahl in ("en", "de"):
+            self.assertEqual(sprache.einstellen(wahl), wahl)
+            self.assertEqual(os.environ["LANGUAGE"], wahl)
+
+    def test_wahl_erreicht_s3play(self):
+        self.assertNotIn("S3_LANG", kern.umgebung(ORIGINAL, None, {}))
+        self.assertEqual(kern.umgebung(ORIGINAL, None, {"S3_LANG": "en"})["S3_LANG"], "en")
+        e = replace(ORIGINAL, sprache="de")
+        self.assertEqual(kern.umgebung(e, None, {"S3_LANG": "en"})["S3_LANG"], "de")
+        self.assertIn(" S3_LANG=de ", kern.befehl_text(e, self.p, None, None, "/h"))
+        # Ein älteres s3play würde die Option ablehnen.
+        self.assertNotIn("--lang", kern.argumente(e))
+
+    def test_jeder_text_ist_uebersetzt(self):
+        texte = set()
+        for datei in ("kern.py", "oberflaeche.py", "start.py"):
+            for n in ast.walk(ast.parse((ORDNER.parent / datei).read_text())):
+                if isinstance(n, ast.Call) and getattr(n.func, "id", "") in ("tr", "merken"):
+                    if isinstance(n.args[0], ast.Constant):
+                        texte.add(n.args[0].value)
+        self.assertEqual(texte - englisch.TEXTE.keys(), set(), "ohne Übersetzung")
+        self.assertEqual(englisch.TEXTE.keys() - texte, set(), "nicht mehr verwendet")
+        felder = lambda text: sorted(f for _, f, _, _ in Formatter().parse(text) if f)
+        for de, en in englisch.TEXTE.items():
+            self.assertEqual(felder(de), felder(en), de)
+            self.assertEqual("_" in de, "_" in en, de)
+
+    def test_hinweise_auf_englisch(self):
+        d = self.p.einstellungen
+        d.parent.mkdir(parents=True)
+        d.write_text("[launcher]\nfilter=xbr {x}\nsprache=fr\n")
+        sprache.einstellen("en")
+        e, hinweise = kern.laden(d)
+        self.assertEqual(e, ORIGINAL)
+        self.assertEqual(hinweise[0], "Unknown value “xbr {x}” for “filter”. The default applies.")
 
 
 class Monitore(unittest.TestCase):
@@ -322,6 +393,7 @@ class Repository(Basis):
         r, _, _ = self.skript_starten(str(self.spiel))
         self.assertEqual(r.returncode, 127)
         self.assertIn("s3/README.md", r.stderr)
+        self.assertIn("s3/README.en.md", r.stderr)
         for ort in ("release", f"{platform.machine()}-unknown-linux-gnu/release"):
             gebaut = self.bauen(ort)
             self.assertEqual(kern.programm_suchen(self.klon), gebaut)
@@ -410,7 +482,9 @@ class Spiel(Basis):
 
     def test_abstuerze(self):
         for attrappe in ({"CODE": 101}, {"SIGNAL": "SEGV"}, {"MELDUNG": "the game stopped: x"},
-                         {"MELDUNG": "a jump to 0x4b34d1 found no owner"}):
+                         {"MELDUNG": "a jump to 0x4b34d1 found no owner"},
+                         {"MELDUNG": "das Spiel ist stehen geblieben: x"},
+                         {"MELDUNG": "ein Sprung nach 0x4b34d1 fand kein Ziel"}):
             lauf = self.start(**attrappe)
             lauf.warten()
             self.assertTrue(lauf.abgestuerzt, attrappe)

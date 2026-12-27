@@ -7,6 +7,7 @@
 
 mod audio;
 mod keys;
+mod lang;
 mod boden;
 mod hd;
 mod karte;
@@ -23,6 +24,7 @@ mod slotnames;
 mod wide;
 
 use filter::Filter;
+use lang::{say, tr};
 use s4_host::{present, user32};
 use sdl3_sys::everything::*;
 use std::ffi::{c_int, c_void, CStr, CString};
@@ -181,7 +183,7 @@ impl App {
                 SDL_SetRenderVSync(renderer, 1);
             }
             if hz > 0.0 {
-                eprintln!("display refresh rate: {:.2} Hz, vsync {}", hz, if vsync { "on" } else { "off" });
+                say!("Bildrate des Monitors: {:.2} Hz, VSync {}", "display refresh rate: {:.2} Hz, vsync {}", hz, on_off(vsync));
             }
             let filter_factor = filter.factor() as c_int;
             SDL_SetRenderLogicalPresentation(renderer, 800 * filter_factor, 600 * filter_factor, scale.presentation());
@@ -421,7 +423,8 @@ impl App {
             let m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(self.window));
             if m.is_null() { 0.0 } else { (*m).refresh_rate }
         });
-        eprintln!("game refresh rate: {}", if hz > 0.0 { format!("{hz:.2} Hz") } else { "60 Hz (the display's is unknown)".into() });
+        let rate = if hz > 0.0 { format!("{hz:.2} Hz") } else { tr!("60 Hz (die des Monitors ist unbekannt)", "60 Hz (the display's is unknown)") };
+        say!("Bildrate des Spiels: {rate}", "game refresh rate: {rate}");
         s4_host::ddraw::set_refresh_rate(hz);
     }
 
@@ -842,7 +845,7 @@ impl App {
             self.seen = seq;
             self.stats.2 += 1;
             if self.frame.is_none() {
-                eprintln!("first frame after {:.1} s", self.started.elapsed().as_secs_f32());
+                say!("erstes Bild nach {:.1} s", "first frame after {:.1} s", self.started.elapsed().as_secs_f32());
             }
             self.frame = Some(self.wide.and_then(|size| wide::below_panel(&f, size)).map_or(f, std::sync::Arc::new));
             if self.hd.is_some() {
@@ -950,7 +953,7 @@ impl Scale {
             "linear" | "smooth" => Ok(Scale::Linear),
             "nearest" => Ok(Scale::Nearest),
             "integer" => Ok(Scale::Integer),
-            o => Err(format!("unknown scale {o:?}: use pixelart, linear, nearest or integer")),
+            o => Err(tr!("unbekannte Skalierung {o:?}: möglich sind pixelart, linear, nearest oder integer", "unknown scale {o:?}: use pixelart, linear, nearest or integer")),
         }
     }
 
@@ -983,7 +986,7 @@ fn parse_refresh(s: &str) -> Result<Option<f32>, String> {
         "" | "auto" => Ok(None),
         o => match o.parse::<f32>() {
             Ok(hz) if (20.0..=1000.0).contains(&hz) => Ok(Some(hz)),
-            _ => Err(format!("unknown refresh rate {o:?}: use auto or a number of Hz from 20 to 1000")),
+            _ => Err(tr!("unbekannte Bildrate {o:?}: möglich sind auto oder eine Zahl von 20 bis 1000 (Hz)", "unknown refresh rate {o:?}: use auto or a number of Hz from 20 to 1000")),
         },
     }
 }
@@ -1041,12 +1044,21 @@ fn displays() -> Vec<Display> {
     }
 }
 
+fn on_off(on: bool) -> &'static str {
+    if on { lang::pick("an", "on") } else { lang::pick("aus", "off") }
+}
+
 /// The registry, the player's settings and the large graphics are kept here.
 fn data_dir() -> std::path::PathBuf {
     std::env::var("XDG_DATA_HOME").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".local/share")).join("s3-native")
 }
 
 fn main() {
+    // First, so that whatever comes before it on the command line is reported in this language too.
+    if let Err(wrong) = lang::init(std::env::args().skip(1).skip_while(|a| a != "--lang").nth(1)) {
+        say!("unbekannte Sprache {wrong:?}: möglich sind auto, de oder en", "unknown language {wrong:?}: use auto, de or en");
+        std::process::exit(2);
+    }
     let mut game = None;
     let mut resolution = std::env::var("S3_RESOLUTION").ok();
     let mut scale = std::env::var("S4_SCALE").ok();
@@ -1066,6 +1078,7 @@ fn main() {
         match a.as_str() {
             "--scale" => scale = args.next(),
             "--filter" => filter = args.next(),
+            "--lang" => _ = args.next(), // see above
             "--resolution" => resolution = args.next(),
             "--display" => display_sel = args.next(),
             "--refresh" => refresh = args.next(),
@@ -1078,39 +1091,18 @@ fn main() {
             "--mouse-scroll" => mouse_scroll = true,
             "--day-night" => day_night = true,
             "-h" | "--help" => {
-                println!("usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons]");
-                println!("  --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;");
-                println!("                1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)");
-                println!("  --scale       final SDL scaling mode (default pixelart)");
-                println!("  --filter      optional 2x pixel-art pre-upscale (default none; env S4_FILTER)");
-                println!("  --display     which monitor to use (default primary; largest: most pixels; list: show all)");
-                println!("  --refresh     how often the game draws (default auto: as often as the monitor refreshes; 60: as before; env S3_REFRESH)");
-                println!("  --windowed    start in a window (default full screen; Alt+Enter switches)");
-                println!("  --slot-names  type a name for a save slot in the save menu; asks before overwriting (env S3_SLOT_NAMES=1)");
-                println!("  --mouse-scroll  drag the map with the middle button, scroll it with the wheel (Shift: sideways; env S3_MOUSE_SCROLL=1)");
-                println!("  --day-night   experimental: night falls on the map along the game's own clock, a day takes about 8 minutes;");
-                println!("                panel and texts stay bright (default off; env S3_DAY_NIGHT=1; S3_DAY_NIGHT_AT=15000 keeps it midnight)");
-                println!("  --hd          objects on the map in twice the resolution, from packs made with tools/hd/make_packs.py (S3_HD_DIR, default");
-                println!("                ~/.local/share/s3-native/hd); without packs the game's own, doubled (default off; env S3_HD=1).");
-                println!("                Scroll Lock or the menu key switches it off and on, with Shift the ground");
-                println!("  --hd-ground   soft|hard|eigen: the map's ground with --hd, smoothed (default with packs), doubled, or drawn anew");
-                println!("                from your own tiles (S3_HD_BODEN=<file>, see s3/README.md; env S3_HD_GROUND)");
-                println!("  --hd-text     sharp|doubled: texts with --hd in twice the resolution (default) or doubled (env S3_HD_TEXT)");
-                println!("  --hd-seasons  with --hd: season graphics; the packs in S3_HD_DIR/<season>/ (spring, summer, autumn, winter)");
-                println!("                come first, then the packs without a season, then the game's own, doubled (default off; env S3_HD_SEASONS=1).");
-                println!("                The season follows the game's clock (S3_HD_SEASON_YEAR: clock units per year) or is fixed");
-                println!("                (S3_HD_SEASON=<season>). In the G0 loading cases the clock starts at 0, so spring; see S3-CLOCK for limits.");
+                print!("{}", lang::pick(lang::HELP_DE, lang::HELP_EN));
                 std::process::exit(0);
             }
             _ if a.starts_with("--") => {
-                eprintln!("unknown option {a} (see --help)");
+                say!("unbekannte Option {a} (siehe --help)", "unknown option {a} (see --help)");
                 std::process::exit(2);
             }
             _ => game = Some(a),
         }
     }
     if hd_seasons.on && !hd {
-        eprintln!("hd: season graphics need --hd; --hd-seasons is ignored");
+        say!("hd: Jahreszeiten brauchen --hd; --hd-seasons bleibt ohne Wirkung", "hd: season graphics need --hd; --hd-seasons is ignored");
     }
     let scale = Scale::parse(scale.as_deref().unwrap_or("")).unwrap_or_else(|e| {
         eprintln!("{e}");
@@ -1129,7 +1121,7 @@ fn main() {
         None | Some("sharp") => !std::env::var("S3_HD_CHECK").is_ok_and(|v| v == "1"),
         Some("doubled") => false,
         Some(o) => {
-            eprintln!("unknown --hd-text {o:?}: use sharp or doubled");
+            say!("unbekannter Wert {o:?} für --hd-text: möglich sind sharp oder doubled", "unknown --hd-text {o:?}: use sharp or doubled");
             std::process::exit(2);
         }
     };
@@ -1140,18 +1132,22 @@ fn main() {
         })
     });
     if hd && scale == Scale::Integer {
-        eprintln!("--hd cannot be combined with --scale integer; use pixelart, linear or nearest");
+        say!("--hd geht nicht zusammen mit --scale integer; möglich sind pixelart, linear oder nearest", "--hd cannot be combined with --scale integer; use pixelart, linear or nearest");
         std::process::exit(2);
     }
     if hd && filter != Filter::None {
-        eprintln!("--hd cannot be combined with --filter scale2x/hq2x");
+        say!("--hd geht nicht zusammen mit --filter scale2x/hq2x", "--hd cannot be combined with --filter scale2x/hq2x");
         std::process::exit(2);
     }
     if scale == Scale::Integer && filter != Filter::None {
-        eprintln!("--filter scale2x/hq2x cannot be combined with --scale integer; use pixelart, linear or nearest");
+        say!("--filter scale2x/hq2x geht nicht zusammen mit --scale integer; möglich sind pixelart, linear oder nearest", "--filter scale2x/hq2x cannot be combined with --scale integer; use pixelart, linear or nearest");
         std::process::exit(2);
     }
-    let game = std::fs::canonicalize(game.unwrap_or_else(|| "extracted/s3".into())).expect("game folder");
+    let game = game.unwrap_or_else(|| "extracted/s3".into());
+    let game = std::fs::canonicalize(&game).unwrap_or_else(|e| {
+        say!("Spielordner {game}: {e}", "game folder {game}: {e}");
+        std::process::exit(2)
+    });
 
     unsafe {
         SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, c"512".as_ptr());
@@ -1162,7 +1158,7 @@ fn main() {
     // Monitor auswaehlen (`--display`): list | primary | largest | <index> | <name-teil>
     let all = displays();
     if all.is_empty() {
-        eprintln!("no displays found");
+        say!("kein Monitor gefunden", "no displays found");
         std::process::exit(1);
     }
     if display_sel.as_deref() == Some("list") {
@@ -1176,20 +1172,20 @@ fn main() {
         Some("largest") => all.iter().max_by_key(|d| d.bounds.w as i64 * d.bounds.h as i64).unwrap(),
         Some(s) => match s.parse::<usize>() {
             Ok(idx) => all.get(idx).unwrap_or_else(|| {
-                eprintln!("no display with index {idx} (see --display list)");
+                say!("kein Monitor mit der Nummer {idx} (siehe --display list)", "no display with index {idx} (see --display list)");
                 std::process::exit(2)
             }),
             Err(_) => {
                 let needle = s.to_lowercase();
                 all.iter().find(|d| d.name.to_lowercase().contains(&needle)).unwrap_or_else(|| {
-                    eprintln!("no display matching {s:?} (see --display list)");
+                    say!("kein Monitor passt zu {s:?} (siehe --display list)", "no display matching {s:?} (see --display list)");
                     std::process::exit(2)
                 })
             }
         },
     };
     let target_id = target.id;
-    eprintln!("display: {} {}x{} at {}+{} {}", target.name, target.bounds.w, target.bounds.h, target.bounds.x, target.bounds.y, if target.primary { "(primary)" } else { "" });
+    say!("Monitor: {} {}x{} bei {}+{} {}", "display: {} {}x{} at {}+{} {}", target.name, target.bounds.w, target.bounds.h, target.bounds.x, target.bounds.y, if target.primary { lang::pick("(Hauptmonitor)", "(primary)") } else { "" });
     let usable = {
         let (w, h) = if target.usable.w > 0 && target.usable.h > 0 {
             (target.usable.w, target.usable.h)
@@ -1208,7 +1204,7 @@ fn main() {
         r => match modes.iter().position(|&(w, h)| format!("{w}x{h}") == r) {
             Some(m) => Some(m),
             None => {
-                eprintln!("unknown resolution {r}: use 640x480, 800x600, 1024x768, 1072x600 (wide), 1280x720, auto or keep");
+                say!("unbekannte Auflösung {r}: möglich sind 640x480, 800x600, 1024x768, 1072x600 (wide), 1280x720, auto oder keep", "unknown resolution {r}: use 640x480, 800x600, 1024x768, 1072x600 (wide), 1280x720, auto or keep");
                 std::process::exit(2)
             }
         },
@@ -1216,7 +1212,7 @@ fn main() {
     let (ww, wh) = wide.map_or_else(|| mode.map_or((800, 600), |m| modes[m]), |(w, h)| (w as i32, h as i32));
     let k = (usable.0 as f64 * 0.9 / ww as f64).min(usable.1 as f64 * 0.9 / wh as f64).min(1.0);
     if filter != Filter::None {
-        eprintln!("filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
+        say!("Filter: {} (Textur {}-fach; Koordinaten des Spiels unverändert)", "filter: {} (texture scale {}x; guest coordinates unchanged)", filter.name(), filter.factor());
     }
     let mut app = App::new(((ww as f64 * k).round() as i32, (wh as f64 * k).round() as i32), scale, filter, !windowed, wide, target_id);
     app.refresh = refresh;
@@ -1254,7 +1250,7 @@ fn main() {
                 Ok(b) => {
                     w.load("ir50_32.dll", &b);
                 }
-                Err(e) => eprintln!("ir50_32.dll: {e} (movies are skipped)"),
+                Err(e) => say!("ir50_32.dll: {e} (Filme werden übersprungen)", "ir50_32.dll: {e} (movies are skipped)"),
             }
             // The sizes the lifted code reads instead of its constants; needed without widescreen too.
             for (i, v) in wide::slots(wide).into_iter().enumerate() {
@@ -1283,7 +1279,7 @@ fn main() {
             }
             // The season graphics need the clock, which look() reads only while gamestate is on (a fixed season needs none).
             if large && hd_seasons.needs_clock() && !gamestate::enable_seasons(&bytes) {
-                eprintln!("hd: season graphics clock could not be enabled");
+                say!("hd: Die Uhr für die Jahreszeiten ließ sich nicht einschalten", "hd: season graphics clock could not be enabled");
             }
             #[cfg(target_env = "gnu")]
             if large {
@@ -1301,14 +1297,14 @@ fn main() {
             w.attach_all();
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.run_program()));
             match r {
-                Ok(code) => eprintln!("the game exited with {code}"),
+                Ok(code) => say!("das Spiel endete mit Code {code}", "the game exited with {code}"),
                 Err(p) => {
                     if let Some(j) = p.downcast_ref::<s4_x86::GuestJump>() {
-                        eprintln!("a jump to {:#x} found no owner", j.target);
+                        say!("ein Sprung nach {:#x} fand kein Ziel", "a jump to {:#x} found no owner", j.target);
                     } else if let Some(s) = p.downcast_ref::<String>() {
-                        eprintln!("the game stopped: {s}");
+                        say!("das Spiel ist stehen geblieben: {s}", "the game stopped: {s}");
                     } else if let Some(s) = p.downcast_ref::<&str>() {
-                        eprintln!("the game stopped: {s}");
+                        say!("das Spiel ist stehen geblieben: {s}", "the game stopped: {s}");
                     }
                 }
             }

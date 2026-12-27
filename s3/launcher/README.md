@@ -4,7 +4,7 @@
 
 Ein kleines Fenster, in dem du die Optionen von `s3play` auswählst und Die Siedler III startest: Original- oder HD-Grafik, 4:3 oder
 Breitbild, Scrollen mit der Maus, benannte Speicherslots, Tag und Nacht (experimentell) und unter „Erweitert“ Monitor, Zeichenrate, Filter
-und Ordner. Seine Texte sind deutsch. Er installiert, baut und verändert das Spiel nicht.
+und Ordner. Seine Texte sind deutsch oder englisch. Er installiert, baut und verändert das Spiel nicht.
 
 ## Voraussetzungen
 
@@ -29,6 +29,12 @@ zwischen ihnen. „HD-Boden“ wählt dort den Boden: weich, hart oder neu gesta
 `~/.local/share/s3-native/hd/ground.bin` gelesen. Seine Einstellungen stehen in `~/.config/s3-native/s3-launcher.conf`, die Ausgabe des
 Spiels in `~/.local/state/s3-native/s3-launcher.log`.
 
+### Sprache
+
+Der Launcher ist deutsch, wenn das System auf Deutsch eingestellt ist oder keine Sprache nennt, sonst englisch. „Erweitert“ >
+„Sprache (Language)“ legt eine Sprache fest; sie gilt sofort und auch für die Meldungen von `s3play`. „Alles auf Original
+zurücksetzen“ lässt sie unverändert. Die deutschen Texte stehen im Programm, die englischen in `englisch.py`.
+
 Ohne das Fenster: `s3/launcher/s3-starten.sh [Optionen von s3play] /path/to/the/game`. Dieses Skript, das auch der Launcher verwendet,
 sucht außerdem die Rasterschrift für die Menüs in einem installierten Proton. Gibt es keine, nimmt `s3play`, was es selbst findet.
 
@@ -39,6 +45,7 @@ sucht außerdem die Rasterschrift für die Menüs in einem installierten Proton.
 | `S3_LAUNCHER_STARTSKRIPT` | Ein anderes Startskript (für Tests) |
 | `S3_HD_DIR` | Ein anderer Ordner mit HD-Paketen, wenn keiner gewählt ist |
 | `S3_HD_BODEN` | Eine andere Datei mit Bodenkacheln |
+| `S3_LANG` | `de` oder `en`, wenn im Fenster „Wie das System“ gewählt ist |
 | `S4_BITMAP_FONT_DIR`, `S4_FONT` | Schriften anstelle der gefundenen |
 
 Andere Variablen `S3_*` und `S4_*` werden nicht an das Spiel weitergegeben, weil sie der Auswahl im Fenster widersprechen könnten.
@@ -51,6 +58,7 @@ Keiner davon braucht das Spiel; `tests/attrappe.sh` nimmt seinen Platz ein.
 python3 s3/launcher/tests/test_kern.py           # Einstellungen, Befehl, Startskript, Überwachung
 s3/launcher/tests/oberflaechentest.sh            # das Fenster auf einem unsichtbaren Bildschirm; braucht xvfb-run und dbus-run-session
 s3/launcher/tests/bedientest.sh                  # Tastatur und barrierefreie Namen; braucht zusätzlich xdotool und AT-SPI
+S3_LANG=en s3/launcher/tests/bedientest.sh       # dasselbe auf Englisch
 ```
 
 ## Grenzen

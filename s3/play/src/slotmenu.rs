@@ -4,6 +4,7 @@
 //! passes key and text events through `key` and `typed`. `slotnames.rs` holds what is typed and the file with the names.
 //! Without the option nothing is registered and the game behaves as it always did.
 
+use crate::lang::{pick, say};
 use crate::slotnames::{self, Editor, Key, Phase, SLOTS};
 use crate::wide;
 use s4_host::shims::guest_call;
@@ -107,13 +108,13 @@ fn trace(s: impl FnOnce() -> String) {
 /// Turns the feature on, if `exe` is the S3.EXE the addresses belong to. Returns whether it is on.
 pub fn enable(exe: &[u8]) -> bool {
     if slotnames::sha256_hex(exe) != EXE_SHA256 {
-        eprintln!("--slot-names: another version of S3.EXE; the save menu stays as it is");
+        say!("--slot-names: andere Fassung der S3.EXE; das Speichermenü bleibt, wie es ist", "--slot-names: another version of S3.EXE; the save menu stays as it is");
         return false;
     }
     *menu() = Some(Menu { editor: Editor::default(), names: Default::default(), lines: Default::default(), shown: None, beat: None, list_names: None });
     s4_host::text::use_code_page_1252();
     ON.store(true, Ordering::Release);
-    eprintln!("slot names: on");
+    say!("Slotnamen: an", "slot names: on");
     true
 }
 
@@ -298,7 +299,7 @@ fn save_game(c: &mut Cpu, object: u32, panel: u32, slot: usize, name: &str) {
         c.mem.w32(0x7d_eb50, 0);
         c.mem.w32(0x7d_fd50, c.mem.r32(0x7d_fd48));
         if let Err(e) = slotnames::store(&save_dir(), slot, name) {
-            eprintln!("slot names: the game is saved, its name is not: {e}");
+            say!("Slotnamen: Das Spiel ist gespeichert, sein Name nicht: {e}", "slot names: the game is saved, its name is not: {e}");
         }
     }
     trace(|| format!("slot {} saved={saved}", slot + 1));
@@ -320,8 +321,8 @@ fn show(c: &mut Cpu, object: u32) {
         }
         let slot = m.editor.slot();
         let text = match m.editor.phase() {
-            Phase::Edit => Some([format!("{}{CARET}", m.editor.text()), "Enter: OK  Esc: Abbr.".into()]),
-            Phase::Confirm => Some(["Überschreiben?".into(), "Enter: Ja  Esc: Nein".into()]),
+            Phase::Edit => Some([format!("{}{CARET}", m.editor.text()), pick("Enter: OK  Esc: Abbr.", "Enter: OK  Esc: Back").into()]),
+            Phase::Confirm => Some([pick("Überschreiben?", "Overwrite?").into(), pick("Enter: Ja  Esc: Nein", "Enter: Yes  Esc: No").into()]),
             _ => None,
         };
         let now = text.is_some().then_some(slot);

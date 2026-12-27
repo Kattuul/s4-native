@@ -1,6 +1,7 @@
 //! What the game is doing, as `--mouse-scroll` needs to know it: read by the game's own thread once per turn of its map loop, at an
 //! instruction the lifter has put a hook on (`tools/lift_s3.sh`).
 
+use crate::lang::say;
 use crate::mousescroll::Game;
 use crate::{slotmenu, slotnames};
 use s4_x86::Cpu;
@@ -33,11 +34,11 @@ static SEEN: Mutex<Option<(Instant, Game)>> = Mutex::new(None);
 /// Turns it on, if `exe` is the S3.EXE the addresses belong to. Returns whether it is on.
 pub fn enable(exe: &[u8]) -> bool {
     if slotnames::sha256_hex(exe) != slotmenu::EXE_SHA256 {
-        eprintln!("--mouse-scroll: another version of S3.EXE; the mouse works as ever");
+        say!("--mouse-scroll: andere Fassung der S3.EXE; die Maus arbeitet wie immer", "--mouse-scroll: another version of S3.EXE; the mouse works as ever");
         return false;
     }
     ON.store(true, Ordering::Release);
-    eprintln!("mouse scroll: on");
+    say!("Scrollen mit der Maus: an", "mouse scroll: on");
     true
 }
 
@@ -55,11 +56,11 @@ pub fn enable_clock_trace(exe: &[u8]) -> bool {
 /// Turns the clock reading for `--day-night` on, if `exe` is the S3.EXE the addresses belong to. Returns whether it is on.
 pub fn enable_day_night(exe: &[u8]) -> bool {
     if slotnames::sha256_hex(exe) != slotmenu::EXE_SHA256 {
-        eprintln!("--day-night: another version of S3.EXE; no day-night tint");
+        say!("--day-night: andere Fassung der S3.EXE; Tag und Nacht entfallen", "--day-night: another version of S3.EXE; no day-night tint");
         return false;
     }
     ON.store(true, Ordering::Release);
-    eprintln!("day-night: on (experimental)");
+    say!("Tag und Nacht: an (experimentell)", "day-night: on (experimental)");
     true
 }
 
@@ -67,11 +68,11 @@ pub fn enable_day_night(exe: &[u8]) -> bool {
 /// Returns whether it is on. Like the clock trace, this only reads; nothing of the game's state changes.
 pub fn enable_seasons(exe: &[u8]) -> bool {
     if slotnames::sha256_hex(exe) != slotmenu::EXE_SHA256 {
-        eprintln!("season graphics: another version of S3.EXE; no season graphics");
+        say!("Jahreszeiten: andere Fassung der S3.EXE; keine Grafiken nach Jahreszeit", "season graphics: another version of S3.EXE; no season graphics");
         return false;
     }
     ON.store(true, Ordering::Release);
-    eprintln!("season graphics: on, the season follows the clock");
+    say!("Jahreszeiten: an, sie folgen der Spieluhr", "season graphics: on, the season follows the clock");
     true
 }
 

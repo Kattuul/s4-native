@@ -43,6 +43,10 @@ rate. `--refresh 60` is the behaviour before this option. Only drawing and map s
 own clock keeps its fixed step of 64 ms, so its speed and the settlers' animations stay the same. Edge scrolling (`ScrollMode` 1)
 moves the map as fast as at 60 Hz with the default `ScrollSpeed` 5; at the slowest setting, 1, it was about 13 % slower at 144 Hz.
 
+`s3play --lang auto|de|en` (or `S3_LANG`; default `auto`) chooses the language of the messages, of `--help` and of the lines
+`--slot-names` adds to the save menu. `auto` is German if the system is set to German or names no language, otherwise English. The
+game's own texts do not change. Debugging output and `--display list` are always in English.
+
 `s3play --slot-names` (or `S3_SLOT_NAMES=1`; off by default) lets you name the save slots in the game's own save menu:
 click a slot, type a name, press Enter; Escape cancels. A slot that is in use asks before it is overwritten. The names
 also show in the load list. The slots stand a little further apart than in the original. The names are kept in

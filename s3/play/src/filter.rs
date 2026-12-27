@@ -20,7 +20,8 @@ impl Filter {
             "" | "none" | "off" => Ok(Self::None),
             "scale2x" => Ok(Self::Scale2x),
             "hq2x" | "hqx" => Ok(Self::Hq2x),
-            other => Err(format!(
+            other => Err(crate::lang::tr!(
+                "unbekannter Filter {other:?}: möglich sind none, scale2x oder hq2x",
                 "unknown filter {other:?}: use none, scale2x or hq2x"
             )),
         }

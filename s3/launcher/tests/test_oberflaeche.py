@@ -17,6 +17,7 @@ ORDNER = Path(__file__).resolve().parent
 sys.path[:0] = [str(ORDNER.parent), str(ORDNER)]
 import kern
 import oberflaeche
+import sprache
 from gi.repository import Adw, GLib, GdkPixbuf, Gio, Graphene, Gtk
 from test_kern import ATTRAPPE, kacheln, paket
 
@@ -84,6 +85,10 @@ class Oberflaeche(unittest.TestCase):
         umgebung = mock.patch.dict(os.environ, {"HOME": str(self.t)})
         umgebung.start()
         self.addCleanup(umgebung.stop)
+        # Die Tests vergleichen deutsche Texte, egal wie das System eingestellt ist.
+        system = mock.patch.dict(sprache._SYSTEM, {"S3_LANG": "de"})
+        system.start()
+        self.addCleanup(system.stop)
         exe = mock.patch.object(kern, "exe_bekannt", lambda _o: True)
         exe.start()
         self.addCleanup(exe.stop)
@@ -230,6 +235,48 @@ class Oberflaeche(unittest.TestCase):
                     self.assertGreaterEqual(kontrast, 3, f"{karte.name}, {name}")
                 else:
                     self.assertLess(kontrast, 1.1, f"{karte.name}, {name}")
+
+    def test_sprache_umstellen(self):
+        kern.speichern(self.p.einstellungen, kern.replace(kern.ORIGINAL, hd=True, maus=True))
+        f = self.oeffnen()
+        f.ansicht.push_by_tag("erweitert")
+        f.sprache.set_selected(2)
+        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_label() == "_Start game"))
+        self.assertEqual(self.gespeichert(), kern.replace(kern.ORIGINAL, hd=True, maus=True, sprache="en"))
+        self.assertEqual(f.ansicht.get_visible_page().get_tag(), "erweitert")
+        fokus = f.get_focus()
+        self.assertTrue(fokus is f.sprache or fokus.is_ancestor(f.sprache), "Fokus bleibt auf der Zeile")
+        self.assertEqual(f.status.get_label(), "Game and HD packs found")
+        self.assertTrue(f.hd.knopf.get_active() and f.maus.get_active())
+        self.assertEqual([t for _, t in f.sprache.eintraege], ["Same as the system", "Deutsch", "English"])
+        self.assertIn("S3_LANG=en", f.befehl_zeile.get_subtitle())
+        self.assertEqual(f.kopfbild.masse[1], 150)
+        f._zuruecksetzen()
+        self.assertEqual(self.gespeichert(), kern.replace(kern.ORIGINAL, sprache="en"), "Sprache bleibt")
+        f.sprache.set_selected(0)
+        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_label() == "Spiel _starten"))
+        f.ansicht.pop()
+        self.assertTrue(lauf_schleife(lambda: f.get_default_widget() is f.startknopf), "Eingabe startet das Spiel")
+        self.assertEqual(self.gespeichert(), kern.ORIGINAL)
+
+    def test_alt_tasten_eindeutig(self):
+        """Auf jeder Seite darf ein Buchstabe nur ein Bedienelement erreichen, in beiden Sprachen."""
+        for wahl in ("de", "en"):
+            kern.speichern(self.p.einstellungen, kern.replace(kern.ORIGINAL, sprache=wahl))
+            f = self.oeffnen()
+            for tag in ("start", "erweitert"):
+                texte = []
+                for w in kinder(f.ansicht.find_page(tag)):
+                    if isinstance(w, (Gtk.Button, Gtk.Label)) and w.get_use_underline():
+                        texte.append(w.get_label() or "")
+                    elif isinstance(w, Adw.PreferencesRow) and w.get_use_underline():
+                        texte.append(w.get_title())
+                tasten = {}
+                for t in set(filter(lambda t: "_" in t, texte)):
+                    tasten.setdefault(t[t.index("_") + 1].lower(), []).append(t)
+                self.assertGreaterEqual(len(tasten), 9)
+                self.assertEqual({k: t for k, t in tasten.items() if len(t) > 1}, {}, f"{wahl}, {tag}")
+            f.destroy()
 
     def test_ohne_hd_pakete(self):
         for x in self.hd.iterdir():
@@ -409,8 +456,15 @@ class Oberflaeche(unittest.TestCase):
         self.assertTrue(lauf_schleife(f.startknopf.get_sensitive))
 
     def test_fotos(self):
+        self._fotos("de", "")
+
+    def test_fotos_englisch(self):
+        self._fotos("en", "en-")
+
+    def _fotos(self, wahl, vorsilbe):
         if not FOTOS:
             self.skipTest("ohne FOTOS")
+        kern.speichern(self.p.einstellungen, kern.replace(kern.ORIGINAL, sprache=wahl))
         stil = Adw.StyleManager.get_default()
         f = self.oeffnen()
         self.addCleanup(stil.set_color_scheme, Adw.ColorScheme.DEFAULT)
@@ -434,9 +488,9 @@ class Oberflaeche(unittest.TestCase):
                         f.ansicht.push_by_tag(seite)
                     lauf_schleife(dauer=0.6)
                     rollen(seite, False)
-                    self.foto(f"{seite}-{name}-text{groesse}")
+                    self.foto(f"{vorsilbe}{seite}-{name}-text{groesse}")
                     rollen(seite, True)
-                    self.foto(f"{seite}-{name}-text{groesse}-unten")
+                    self.foto(f"{vorsilbe}{seite}-{name}-text{groesse}-unten")
                     rollen(seite, False)
                 f.ansicht.pop()
                 lauf_schleife(dauer=0.6)
@@ -444,7 +498,7 @@ class Oberflaeche(unittest.TestCase):
                                     ("niedrig", 760, 480, 1), ("breit", 1700, 920, 1)):
             einstellungen.set_property("gtk-xft-dpi", 96 * 1024 * groesse)
             f.set_default_size(b, h)
-            self.foto(f"start-{name}")
+            self.foto(f"{vorsilbe}start-{name}")
 
 
 if __name__ == "__main__":

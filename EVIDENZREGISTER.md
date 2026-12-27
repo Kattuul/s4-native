@@ -89,6 +89,8 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 **Nachtrag (27.12.2026, Ubuntu-25.10-Container, Attrappe statt Spiel):** Nach dem neuen Namen „Terra Renovata“ in Fenstertitel und Kopfbild bestanden 34/34 Kerntests, 18/18 Oberflächentests und der Tastaturtest. Suchorte, Einstellungsdatei und Anwendungskennung sind unverändert. **Stufe: bestätigt für diese Tests**, mit echtem Spiel nicht geprüft.
 
+**Nachtrag (27.12.2026, Ubuntu-26.04-Container, GTK 4.22, libadwaita 1.9, Attrappe statt Spiel):** Launcher und Meldungen von `s3play` gibt es auf Deutsch und Englisch. 39/39 Kerntests und 21/21 Oberflächentests bestanden, der Tastaturtest auf Deutsch und auf Englisch ohne Bedienelement ohne Namen. 96/96 Tests von `s3-play` bestanden mit Platzhaltern für den gehobenen Code; Optionsfehler und Startmeldungen wurden in beiden Sprachen aufgerufen. **Stufe: bestätigt für diese Tests.** Nicht geprüft: das echte Spiel, darin die englischen Zeilen im Speichermenü (ihre Breite wurde nur mit Liberation Sans berechnet und liegt unter der der deutschen).
+
 **Grenzen:** Mit der Fassung in diesem Repository ist nur ein Spielstart belegt (HD, 1280×720), „Original“ und 4:3 noch nicht. Im getesteten Klon lag kein gebautes `s3play`; die Suche in `target/` ist nur mit der Attrappe geprüft. Nicht geprüft: Screenreader, ein echter Absturz (nur nachgestellte), andere Distributionen, ältere Versionen von GTK und libadwaita. Die CI führt die Tests des Launchers nicht aus.
 
 ### S3-HD

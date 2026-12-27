@@ -3,8 +3,8 @@
 [Deutsch](README.md) · **English**
 
 A small window for choosing the options of `s3play` and starting The Settlers III: original or HD graphics, 4:3 or widescreen,
-mouse scrolling, named save slots, day and night (experimental), and under "Erweitert" the monitor, drawing rate, filter and folders. Its texts are in
-German. It does not install, build or change the game.
+mouse scrolling, named save slots, day and night (experimental), and under "Advanced" the monitor, drawing rate, filter and folders. Its texts are in
+German or English. It does not install, build or change the game.
 
 ## Requirements
 
@@ -22,11 +22,17 @@ s3/launcher/s3-launcher.sh
 ```
 
 At the first start, choose the game folder. The launcher looks for `s3play` in `target/release` (and in
-`target/<host triple>/release`; the newer one wins); for HD packs in the folder chosen under "Erweitert", then `S3_HD_DIR`, then
-`~/.local/share/s3-native/hd` and its subfolders. If there are several folders with packs, "Grafikpakete" under "Erweitert"
-switches between them. "HD-Boden" there chooses the ground: soft, hard or redesigned. The tiles for the redesigned one are
+`target/<host triple>/release`; the newer one wins); for HD packs in the folder chosen under "Advanced", then `S3_HD_DIR`, then
+`~/.local/share/s3-native/hd` and its subfolders. If there are several folders with packs, "Graphics packs" under "Advanced"
+switches between them. "HD ground" there chooses the ground: soft, hard or redesigned. The tiles for the redesigned one are
 read from `~/.local/share/s3-native/hd/ground.bin`. Its settings are in `~/.config/s3-native/s3-launcher.conf`, the output of the game in
 `~/.local/state/s3-native/s3-launcher.log`.
+
+### Language
+
+The launcher is in German if the system is set to German or names no language, otherwise in English. "Advanced" >
+"Language (Sprache)" sets one; it applies at once, and to the messages of `s3play` too. "Reset everything to original" leaves it
+as it is. The German texts are in the program, the English ones in `englisch.py`.
 
 Without the window: `s3/launcher/s3-starten.sh [options of s3play] /path/to/the/game`. That script, which the launcher uses
 too, also looks for the bitmap font for the menus in an installed Proton. If there is none, `s3play` uses what it finds itself.
@@ -38,6 +44,7 @@ too, also looks for the bitmap font for the menus in an installed Proton. If the
 | `S3_LAUNCHER_STARTSKRIPT` | Another start script (for tests) |
 | `S3_HD_DIR` | Another folder with HD packs, if none is chosen |
 | `S3_HD_BODEN` | Another file with ground tiles |
+| `S3_LANG` | `de` or `en`, if "Same as the system" is chosen in the window |
 | `S4_BITMAP_FONT_DIR`, `S4_FONT` | Fonts, instead of the ones found |
 
 Other `S3_*` and `S4_*` variables are not passed on to the game, because they could contradict the choice in the window.
@@ -50,6 +57,7 @@ None of them needs the game; `tests/attrappe.sh` takes its place.
 python3 s3/launcher/tests/test_kern.py           # settings, command, start script, supervision
 s3/launcher/tests/oberflaechentest.sh            # the window on an invisible screen; needs xvfb-run and dbus-run-session
 s3/launcher/tests/bedientest.sh                  # keyboard and accessible names; also needs xdotool and AT-SPI
+S3_LANG=en s3/launcher/tests/bedientest.sh       # the same in English
 ```
 
 ## Limits

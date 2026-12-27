@@ -63,11 +63,12 @@ einen Slot diesen ohne Rückfrage.
 | `--day-night` | Experimentell: Auf der Karte wird es entlang der Spieluhr Nacht |
 | `--display list\|primary\|largest\|<index>\|<name>` | Monitor auswählen |
 | `--filter scale2x\|hq2x` | Optionaler Pixel-Art-Filter |
+| `--lang auto\|de\|en` | Sprache der Meldungen; Vorgabe ist die Sprache des Systems |
 
 Zum Beispiel: `s3play /path/to/the/s3/game --resolution 1280x720 --slot-names --mouse-scroll`. `s3play --help` nennt alle
 Optionen, [s3/README.md](s3/README.md) beschreibt die meisten davon ausführlich.
 
-`s3/launcher/s3-launcher.sh` öffnet ein Fenster (auf Deutsch), in dem du diese Optionen auswählst und das Spiel startest. Es
+`s3/launcher/s3-launcher.sh` öffnet ein Fenster (deutsch oder englisch), in dem du diese Optionen auswählst und das Spiel startest. Es
 braucht GTK 4, libadwaita und PyGObject; siehe [s3/launcher/README.md](s3/launcher/README.md).
 
 ## Status

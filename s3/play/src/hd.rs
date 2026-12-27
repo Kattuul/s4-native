@@ -20,6 +20,7 @@ use crate::boden::Boden;
 use crate::daynight::{self, Tint};
 use crate::hdpack::{Large, Packs};
 use crate::karte::{self, Karte};
+use crate::lang::{self, say, tr};
 use crate::season::{self, Season};
 use s4_host::present::{self, Frame};
 use crate::room::{self, Moved};
@@ -142,7 +143,7 @@ static CORNERS: AtomicBool = AtomicBool::new(false);
 /// Starts the taking of scenes; false if this is not the S3.EXE whose addresses are known.
 pub fn enable(exe: &[u8]) -> bool {
     if crate::slotnames::sha256_hex(exe) != crate::slotmenu::EXE_SHA256 {
-        eprintln!("hd: unknown EXE, the picture is only doubled");
+        say!("hd: andere Fassung der S3.EXE, das Bild wird nur verdoppelt", "hd: unknown EXE, the picture is only doubled");
         return false;
     }
     LARGE.store(true, Relaxed);
@@ -506,7 +507,7 @@ impl Ground {
             "hard" => Ok(Ground::Hard),
             "soft" => Ok(Ground::Soft),
             "eigen" => Ok(Ground::Eigen),
-            o => Err(format!("unknown ground {o:?}: use soft, hard or eigen")),
+            o => Err(tr!("unbekannter Boden {o:?}: möglich sind soft, hard oder eigen", "unknown ground {o:?}: use soft, hard or eigen")),
         }
     }
 }
@@ -550,13 +551,13 @@ impl Seasons {
                     s.fixed = Some(f);
                     s.on = true;
                 }
-                None => eprintln!("hd: S3_HD_SEASON={v:?}: use spring, summer, autumn or winter; no season graphics"),
+                None => say!("hd: S3_HD_SEASON={v:?}: möglich sind spring, summer, autumn oder winter; keine Grafiken nach Jahreszeit", "hd: S3_HD_SEASON={v:?}: use spring, summer, autumn or winter; no season graphics"),
             }
         }
         if let Ok(v) = std::env::var("S3_HD_SEASON_YEAR") {
             match v.trim().parse::<i32>() {
                 Ok(y) if y > 0 => s.year = y,
-                _ => eprintln!("hd: S3_HD_SEASON_YEAR={v:?}: a positive number of clock units; keeping {}", season::YEAR),
+                _ => say!("hd: S3_HD_SEASON_YEAR={v:?}: nötig ist eine positive Zahl von Uhr-Einheiten; es bleibt bei {}", "hd: S3_HD_SEASON_YEAR={v:?}: a positive number of clock units; keeping {}", season::YEAR),
             }
         }
         s
@@ -795,7 +796,7 @@ impl Composer {
         let ground = match ground {
             _ if check => Ground::Hard,
             Some(Ground::Eigen) if own.is_none() => {
-                eprintln!("hd: no own ground without its tiles (S3_HD_BODEN)");
+                say!("hd: kein eigener Boden ohne seine Kacheln (S3_HD_BODEN)", "hd: no own ground without its tiles (S3_HD_BODEN)");
                 if packs.is_empty() { Ground::Hard } else { Ground::Soft }
             }
             Some(g) => g,
@@ -837,7 +838,7 @@ impl Composer {
     /// Between the large graphics and the game's picture, doubled.
     pub fn toggle(&mut self) {
         SHARP.store(!self.sharp(), Relaxed);
-        eprintln!("hd: {}", if self.sharp() { "on" } else { "off" });
+        eprintln!("hd: {}", crate::on_off(self.sharp()));
     }
 
     pub fn toggle_ground(&mut self) {
@@ -846,7 +847,12 @@ impl Composer {
             Ground::Soft if self.own.is_some() => Ground::Eigen,
             _ => Ground::Hard,
         };
-        eprintln!("hd: ground {:?}", self.ground);
+        let ground = match self.ground {
+            Ground::Hard => lang::pick("hart", "hard"),
+            Ground::Soft => lang::pick("weich", "soft"),
+            Ground::Eigen => lang::pick("neu gezeichnet", "drawn anew"),
+        };
+        say!("hd: Boden {ground}", "hd: ground {ground}");
     }
 
     fn scene(&mut self, id: u64) -> Option<Arc<Scene>> {

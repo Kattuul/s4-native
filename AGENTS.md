@@ -17,6 +17,7 @@ Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. S
 - Jedes Dokument gibt es zweimal: `NAME.md` auf Deutsch, `NAME.en.md` auf Englisch, mit einer Umschaltzeile unter der Überschrift. Wer eine Fassung ändert, ändert die andere im selben Commit mit.
 - Weichen beide voneinander ab, gilt die deutsche Fassung. Ausnahme: In `s4/formats-clean` ist das englische Original maßgeblich, weil es den Clean-Room-Prozess belegt.
 - `LICENSE` bleibt unverändert und nur englisch. Die Issue-Vorlagen enthalten beide Sprachen in einem Formular, Deutsch zuerst.
+- Auch die Programmtexte gibt es in beiden Sprachen: Meldungen von `s3play` mit `say!`/`tr!` (`s3/play/src/lang.rs`), Texte des Launchers mit `tr` und einem Eintrag in `s3/launcher/englisch.py`. Nur Ausgaben zur Fehlersuche sind allein englisch.
 
 ## Architektur erhalten
 - Originalspielcode wird lokal gehoben; handschriftlicher und generierter Code bleiben getrennt.

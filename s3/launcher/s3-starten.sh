@@ -18,6 +18,7 @@ if [ -z "$programm" ]; then
 fi
 if [ ! -x "$programm" ]; then
     echo "s3play fehlt. Wie es gebaut wird, steht in s3/README.md." >&2
+    echo "s3play is missing. s3/README.en.md says how to build it." >&2
     exit 127
 fi
 

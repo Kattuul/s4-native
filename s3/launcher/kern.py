@@ -18,6 +18,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from sprache import SPRACHEN, tr
+
 FILTER = ("none", "scale2x", "hq2x")
 SKALIERUNG = ("pixelart", "linear", "nearest", "integer")
 BILDRATE = ("auto", "60")
@@ -123,6 +125,7 @@ class Einstellungen:
     hd_ordner: str = ""
     spielordner: str = ""
     tag_nacht: bool = False
+    sprache: str = "auto"
 
 
 ORIGINAL = Einstellungen()
@@ -131,6 +134,7 @@ _AUSWAHL = {
     "filter": FILTER,
     "skalierung": SKALIERUNG,
     "hd_boden": HD_BODEN,
+    "sprache": SPRACHEN,
 }
 _JA_NEIN = {"ja": True, "nein": False}
 _ABSCHNITT = "launcher"
@@ -162,23 +166,23 @@ def laden(datei: Path) -> tuple[Einstellungen, list[str]]:
         return ORIGINAL, []
     except (OSError, UnicodeDecodeError, configparser.Error):
         return ORIGINAL, [
-            "Die gespeicherten Einstellungen sind nicht lesbar. Es gelten die Vorgaben."
+            tr("Die gespeicherten Einstellungen sind nicht lesbar. Es gelten die Vorgaben.")
         ]
     if not leser.has_section(_ABSCHNITT):
         return ORIGINAL, [
-            "Die gespeicherten Einstellungen sind unvollständig. Es gelten die Vorgaben."
+            tr("Die gespeicherten Einstellungen sind unvollständig. Es gelten die Vorgaben.")
         ]
     bekannt = {f.name for f in fields(Einstellungen)}
     werte, hinweise = {}, []
     for name, text in leser[_ABSCHNITT].items():
         if name not in bekannt:
-            hinweise.append(f"Unbekannte Einstellung „{name}“ wird nicht beachtet.")
+            hinweise.append(tr("Unbekannte Einstellung „{name}“ wird nicht beachtet.", name=name))
             continue
         try:
             werte[name] = _wert_lesen(name, text.strip())
         except ValueError:
             hinweise.append(
-                f"Unbekannter Wert „{text.strip()}“ bei „{name}“. Es gilt die Vorgabe."
+                tr("Unbekannter Wert „{wert}“ bei „{name}“. Es gilt die Vorgabe.", wert=text.strip(), name=name)
             )
     return replace(ORIGINAL, **werte), hinweise
 
@@ -234,7 +238,7 @@ class Monitor:
         name = self.name or "Monitor"
         if self.auswahl == str(self.index):
             name = f"{self.index + 1}: {name}"
-        haupt = ", Hauptmonitor" if self.haupt else ""
+        haupt = f", {tr('Hauptmonitor')}" if self.haupt else ""
         return f"{name} ({self.breite} × {self.hoehe}{haupt})"
 
 
@@ -327,13 +331,15 @@ class HdPakete:
     @property
     def text(self) -> str:
         if self.vollstaendig:
-            return f"Vollständig, {len(HD_DATEIEN)} Pakete"
+            return tr("Vollständig, {zahl} Pakete", zahl=len(HD_DATEIEN))
         teile = []
         if self.fehlend:
-            teile.append("es fehlen " + ", ".join(self.fehlend))
+            teile.append(tr("es fehlen {pakete}", pakete=", ".join(self.fehlend)))
         if self.beschaedigt:
-            teile.append("beschädigt sind " + ", ".join(self.beschaedigt))
-        return f"Unvollständig: {'; '.join(teile)}. Dort erscheint die Originalgrafik verdoppelt."
+            teile.append(tr("beschädigt sind {pakete}", pakete=", ".join(self.beschaedigt)))
+        return tr(
+            "Unvollständig: {teile}. Dort erscheint die Originalgrafik verdoppelt.", teile="; ".join(teile)
+        )
 
 
 def hd_pruefen(ordner: Path) -> HdPakete | None:
@@ -479,21 +485,27 @@ def _zusatz(hd_ordner: Path | None, boden: Path | None) -> dict[str, str]:
     }
 
 
+def _sprachwahl(e: Einstellungen) -> dict[str, str]:
+    """Als Variable statt als Option --lang, die ein älteres s3play ablehnen würde."""
+    return {} if e.sprache == "auto" else {"S3_LANG": e.sprache}
+
+
 def umgebung(
     e: Einstellungen, hd_ordner: Path | None, basis: Mapping[str, str] | None = None,
     boden: Path | None = None,
 ) -> dict[str, str]:
-    """Von S3_*/S4_* bleiben nur Schriftpfade und Programm, der Rest könnte die Auswahl ändern."""
+    """Von S3_*/S4_* bleiben nur Schriftpfade, Programm und Sprache, der Rest könnte die Auswahl ändern."""
     basis = os.environ if basis is None else basis
     behalten = ("S4_FONT", "S4_BITMAP_FONT_DIR", "S3_LAUNCHER_PROGRAMM")
     env = {
         k: v
         for k, v in basis.items()
-        if k in behalten or not k.startswith(("S3_", "S4_"))
+        if k in (*behalten, "S3_LANG") or not k.startswith(("S3_", "S4_"))
     }
     env.pop("LD_LIBRARY_PATH", None)
     # Das Spiel startet in einem anderen Ordner, relative Pfade gälten dort nicht.
     env.update({k: os.path.abspath(env[k]) for k in behalten if env.get(k)})
+    env.update(_sprachwahl(e))
     env.update(_zusatz(hd_ordner if e.hd else None, boden))
     return env
 
@@ -539,6 +551,7 @@ def befehl_text(
     ohne = ["env", *(teil for v in STOERENDE_VARIABLEN for teil in ("-u", v))]
     werte = {
         "S3_LAUNCHER_PROGRAMM": str(p.programm),
+        **_sprachwahl(e),
         **_zusatz(hd_ordner if e.hd else None, boden),
     }
     zusatz = [f"{k}={_mit_home(v, home)}" for k, v in werte.items()]
@@ -567,7 +580,8 @@ def protokoll_kuerzen(
 
 
 _INTERNER_ABSTURZ = re.compile(
-    r"^(the game stopped: |a jump to 0x[0-9a-f]+ found no owner)", re.M
+    r"^(the game stopped: |a jump to 0x[0-9a-f]+ found no owner"
+    r"|das Spiel ist stehen geblieben: |ein Sprung nach 0x[0-9a-f]+ fand kein Ziel)", re.M
 )
 
 
