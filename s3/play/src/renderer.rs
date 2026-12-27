@@ -11,7 +11,7 @@
 //! reports it with `--renderer list` and, under `S4_RENDERER_TRACE=1`, as debug output. Raw handles
 //! never appear in those logs — only names, sizes and numbers derived from them.
 
-use std::ffi::CStr;
+use std::ffi::{c_void, CStr};
 use std::ptr::{null, null_mut};
 
 use sdl3_sys::everything::*;
@@ -427,11 +427,13 @@ unsafe fn vulkan_info(props: SDL_PropertiesID) -> Option<VulkanInfo> {
         if let Some(get_proc) = SDL_Vulkan_GetVkGetInstanceProcAddr() {
             let raw = get_proc(instance as VkInstance, c"vkGetPhysicalDeviceProperties".as_ptr());
             if let Some(f) = raw {
-                let query: unsafe extern "system" fn(VkPhysicalDevice, *mut VkPhysicalDevicePropertiesPrefix) = std::mem::transmute(f);
-                // Aligned buffer (see VulkanPropertiesBuffer): the call writes the full 824-byte
-                // struct, we read back only the spec-fixed prefix.
+                // The C function writes the FULL 824-byte struct, so the out parameter is typed
+                // as *mut c_void here (not as the prefix pointer); the aligned 4096-byte buffer
+                // (see VulkanPropertiesBuffer) holds the full write, and we read back only the
+                // spec-fixed prefix.
+                let query: unsafe extern "system" fn(VkPhysicalDevice, *mut c_void) = std::mem::transmute(f);
                 let mut buf = VulkanPropertiesBuffer([0; 4096]);
-                query(physical as VkPhysicalDevice, buf.0.as_mut_ptr() as *mut VkPhysicalDevicePropertiesPrefix);
+                query(physical as VkPhysicalDevice, buf.0.as_mut_ptr() as *mut c_void);
                 let p = &*(buf.0.as_ptr() as *const VkPhysicalDevicePropertiesPrefix);
                 api_version = p.api_version;
                 driver_version = p.driver_version;
@@ -574,8 +576,10 @@ pub enum Resource {
 }
 
 /// Which presentation-side resources are currently held. Pure state without SDL handles; `App`
-/// mirrors its real pointers with it so that double destruction and use after free are impossible
-/// by construction, not by convention.
+/// mirrors its real pointers with it. `Holdings` guards the state transitions (create/destroy
+/// order and double operations are refused as errors, and the `App` create sites turn a refused
+/// transition into a loud `expect` panic); the SDL pointers themselves remain in `App`, and the
+/// cursor is protected separately by its null check.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Holdings {
     texture: bool,
@@ -756,10 +760,45 @@ struct VkLayerProperties {
     description: [u8; 256],
 }
 
+/// VkResult values the enumeration retry policy distinguishes (vulkan_core.h).
+pub const VK_SUCCESS: i32 = 0;
+pub const VK_INCOMPLETE: i32 = 5;
+/// Bounded attempts against a layer list that keeps growing between count and fill query.
+pub const LAYER_QUERY_MAX_ATTEMPTS: u32 = 5;
+
+/// One step of the bounded enumeration policy (pure, unit-testable). `result` is the VkResult of
+/// one `vkEnumerateInstanceLayerProperties` call, `count` the count it reported (in/out
+/// parameter), `attempt` the 1-based attempt number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QueryStep {
+    /// VK_SUCCESS: use this many entries (count query: allocate; fill query: read them).
+    Use(u32),
+    /// VK_INCOMPLETE while attempts remain: the list grew, retry with the updated count.
+    Retry,
+    /// Anything else — another error, or VK_INCOMPLETE once the attempts are spent: the query
+    /// failed. That is not evidence that a layer is missing.
+    Failed,
+}
+
+/// The pure retry decision for one enumerate call.
+pub fn layer_query_step(result: i32, count: u32, attempt: u32) -> QueryStep {
+    match result {
+        VK_SUCCESS => QueryStep::Use(count),
+        VK_INCOMPLETE if attempt < LAYER_QUERY_MAX_ATTEMPTS => QueryStep::Retry,
+        _ => QueryStep::Failed,
+    }
+}
+
 /// Whether the Vulkan loader knows a layer of this name, checked read-only through SDL's own
 /// loader (`vkEnumerateInstanceLayerProperties`, reached via `SDL_Vulkan_GetVkGetInstanceProcAddr`
-/// with a null instance — valid for this global command before any instance exists). `None` when
-/// the loader itself is unavailable. No instance is created and no Vulkan state changes.
+/// with a null instance — valid for this global command before any instance exists).
+///
+/// Result meaning: `Some(true)`/`Some(false)` answer the presence question from a completed
+/// enumeration (a missing layer is `Some(false)`); `None` means the loader or the query itself
+/// failed (loader not loadable, no entry point, or a VkResult error / endlessly growing list) —
+/// `None` is never reported as "layer not installed". The enumeration retries VK_INCOMPLETE with
+/// the updated count, bounded by [`LAYER_QUERY_MAX_ATTEMPTS`]. No instance is created and no
+/// Vulkan state changes.
 pub fn vulkan_layer_present(wanted: &str) -> Option<bool> {
     unsafe {
         if !SDL_Vulkan_LoadLibrary(null()) {
@@ -768,20 +807,34 @@ pub fn vulkan_layer_present(wanted: &str) -> Option<bool> {
         let get_proc = SDL_Vulkan_GetVkGetInstanceProcAddr()?;
         let raw = get_proc(null_mut(), c"vkEnumerateInstanceLayerProperties".as_ptr())?;
         let enumerate: unsafe extern "system" fn(*mut u32, *mut VkLayerProperties) -> i32 = std::mem::transmute(raw);
-        let mut count: u32 = 0;
-        if enumerate(&mut count, null_mut()) != 0 {
-            return Some(false);
+        let mut attempt = 0u32;
+        loop {
+            attempt += 1;
+            let mut count: u32 = 0;
+            let n = match layer_query_step(enumerate(&mut count, null_mut()), count, attempt) {
+                QueryStep::Retry => continue,
+                QueryStep::Failed => return None,
+                QueryStep::Use(n) => n,
+            };
+            if n == 0 {
+                return Some(false);
+            }
+            let mut props: Vec<VkLayerProperties> = (0..n)
+                .map(|_| VkLayerProperties { layer_name: [0; 256], spec_version: 0, implementation_version: 0, description: [0; 256] })
+                .collect();
+            let mut filled = n;
+            match layer_query_step(enumerate(&mut filled, props.as_mut_ptr()), filled, attempt) {
+                QueryStep::Retry => continue,
+                QueryStep::Failed => return None,
+                QueryStep::Use(written) => {
+                    props.truncate((written as usize).min(props.len()));
+                    return Some(props.iter().any(|p| {
+                        let end = p.layer_name.iter().position(|&b| b == 0).unwrap_or(p.layer_name.len());
+                        &p.layer_name[..end] == wanted.as_bytes()
+                    }));
+                }
+            }
         }
-        let mut props: Vec<VkLayerProperties> = (0..count)
-            .map(|_| VkLayerProperties { layer_name: [0; 256], spec_version: 0, implementation_version: 0, description: [0; 256] })
-            .collect();
-        if enumerate(&mut count, props.as_mut_ptr()) != 0 {
-            return Some(false);
-        }
-        Some(props.iter().any(|p| {
-            let end = p.layer_name.iter().position(|&b| b == 0).unwrap_or(p.layer_name.len());
-            &p.layer_name[..end] == wanted.as_bytes()
-        }))
     }
 }
 
@@ -805,7 +858,9 @@ pub fn validation_request(state: &ValidationState) -> Option<ValidationRequest> 
         return Some(ValidationRequest::OptIn);
     }
     match &state.user_value {
-        Some(v) if v.split(':').any(|n| n.trim() == VALIDATION_LAYER) => Some(ValidationRequest::UserSetting),
+        // Diagnostic parsing only: both list separators are recognised (':' on Linux, ';' in
+        // Windows-style lists); this is not a platform promise.
+        Some(v) if v.split([';', ':']).any(|n| n.trim() == VALIDATION_LAYER) => Some(ValidationRequest::UserSetting),
         Some(_) => Some(ValidationRequest::SuppressedByUser),
         None => None,
     }
@@ -866,8 +921,8 @@ pub fn validation_report(state: &ValidationState) {
         }
         None => {
             say!(
-                "S4_RENDERER_VALIDATE=1, aber der Vulkan-Lader ließ sich nicht laden; die Validierung konnte nicht geprüft werden",
-                "S4_RENDERER_VALIDATE=1, but the Vulkan loader could not be loaded; validation could not be checked"
+                "S4_RENDERER_VALIDATE=1, aber die Präsenz der Validierungsschicht ließ sich nicht prüfen (Vulkan-Lader oder Schicht-Abfrage fehlgeschlagen); es wird keine Validierung behauptet",
+                "S4_RENDERER_VALIDATE=1, but the presence of the validation layer could not be checked (Vulkan loader or layer query failed); no validation is claimed"
             );
         }
     }
@@ -1198,6 +1253,42 @@ mod tests {
     }
 
     #[test]
+    fn layer_query_retry_policy() {
+        // VK_SUCCESS uses the reported count, including an empty list.
+        assert_eq!(layer_query_step(VK_SUCCESS, 3, 1), QueryStep::Use(3));
+        assert_eq!(layer_query_step(VK_SUCCESS, 0, 1), QueryStep::Use(0));
+        // VK_INCOMPLETE retries while attempts remain, and fails once they are spent.
+        for attempt in 1..LAYER_QUERY_MAX_ATTEMPTS {
+            assert_eq!(layer_query_step(VK_INCOMPLETE, 7, attempt), QueryStep::Retry, "attempt {attempt}");
+        }
+        assert_eq!(layer_query_step(VK_INCOMPLETE, 7, LAYER_QUERY_MAX_ATTEMPTS), QueryStep::Failed);
+        assert_eq!(layer_query_step(VK_INCOMPLETE, 7, LAYER_QUERY_MAX_ATTEMPTS + 1), QueryStep::Failed);
+        // Any other result fails the query — it is not evidence of a missing layer.
+        assert_eq!(layer_query_step(-3, 0, 1), QueryStep::Failed, "VK_ERROR_INITIALIZATION_FAILED");
+        assert_eq!(layer_query_step(-1, 0, 1), QueryStep::Failed, "VK_ERROR_OUT_OF_HOST_MEMORY");
+        assert_eq!(layer_query_step(1, 0, 1), QueryStep::Failed, "undefined positive result");
+        // A simulated growing list, walked exactly like the FFI loop walks it: attempt 1 has a
+        // successful count query (2) and a fill reporting VK_INCOMPLETE with the grown count (3);
+        // attempt 2 completes with count 3.
+        let mut attempt = 0u32;
+        let written = loop {
+            attempt += 1;
+            let n = match layer_query_step(VK_SUCCESS, if attempt == 1 { 2 } else { 3 }, attempt) {
+                QueryStep::Use(n) => n,
+                other => panic!("count query: unexpected {other:?}"),
+            };
+            let (fill_result, filled) = if attempt == 1 { (VK_INCOMPLETE, 3) } else { (VK_SUCCESS, n) };
+            match layer_query_step(fill_result, filled, attempt) {
+                QueryStep::Retry => continue,
+                QueryStep::Use(w) => break w,
+                QueryStep::Failed => panic!("fill query failed unexpectedly"),
+            }
+        };
+        assert_eq!(attempt, 2, "one retry within the bound");
+        assert_eq!(written, 3);
+    }
+
+    #[test]
     fn validation_request_decision() {
         let state = |requested: bool, applicable: bool, set_by_us: bool, user: Option<&str>| ValidationState {
             requested,
@@ -1223,6 +1314,20 @@ mod tests {
         assert_eq!(
             validation_request(&state(true, true, false, Some("VK_LAYER_MESA_device_select"))),
             Some(ValidationRequest::SuppressedByUser)
+        );
+        // Windows-style semicolon lists are recognised too (diagnostic parsing only, no
+        // platform promise): with the layer, and without it.
+        assert_eq!(
+            validation_request(&state(true, true, false, Some("VK_LAYER_MESA_device_select;VK_LAYER_KHRONOS_validation"))),
+            Some(ValidationRequest::UserSetting)
+        );
+        assert_eq!(
+            validation_request(&state(true, true, false, Some("VK_LAYER_A;VK_LAYER_B"))),
+            Some(ValidationRequest::SuppressedByUser)
+        );
+        assert_eq!(
+            validation_request(&state(true, true, false, Some("VK_LAYER_A:VK_LAYER_KHRONOS_validation;VK_LAYER_B"))),
+            Some(ValidationRequest::UserSetting)
         );
         // Requested and applicable, but nothing was set and no user value exists: no request.
         assert_eq!(validation_request(&state(true, true, false, None)), None);

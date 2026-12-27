@@ -49,8 +49,10 @@ struct App {
     window: *mut SDL_Window,
     renderer: *mut SDL_Renderer,
     texture: *mut SDL_Texture,
-    /// Pure mirror of which presentation-side resources are held; guards the cleanup/recreation
-    /// boundary against double destruction and use after free (see renderer.rs).
+    /// Pure mirror of which presentation-side resources are held. `Holdings` guards the state
+    /// transitions and makes violations loud (the create sites use `expect`); the SDL pointers
+    /// remain mirrored here in `App`, and the cursor is protected separately by its null check
+    /// (see renderer.rs).
     holdings: renderer::Holdings,
     /// The renderer choice the user asked for; a forced choice never falls back (AP 3.2).
     renderer_requested: Choice,
@@ -165,7 +167,7 @@ impl App {
             let window = SDL_CreateWindow(title.as_ptr(), window_size.0, window_size.1, flags);
             assert!(!window.is_null(), "cannot create a window: {}", sdl_error());
             let mut holdings = renderer::Holdings::new();
-            let _ = holdings.create(renderer::Resource::Window);
+            holdings.create(renderer::Resource::Window).expect("holdings invariant: window creation");
             if display != 0 {
                 let mut b = SDL_Rect { x: 0, y: 0, w: 0, h: 0 };
                 if SDL_GetDisplayBounds(display, &mut b) {
@@ -227,7 +229,7 @@ impl App {
                     }
                 }
             };
-            let _ = holdings.create(renderer::Resource::Renderer);
+            holdings.create(renderer::Resource::Renderer).expect("holdings invariant: renderer creation");
             // Der tatsächlich aktive Renderer zählt als versucht, damit ein späterer Laufzeit-
             // Fallback ihn nicht noch einmal beim Namen versucht.
             let active = renderer::name(renderer);
@@ -375,8 +377,9 @@ impl App {
     }
 
     /// The explicit cleanup boundary (AP 3.4): texture → cursor → renderer → window, each only
-    /// when held, so repeated calls (error exit, Drop) never double-destroy and nothing is used
-    /// after free. Runs on the window thread; trace-logged under S4_RENDERER_TRACE.
+    /// when held — a repeated call (error exit, Drop) is a no-op for texture/renderer/window
+    /// (holdings) and for the cursor (null check), and the pointers are nulled after
+    /// destruction. Runs on the window thread; trace-logged under S4_RENDERER_TRACE.
     fn shutdown(&mut self) {
         self.destroy_texture();
         if !self.cursor.is_null() {
@@ -417,13 +420,20 @@ impl App {
             match unsafe { renderer::create(self.window, next) } {
                 Ok(r) => {
                     self.renderer = r;
-                    let _ = self.holdings.create(renderer::Resource::Renderer);
+                    self.holdings.create(renderer::Resource::Renderer).expect("holdings invariant: renderer creation");
                     let active = unsafe { renderer::name(r) };
                     if let Some(c) = renderer::choice_of_name(&active) {
                         renderer::mark_tried(&mut self.renderer_tried, c);
                     }
                     self.failures.success();
                     self.setup_renderer();
+                    // tick_video cleared redraw before the failed draw: without this the new
+                    // backend would present nothing until the next guest frame or window event
+                    // (an idle guest would leave the window stale). Review follow-up AP 3.4.
+                    self.redraw = true;
+                    if std::env::var_os("S4_RENDERER_TRACE").is_some() {
+                        eprintln!("renderer trace: redraw requested after renderer switch");
+                    }
                     return true;
                 }
                 Err(e) => {
@@ -1196,7 +1206,7 @@ impl App {
                     return Err(("texture creation", sdl_error()));
                 }
                 self.texture = texture;
-                let _ = self.holdings.create(renderer::Resource::Texture);
+                self.holdings.create(renderer::Resource::Texture).expect("holdings invariant: texture creation");
                 if std::env::var_os("S4_RENDERER_TRACE").is_some() {
                     eprintln!("renderer trace: create texture {fw}x{fh}");
                 }
@@ -1235,8 +1245,10 @@ impl App {
 
 impl Drop for App {
     /// The cleanup boundary also runs when the app is dropped (normal exit after the guest ended,
-    /// or an unwind): texture → cursor → renderer → window, guarded by `holdings` against double
-    /// destruction. Runs on the window thread; the guest thread is parked in `exit_process` then.
+    /// or an unwind): texture → cursor → renderer → window. The texture/renderer/window
+    /// transitions go through `holdings` (a repeated destroy is a no-op there, a violated
+    /// order is loud), the cursor through its null check. Runs on the window thread; the guest
+    /// thread is parked in `exit_process` then.
     fn drop(&mut self) {
         self.shutdown();
     }

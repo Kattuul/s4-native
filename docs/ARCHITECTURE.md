@@ -175,7 +175,9 @@ Erzeugungs- oder Present-Fehler einen kontrollierten Wechsel durch die endliche 
 Rekursion, zweisprachige Warnung und Protokollierung des neuen aktiven Renderers; der erste
 `auto`-Versuch bleibt NULL, damit der erfolgreiche Default-Pfad unverändert bleibt, und bei
 bloßen Format-Hinweisen wird nicht gewechselt. Ist die Kette erschöpft, endet das Programm mit
-Exit-Code 1. Die Policy ist als reine Funktionen unit-getestet (`next_fallback`,
+Exit-Code 1. Nach einem erfolgreichen Wechsel wird neu gezeichnet (`redraw = true`), damit auch
+ein inaktiver Gast nicht erst auf das nächste Frame oder Fensterereignis warten muss (Review-
+Nachbearbeitung zu AP 3.4). Die Policy ist als reine Funktionen unit-getestet (`next_fallback`,
 `choice_of_name`, `mark_tried`, `FailureGuard`). Der Test-Hook
 `S4_RENDERER_INJECT_PRESENT_FAIL=n|a-b` injiziert Present-Fehler zu Prüfzwecken; injizierte
 Fehler sind in Meldungen als Injektion gekennzeichnet und nie als beobachtete Fehler
@@ -183,10 +185,13 @@ Fehler sind in Meldungen als Injektion gekennzeichnet und nie als beobachtete Fe
 
 **Cleanup-/Recreation-Grenze (AP 3.4).** Die Zerstörreihenfolge ist Textur → Cursor → Renderer →
 Fenster (eine Textur gehört zu ihrem Renderer, ein Renderer zu seinem Fenster). Die reine
-Zustandsmaschine `Holdings` (`renderer.rs`) spiegelt die gehaltenen Ressourcen und macht
-Doppel-Zerstörung, Use-after-free und falsche Reihenfolgen konstruktionsbedingt unmöglich
-(unit-getestet inkl. wiederholter Zyklen und Fallback-Zyklus); `App` führt alle Zerstörungen
-darüber aus (`destroy_texture`, `destroy_renderer`, `shutdown`, `Drop`). Die Hauptschleife
+Zustandsmaschine `Holdings` (`renderer.rs`) führt die Zustandsübergänge der Präsentationsressourcen:
+verbotene Übergänge (doppelte Operation, falsche Reihenfolge, Kind ohne Eltern) werden als Fehler
+abgelehnt, und die Erzeugungsstellen in `App` machen einen abgelehnten Übergang mit `expect`
+laut (unit-getestet inkl. wiederholter Zyklen und Fallback-Zyklus). Die SDL-Zeiger bleiben dabei
+in `App` gespiegelt; der Cursor ist separat per Null-Check geschützt. `App` führt die Zerstörungen
+von Textur und Renderer über `Holdings` aus (`destroy_texture`, `destroy_renderer`, `shutdown`,
+`Drop`; ein wiederholter Destroy ist dort ein No-op). Die Hauptschleife
 bricht mit dem Exit-Code des Gastes, ruft `drop(app)` auf dem Fenster-Thread auf und beendet
 erst danach den Prozess; auch die Fehler-Exits räumen vorher geordnet auf. Ein kontrollierter
 Renderer-Wechsel baut Textur und Renderer auf demselben Fenster neu auf (das Fenster bleibt
@@ -211,7 +216,10 @@ wenn die Renderer-Wahl `auto`/`vulkan` ist und die Variable nicht bereits vom Nu
 ist: Eine vorhandene Nutzervorgabe hat Präzedenz und wird nie überschrieben. Nach `SDL_Init`
 prüft ein lesender Loader-Aufruf (`vkEnumerateInstanceLayerProperties` über SDLs eigenen Lader,
 ohne Instance) die Präsenz der Schicht; eine fehlende Schicht wird zweisprachig gemeldet
-(„es findet keine Validierung statt“) — Validierung wird nie ohne Schicht behauptet.
+(„es findet keine Validierung statt“) — Validierung wird nie ohne Schicht behauptet. Die Abfrage
+wiederholt `VK_INCOMPLETE` begrenzt mit aktualisiertem Count (Policy `layer_query_step`); ein
+anderer Abfragefehler (Loader nicht ladbar, Einstiegsfunktion fehlt, VkResult-Fehler) wird als
+„Präsenz nicht prüfbar“ gemeldet und nie als „Schicht fehlt“ fehlinterpretiert.
 Externes Validierungsprozedere: Validierungsschicht-Paket installieren oder `VK_LAYER_PATH` auf
 ein Verzeichnis mit Manifest und Bibliothek setzen, dann `S4_RENDERER_VALIDATE=1 s3play
 --renderer vulkan` (oder `VK_INSTANCE_LAYERS` direkt setzen). Grenze: SDL registriert keinen

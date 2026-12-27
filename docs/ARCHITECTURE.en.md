@@ -171,7 +171,9 @@ a real creation or present error triggers a controlled switch through the finite
 `opengl → vulkan → software` (`FALLBACK_ORDER`): each entry at most once, no recursion, bilingual
 warning and logging of the new active renderer; the first `auto` attempt stays NULL so the
 successful default path is unchanged, and mere format hints never switch. When the chain is
-exhausted, the program ends with exit code 1. The policy is unit-tested as pure functions
+exhausted, the program ends with exit code 1. After a successful switch a redraw is requested
+(`redraw = true`), so that even an idle guest does not have to wait for the next frame or window
+event (review follow-up to AP 3.4). The policy is unit-tested as pure functions
 (`next_fallback`, `choice_of_name`, `mark_tried`, `FailureGuard`). The test hook
 `S4_RENDERER_INJECT_PRESENT_FAIL=n|a-b` injects present failures for checking; injected failures
 are marked as injection in messages and never as observed errors (device lost / outdated
@@ -179,10 +181,13 @@ swapchain were not observed on the reference system).
 
 **Cleanup/recreation boundary (AP 3.4).** The destruction order is texture → cursor → renderer →
 window (a texture belongs to its renderer, a renderer to its window). The pure state machine
-`Holdings` (`renderer.rs`) mirrors the held resources and makes double destruction, use after
-free and wrong orders impossible by construction (unit-tested including repeated cycles and the
-fallback cycle); `App` routes every destruction through it (`destroy_texture`,
-`destroy_renderer`, `shutdown`, `Drop`). The main loop breaks with the guest's exit code, calls
+`Holdings` (`renderer.rs`) guards the state transitions of the presentation resources: forbidden
+transitions (double operation, wrong order, child without parent) are refused as errors, and the
+creation sites in `App` make a refused transition loud with `expect` (unit-tested including
+repeated cycles and the fallback cycle). The SDL pointers remain mirrored in `App`; the cursor is
+protected separately by its null check. `App` routes the destructions of texture and renderer
+through `Holdings` (`destroy_texture`, `destroy_renderer`, `shutdown`, `Drop`; a repeated destroy
+is a no-op there). The main loop breaks with the guest's exit code, calls
 `drop(app)` on the window thread and only then ends the process; the error exits also clean up
 in order first. A controlled renderer switch rebuilds texture and renderer on the same window
 (the window stays); under `S4_RENDERER_TRACE=1` create/destroy log the boundary in the flow.
@@ -205,7 +210,10 @@ instance inside `SDL_CreateRenderer`. Only when the renderer choice is `auto`/`v
 variable is not already set by the user: an existing user setting takes precedence and is never
 overwritten. After `SDL_Init` a read-only loader call (`vkEnumerateInstanceLayerProperties`
 through SDL's own loader, no instance) checks the layer's presence; a missing layer is reported
-bilingually ("no validation takes place") — validation is never claimed without the layer.
+bilingually ("no validation takes place") — validation is never claimed without the layer. The
+query retries `VK_INCOMPLETE` in a bounded way with the updated count (policy `layer_query_step`);
+any other query failure (loader not loadable, entry point missing, VkResult error) is reported as
+"presence not checkable" and never misread as "layer missing".
 External validation procedure: install the validation layer package or point `VK_LAYER_PATH` at
 a directory with manifest and library, then run `S4_RENDERER_VALIDATE=1 s3play --renderer vulkan`
 (or set `VK_INSTANCE_LAYERS` directly). Limit: SDL registers no debug callback, so validation
