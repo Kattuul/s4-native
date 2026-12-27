@@ -24,14 +24,14 @@ body:
     id: distribution
     attributes:
       label: Distribution
-      placeholder: z. B. Fedora Workstation 43, Bazzite DX
+      placeholder: "z. B. / e.g. Fedora Workstation 43, Bazzite DX"
     validations:
       required: true
   - type: input
     id: grafik
     attributes:
       label: Grafikkarte und Sitzung / Graphics card and session
-      placeholder: z. B. Radeon RX Vega, GNOME, Wayland
+      placeholder: "z. B. / e.g. Radeon RX Vega, GNOME, Wayland"
     validations:
       required: true
   - type: input

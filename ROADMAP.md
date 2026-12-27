@@ -1,5 +1,7 @@
 # Roadmap von Terra Renovata
 
+**Deutsch** · [English](ROADMAP.en.md)
+
 Terra Renovata („das erneuerte Land“) macht Die Siedler III auf aktuellen Linux-Systemen spielbar. Diese Roadmap ist ausdrücklich **LLM- und Harness-agnostisch**. Ziele und Abnahmekriterien gelten unabhängig davon, ob ein Mensch oder ein automatisiertes Werkzeug daran arbeitet; es wird kein bestimmtes Modell oder Ausführungssystem vorausgesetzt.
 
 ## Leitplanken

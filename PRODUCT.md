@@ -1,87 +1,95 @@
 # Product
 
+**Deutsch** · [English](PRODUCT.en.md)
+
 <!-- impeccable:product-schema 1 -->
 
-This file describes Terra Renovata: The Settlers III on Linux.
+Diese Datei beschreibt Terra Renovata: Die Siedler III unter Linux. Die Abschnittsnamen sind englisch, weil Werkzeuge sie in
+dieser Form erwarten.
 
 ## Platform
 
-native — Linux desktop (Wayland/X11) on x86-64. First targets: Fedora Workstation and Bazzite DX. Other distributions are
-not ruled out. macOS and Windows are not targets at present. No web or mobile surface.
+native — Linux-Desktop (Wayland/X11) auf x86-64. Erste Zielsysteme: Fedora Workstation und Bazzite DX. Andere Distributionen
+sind nicht ausgeschlossen. macOS und Windows sind derzeit keine Zielsysteme. Keine Oberfläche für Web oder Mobilgeräte.
 
 ## Stack
 
-Rust workspace. `tools/lift` translates the user's own `S3.EXE` to Rust; `s3/play` (`s3play`) runs it on the shared host
-layer and runtime (`s4/host`, `s4/x86`, `s4/x87`) with SDL3 for window, input and sound. The game draws on the CPU. The
-launcher (`s3/launcher`) is Python with GTK 4 and libadwaita.
+Rust-Workspace. `tools/lift` übersetzt die eigene `S3.EXE` des Nutzers nach Rust; `s3/play` (`s3play`) führt sie auf der
+gemeinsamen Host-Schicht und Laufzeit (`s4/host`, `s4/x86`, `s4/x87`) aus, mit SDL3 für Fenster, Eingabe und Ton. Das Spiel
+zeichnet auf der CPU. Der Launcher (`s3/launcher`) ist in Python mit GTK 4 und libadwaita geschrieben.
 
 ## Users
 
-People who own *The Settlers III Ultimate Collection* (GOG, version 1.60) and want to play it on a current Linux desktop,
-where it does not run well enough through Wine or Proton. They know the original and want it to feel the same, on a
-widescreen, high-resolution or high-refresh monitor. At present they need to be comfortable with a terminal, because the
-game is translated and built on their own machine.
+Menschen, die *Die Siedler III Ultimate Collection* (GOG, Version 1.60) besitzen und sie auf einem aktuellen Linux-Desktop
+spielen möchten, wo sie über Wine oder Proton nicht gut genug läuft. Sie kennen das Original und möchten, dass es sich genauso
+anfühlt, auf einem Monitor mit Breitbild, hoher Auflösung oder hoher Bildwiederholrate. Derzeit müssen sie mit einem Terminal
+umgehen können, weil das Spiel auf ihrem eigenen Rechner übersetzt und gebaut wird.
 
 ## Product Purpose
 
-Keep The Settlers III playable on modern hardware without changing what makes it The Settlers III. Success is a stable
-game that fills a modern screen without distortion, reacts smoothly, and offers modern controls to those who want them.
+Die Siedler III auf moderner Hardware spielbar halten, ohne zu verändern, was es zu Die Siedler III macht. Erfolg heißt: ein
+stabiles Spiel, das einen modernen Bildschirm ohne Verzerrung füllt, flüssig reagiert und denen, die es möchten, eine moderne
+Steuerung bietet.
 
 ## Positioning
 
-It runs the original game's own logic, translated from the user's copy. It is neither a remake nor a Wine wrapper. That
-makes it possible to change things inside the game, such as the visible part of the map or the save menu, while the rest
-behaves as before.
+Es läuft die eigene Logik des Originalspiels, übersetzt aus der Kopie des Nutzers. Es ist weder ein Remake noch eine Hülle um
+Wine. Dadurch lassen sich Dinge im Spiel selbst ändern, etwa der sichtbare Teil der Karte oder das Speichermenü, während sich
+der Rest wie zuvor verhält.
 
 ## Operating Context
 
-The user builds `s3play` once from the game folder (`tools/lift_s3.sh`, then `cargo build`) and starts it from the
-launcher (`s3/launcher`) or from a terminal with the game folder and options. The game folder can live anywhere and must be
-writable: the game saves into its `Save/` folder. Settings the game keeps in the Windows registry are stored in `~/.local/share/s3-native/registry.txt`.
+Der Nutzer baut `s3play` einmal aus dem Spielordner (`tools/lift_s3.sh`, dann `cargo build`) und startet es über den Launcher
+(`s3/launcher`) oder im Terminal mit Spielordner und Optionen. Der Spielordner kann überall liegen und muss beschreibbar sein:
+Das Spiel speichert in seinen Ordner `Save/`. Einstellungen, die das Spiel in der Windows-Registry ablegt, stehen in
+`~/.local/share/s3-native/registry.txt`.
 
 ## Capabilities and Constraints
 
-- Picture: the original modes 640×480, 800×600 and 1024×768; 16:9 at 1072×600 and 1280×720 with a larger view of the map.
-  The menus stay at 800×600. The result is scaled to the window or screen.
-- Graphics: optionally the map at twice the resolution (`--hd`), with larger graphics made on the user's machine; panel and
-  menus are only doubled. Season graphics, a redrawn ground and, experimentally, day and night.
-- Drawing rate: follows the monitor; the game's speed is unaffected.
-- Saves: optional names for the save slots, with a question before overwriting. The save files keep their format.
-- Controls: optional map scrolling with the middle mouse button and the wheel.
-- Not verified: campaigns, multiplayer and movies in widescreen; real monitors above 75 Hz.
-- Launcher: chooses the options and the game folder and starts `s3play`. Its texts are in German. It does not build the game.
-- Not available: a map view larger than 1280×720, GPU rendering, online play, touch control.
-- Constraints: only the GOG edition 1.60 is supported. No game content, translated code or built program may be published.
+- Bild: die Originalmodi 640×480, 800×600 und 1024×768; 16:9 mit 1072×600 und 1280×720 und einem größeren Kartenausschnitt.
+  Die Menüs bleiben bei 800×600. Das Ergebnis wird auf Fenster oder Bildschirm skaliert.
+- Grafik: wahlweise die Karte in doppelter Auflösung (`--hd`), mit größeren Grafiken, die auf dem Rechner des Nutzers
+  entstehen; Leiste und Menüs werden nur verdoppelt. Grafiken nach Jahreszeit, ein neu gezeichneter Boden und, experimentell,
+  Tag und Nacht.
+- Zeichenrate: folgt dem Monitor; die Spielgeschwindigkeit bleibt unberührt.
+- Spielstände: optionale Namen für die Speicherslots, mit Rückfrage vor dem Überschreiben. Das Format der Spielstände bleibt.
+- Steuerung: optionales Bewegen der Karte mit mittlerer Maustaste und Mausrad.
+- Nicht geprüft: Kampagnen, Mehrspieler und Filme im Breitbild; echte Monitore über 75 Hz.
+- Launcher: wählt Optionen und Spielordner und startet `s3play`. Seine Texte sind deutsch. Er baut das Spiel nicht.
+- Nicht verfügbar: ein größerer Kartenausschnitt als 1280×720, Rendering auf der GPU, Online-Spiel, Touch-Bedienung.
+- Einschränkungen: Nur die GOG-Ausgabe 1.60 wird unterstützt. Spielinhalte, übersetzter Code und gebaute Programme dürfen nicht
+  veröffentlicht werden.
 
 ## Brand Commitments
 
-The project is called Terra Renovata, "the renewed land". "The Settlers III" only describes the game it is for.
-The original's look and character are preserved. Artwork made for this project must be original; no game art, logos,
-textures or interface graphics may be copied into the repository. *The Settlers* is a trademark of its owners, and the
-project must not look like an official product.
+Das Projekt heißt Terra Renovata, „das erneuerte Land“. „Die Siedler III“ bezeichnet nur das Spiel, für das es gedacht ist.
+Aussehen und Charakter des Originals bleiben erhalten. Grafik, die für dieses Projekt entsteht, muss eigenständig sein;
+Spielgrafiken, Logos, Texturen oder Oberflächengrafiken dürfen nicht ins Repository kopiert werden. *Die Siedler* ist eine
+Marke ihrer Inhaber, und das Projekt darf nicht wie ein offizielles Produkt aussehen.
 
 ## Evidence on Hand
 
-- [EVIDENZREGISTER.md](EVIDENZREGISTER.md) (German) records what was tested, how, and where the limits are.
-- [s3/README.md](s3/README.md) describes every option and its known limits.
-- The Settlers IV is not part of Terra Renovata: the maintainer has no copy of it, and its program has been removed. The shared
-  code under `s4/` stays because `s3play` runs on it; only The Settlers III is tested.
+- [EVIDENZREGISTER.md](EVIDENZREGISTER.md) hält fest, was wie getestet wurde und wo die Grenzen liegen.
+- [s3/README.md](s3/README.md) beschreibt jede Option und ihre bekannten Grenzen.
+- Die Siedler IV gehört nicht zu Terra Renovata: Der Maintainer hat keine Kopie davon, und das Programm dafür wurde entfernt. Der
+  gemeinsame Code unter `s4/` bleibt, weil `s3play` darauf läuft; getestet wird nur Die Siedler III.
 
 ## Product Principles
 
-1. **The original is the reference.** Its behaviour stays available, and changes to its controls are optional.
-2. **More map, not a stretched picture.** Widescreen shows more of the world; distortion and cropping do not count.
-3. **Your copy, your machine.** Everything derived from the game is made locally and stays there.
-4. **Say what was tested.** Checked, observed and unchecked are kept apart.
-5. **Small steps.** Each change can be tried, compared and undone on its own.
+1. **Das Original ist der Maßstab.** Sein Verhalten bleibt verfügbar, und Änderungen an der Steuerung sind optional.
+2. **Mehr Karte, kein gestrecktes Bild.** Breitbild zeigt mehr von der Welt; Verzerren und Beschneiden zählen nicht.
+3. **Deine Kopie, dein Rechner.** Alles, was aus dem Spiel abgeleitet ist, entsteht lokal und bleibt dort.
+4. **Sagen, was getestet wurde.** Geprüftes, Beobachtetes und Ungeprüftes werden auseinandergehalten.
+5. **Kleine Schritte.** Jede Änderung lässt sich einzeln ausprobieren, vergleichen und rückgängig machen.
 
 ## Accessibility & Inclusion
 
-Nothing has been audited yet. The game's own menus have fixed text sizes; scaling enlarges them with the picture. The
-launcher for The Settlers III should be fully usable by keyboard and screen reader, with visible focus and sufficient contrast.
-Tests operate it by keyboard and read its accessible names; it has not been tried with a screen reader.
+Noch nichts wurde systematisch geprüft. Die Menüs des Spiels haben feste Schriftgrößen; die Skalierung vergrößert sie mit dem
+Bild. Der Launcher für Die Siedler III soll vollständig mit Tastatur und Screenreader bedienbar sein, mit sichtbarem Fokus und
+ausreichendem Kontrast. Tests bedienen ihn mit der Tastatur und lesen seine barrierefreien Namen; mit einem Screenreader wurde er
+nicht ausprobiert.
 
 ## Open Decisions
 
-- Whether the folders named `s3-native` in the home directory are renamed. They hold settings and HD packs, so that needs a
-  migration.
+- Ob die Ordner namens `s3-native` im persönlichen Ordner umbenannt werden. Sie enthalten Einstellungen und HD-Pakete, dafür
+  bräuchte es also eine Migration.

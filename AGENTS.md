@@ -1,5 +1,7 @@
 # Projektregeln von Terra Renovata
 
+**Deutsch** · [English](AGENTS.en.md)
+
 Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. Sie sind ausdrücklich **LLM- und Harness-agnostisch** und setzen kein bestimmtes Sprachmodell, Produkt oder Ausführungssystem voraus.
 
 ## Schutz und Veröffentlichung
@@ -9,6 +11,12 @@ Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. S
 - In Dateien, Commits, Pull Requests und Issues nie den Klarnamen des Maintainers verwenden, sondern „Kattuul“ oder „Maintainer“. Auch Commit-Autor, E-Mail-Adresse und lokale Pfade prüfen.
 - Keine Links zu Sitzungen von KI-Werkzeugen in Dateien, Commits oder Pull Requests, auch keine Zeile `Claude-Session:`.
 - Vor jedem Commit Diff und Dateiliste prüfen; externe Veröffentlichung nur mit ausdrücklichem Auftrag.
+
+## Sprachen
+- Deutsch ist die primäre Sprache des Repositorys, Englisch die Arbeitssprache für Menschen mit anderer Sprache.
+- Jedes Dokument gibt es zweimal: `NAME.md` auf Deutsch, `NAME.en.md` auf Englisch, mit einer Umschaltzeile unter der Überschrift. Wer eine Fassung ändert, ändert die andere im selben Commit mit.
+- Weichen beide voneinander ab, gilt die deutsche Fassung. Ausnahme: In `s4/formats-clean` ist das englische Original maßgeblich, weil es den Clean-Room-Prozess belegt.
+- `LICENSE` bleibt unverändert und nur englisch. Die Issue-Vorlagen enthalten beide Sprachen in einem Formular, Deutsch zuerst.
 
 ## Architektur erhalten
 - Originalspielcode wird lokal gehoben; handschriftlicher und generierter Code bleiben getrennt.

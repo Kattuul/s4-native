@@ -1,5 +1,7 @@
 # WP1 – Resolution-, Registry- und Moduslogik
 
+**Deutsch** · [English](ziel1-resolution-registry.en.md)
+
 **Evidence-ID:** ZIEL1-WP1-STATIC-001
 
 **Status:** teilweise abgeschlossen

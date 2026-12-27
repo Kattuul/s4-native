@@ -30,7 +30,7 @@ body:
     id: system
     attributes:
       label: System und Stand / System and commit
-      description: Distribution, Grafikkarte, Spielversion, `git log -1 --format=%h`, Startoptionen.
+      description: Distribution, Grafikkarte, Spielversion, `git log -1 --format=%h`, Startoptionen. Distribution, graphics card, game version, `git log -1 --format=%h`, start options.
     validations:
       required: true
   - type: checkboxes

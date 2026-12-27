@@ -1,0 +1,74 @@
+# Testing and verification
+
+[Deutsch](TESTING.md) · **English**
+
+Nothing here proves the port "perfect"; each layer has a check that would have caught the bugs found
+so far, and the places where checks are weaker are listed at the end.
+
+## 1. Instruction conformance (`tools/test_x86.sh`)
+
+For every distinct instruction *form* that occurs in the translated modules (operation,
+operand and addressing shape, immediate class), the test runs the instruction on the processor (under
+Wine, 32-bit) and as translated Rust, from the same random registers, flags, memory and x87 state, and
+requires equal registers, defined flags, memory window and x87 state (registers, tags, TOP, condition
+codes, exception flags).
+
+The original project ran it with The Settlers IV (about 7,000 forms, hundreds of thousands of runs per pass). In Terra Renovata
+the cases come from `S3.EXE` and `ir50_32.dll`; **that has not been run yet**.
+
+```sh
+S3_GAME=/path/to/the/s3/game tools/test_x86.sh   # another game folder than extracted/s3
+tools/test_x86.sh                      # regenerate cases from the game's modules if missing, then run
+S4_X86_ITERS=200 tools/test_x86.sh     # more runs per form
+S4_X86_ONLY=fsub tools/test_x86.sh     # one mnemonic
+REGEN=1 tools/test_x86.sh              # regenerate the cases
+```
+
+Excluded on purpose (see [`s4/docs/lift.md`](../s4/docs/lift.en.md)): flags the manuals call undefined,
+divide errors, x87 values outside the normal range, forms that do not occur in the game.
+
+**Coverage is per module.** Modules added later bring new forms: in The Settlers IV, translating `binkw32.dll` introduced `fsin`, `fcos`, `fpatan` and others the game
+itself never executes, and a bug in them (below) went unnoticed until the sound was wrong. To check
+another module: `target/release/lift cases s4/x86test/src/cases.rs <module.dll>`, then run with
+`S4_X86_FROM`/`S4_X86_TO` around the segment-register push/pop forms, which crash the native side by
+design. On `binkw32.dll` the remaining differences are `fprem`/`fprem1`/`fptan`/`fscale`/`fyl2x`/`f2xm1`
+on invalid arguments, `fstp m80` of some special values, the memory image written by `fnsave`/`fnstenv`
+and the selector values pushed by `push cs/ds/es`.
+
+## 2. The software x87 (`s4/x87`)
+
+`cargo test -p s4-x87` plus `s4/x87/tests/x87.rs` compare against the hardware FPU for arithmetic in all
+rounding and precision modes. The transcendental functions are correctly rounded and agree with
+hardware to within an ulp or two over their normal ranges (hardware results differ between CPU makers
+in the last bit; near zero crossings of `fsin`/`fcos` the hardware loses relative precision because its
+internal π is only 66 bits, so those differ more in relative terms, below 1e-15 absolute).
+A regression test covers the argument-reduction bug that corrupted Bink's audio.
+
+## 3. Function level and whole frame
+
+- `s4/difftest`: the differential-test harness (loads the original DLLs under Wine and compares translated
+  functions with them on random inputs).
+- `s4/formats-clean`: its own test suite (`cargo test` inside that directory): specification vectors for every
+  format, plus the review and differential-fuzzing record in its `REVIEW.md`.
+
+## 4. The Settlers III
+
+These need no game files, except that the `s3-play` tests need the translated code to be there (`tools/lift_s3.sh`):
+
+```sh
+cargo test --release -p s3-play            # front end: display, input, slot names, graphics
+cargo test --release -p s4-x87 --lib
+cargo test --release -p s4-formats-clean
+python3 tools/hd/test_packs.py                              # graphics packs (needs Pillow)
+python3 s3/launcher/tests/test_kern.py                      # launcher
+bash s3/launcher/tests/oberflaechentest.sh                  # launcher window, on a private display
+```
+
+CI runs all but the `s3-play` and launcher tests, and checks that everything compiles with placeholders for the translated code.
+`S4_AUTOCLICK`, `S4_FRAME_DUMP` and `S4_AUDIO_DUMP` ([RUNNING.md](RUNNING.en.md)) script the game and capture its picture and
+sound; `tools/headless.sh` runs it on a private display.
+
+## What is not covered
+
+- Only parts of the game have been *played*; there is no whole-game replay comparison against the original.
+- LAN between two real machines, other CPU architectures and operating systems.

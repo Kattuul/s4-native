@@ -1,5 +1,7 @@
 # WP5 – Bestand und Bewertung vorhandener Laufzeit-Evidence
 
+**Deutsch** · [English](ziel1-laufzeit-evidence-bestand.en.md)
+
 **Evidence-ID:** ZIEL1-WP5-EVIDENCE-001
 
 **Status:** blockiert (Teilbefunde vorhanden) – Die read-only Bestandsaufnahme wurde durchgeführt. Im ausdrücklich genannten Suchumfang wurde keine nutzbare Laufzeit-Baseline der originalen `S3.EXE` gefunden. Das ist keine globale Nichtexistenz-Aussage. Für das spätere Coding-Gate fehlt damit eine Laufzeitreferenz; ein Spiellauf und eine neue Instrumentierung sind nicht freigegeben und wurden nicht ausgeführt.

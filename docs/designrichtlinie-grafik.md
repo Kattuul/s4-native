@@ -1,5 +1,7 @@
 # Designrichtlinie für die Grafik
 
+**Deutsch** · [English](designrichtlinie-grafik.en.md)
+
 **Status:** Fassung vom 26.12.2026, verbindlich ab Aufnahme in den Hauptzweig (`main`).
 
 Diese Richtlinie gilt für alle neu gestalteten Grafiken im Spiel: Landschaft, Boden, Gebäude, Figuren, Tiere, Waren und Effekte. Bereits angenommene Grafiken bleiben gültig und werden nur auf ausdrücklichen Wunsch überarbeitet. Launcher, Menüs und Schrift sind nicht Teil dieser Fassung.

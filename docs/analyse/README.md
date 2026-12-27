@@ -1,5 +1,7 @@
 # Analyse des Spiels
 
+**Deutsch** · [English](README.en.md)
+
 Arbeitsdokumente vom 22. und 23.12.2026 (ein Nachtrag vom 26.12.2026). Sie halten fest, was damals belegt war, und werden nicht laufend
 fortgeschrieben. Den heutigen Stand nennen [ROADMAP.md](../../ROADMAP.md) und [EVIDENZREGISTER.md](../../EVIDENZREGISTER.md).
 „Hauptagent“ und „Unteragent“ bezeichnen die Arbeitsteilung der Werkzeuge, mit denen die Texte entstanden sind.

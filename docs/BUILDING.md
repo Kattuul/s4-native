@@ -1,59 +1,63 @@
-# Building
+# Bauen
 
-This page describes how to build Terra Renovata for The Settlers III. For The Settlers IV see the original project,
+**Deutsch** · [English](BUILDING.en.md)
+
+Diese Seite beschreibt, wie Terra Renovata für Die Siedler III gebaut wird. Für Die Siedler IV siehe das ursprüngliche Projekt,
 [rengare/s4-native](https://github.com/rengare/s4-native).
 
-## Requirements
+## Voraussetzungen
 
-- Linux on x86-64 with a Wayland or X11 session. Terra Renovata targets Fedora Workstation and Bazzite DX first.
-- Rust stable via `rustup`.
-- RAM: about 1 GB per parallel job (`-j`). Choose `-j` as about the free GB divided by 1.2; build times and peak memory
-  are in [s3/README.md](../s3/README.md#build-and-run). Changing `s4/x86` or the lifter rebuilds everything.
-- SDL3 (window, input, audio). Fedora: `sudo dnf install SDL3-devel`. Ubuntu/Debian: `sudo apt install libsdl3-0` is enough
-  (the build finds `libSDL3.so.0` itself). With neither, build it from its bundled source:
-  `cargo build … --features sdl3-from-source` (needs `cmake` and the usual SDL build dependencies).
-- Your copy of the game, see below.
+- Linux auf x86-64 mit einer Wayland- oder X11-Sitzung. Terra Renovata zielt zuerst auf Fedora Workstation und Bazzite DX.
+- Rust stable über `rustup`.
+- Arbeitsspeicher: etwa 1 GB je parallelem Auftrag (`-j`). Wähle `-j` ungefähr als freie GB geteilt durch 1,2; Bauzeiten und
+  höchster Speicherbedarf stehen in [s3/README.md](../s3/README.md#bauen-und-starten). Nach Änderungen an `s4/x86` oder am Lifter
+  wird alles neu gebaut.
+- SDL3 (Fenster, Eingabe, Ton). Fedora: `sudo dnf install SDL3-devel`. Ubuntu/Debian: `sudo apt install libsdl3-0` genügt
+  (der Build findet `libSDL3.so.0` selbst). Ohne beides lässt es sich aus dem mitgelieferten Quelltext bauen:
+  `cargo build … --features sdl3-from-source` (braucht `cmake` und die üblichen Build-Abhängigkeiten von SDL).
+- Deine Kopie des Spiels, siehe unten.
 
-If you build in a container (Toolbx, Distrobox), the finished program needs SDL3 and a new enough glibc where you *run* it.
+Wenn du in einem Container baust (Toolbx, Distrobox), braucht das fertige Programm SDL3 und eine ausreichend neue glibc dort, wo du
+es *startest*.
 
-## Getting the game files
+## Die Spieldateien beschaffen
 
-This project **does not work without the original game** and does not include or download it. Buy *The Settlers III
-Ultimate Collection* (the supported edition is GOG's, version 1.60) and install it, or unpack its installer, for example
-with `innoextract --gog -d extracted/gog setup_*.exe`. `extracted/` is git-ignored.
+Dieses Projekt **funktioniert nicht ohne das Originalspiel** und enthält es weder, noch lädt es das Spiel herunter. Kaufe *Die
+Siedler III Ultimate Collection* (unterstützt wird die GOG-Ausgabe, Version 1.60) und installiere sie oder entpacke den Installer,
+zum Beispiel mit `innoextract --gog -d extracted/gog setup_*.exe`. `extracted/` wird von Git ignoriert.
 
-The game folder is the one with `S3.EXE`. Files that the installer put into an `app/` subfolder (such as the empty marker
-file `S3MCD1.DAT`) must be next to `S3.EXE`. The folder must be writable, because the game saves into its `Save/` folder;
-working with a copy of the game folder is the safest way.
+Der Spielordner ist der mit `S3.EXE`. Dateien, die der Installer in einen Unterordner `app/` gelegt hat (etwa die leere
+Markierungsdatei `S3MCD1.DAT`), müssen neben `S3.EXE` liegen. Der Ordner muss beschreibbar sein, weil das Spiel in seinen Ordner
+`Save/` speichert; am sichersten ist es, mit einer Kopie des Spielordners zu arbeiten.
 
-## Steps
+## Schritte
 
 ```sh
-# 1. Translate the game's code. Writes s3/lifted/*/src (generated, never committed).
+# 1. Den Code des Spiels übersetzen. Schreibt s3/lifted/*/src (erzeugt, wird nie committet).
 tools/lift_s3.sh /path/to/the/s3/game
 
-# 2. Build the program.
+# 2. Das Programm bauen.
 cargo build --release -j 8
 
-# 3. Run it.
+# 3. Starten.
 target/release/s3play /path/to/the/s3/game
 ```
 
-Without a path, steps 1 and 3 use `extracted/s3`. After updating the repository, repeat steps 1 and 2: many changes only
-take effect once the game has been translated again. The options are in [s3/README.md](../s3/README.md).
+Ohne Pfad nutzen die Schritte 1 und 3 `extracted/s3`. Wiederhole nach einer Aktualisierung des Repositorys die Schritte 1 und 2:
+Viele Änderungen wirken erst, wenn das Spiel neu übersetzt wurde. Die Optionen stehen in [s3/README.md](../s3/README.md).
 
-## Troubleshooting
+## Problembehebung
 
-| Symptom | Cause / fix |
+| Anzeichen | Ursache / Abhilfe |
 |---|---|
-| Build killed or machine freezes | Too many parallel jobs for the RAM; use fewer jobs (about 1 GB each) |
-| `not built: …` from `tools/install_lutris.sh` | Build first, or leave out `--no-build` |
-| No window for the first seconds | Wayland shows a window only after its first frame; a placeholder frame is drawn while the game starts |
-| `unable to find library -lSDL3` | No SDL3 on the machine: install it (Fedora: `SDL3-devel`; Ubuntu/Debian: `libsdl3-0`), or use `--features sdl3-from-source` |
-| No sound | The log prints `audio: …`: either the playback device could not be opened (SDL picks the system default; `SDL_AUDIODRIVER=pipewire` / `pulseaudio` / `alsa` forces one) or `S4_NO_AUDIO` is set |
-| Crash message `fell off the decoded code` / `lift gap` | A function was translated incompletely; re-run `tools/lift_s3.sh` with the current lifter and rebuild |
+| Build wird abgebrochen oder der Rechner friert ein | Zu viele parallele Aufträge für den Arbeitsspeicher; weniger Aufträge verwenden (je etwa 1 GB) |
+| `not built: …` von `tools/install_lutris.sh` | Zuerst bauen oder `--no-build` weglassen |
+| In den ersten Sekunden kein Fenster | Wayland zeigt ein Fenster erst nach seinem ersten Bild; während das Spiel startet, wird ein Platzhalterbild gezeichnet |
+| `unable to find library -lSDL3` | Kein SDL3 auf dem Rechner: installieren (Fedora: `SDL3-devel`; Ubuntu/Debian: `libsdl3-0`) oder `--features sdl3-from-source` verwenden |
+| Kein Ton | Das Protokoll zeigt `audio: …`: Entweder ließ sich das Wiedergabegerät nicht öffnen (SDL wählt den Systemstandard; `SDL_AUDIODRIVER=pipewire` / `pulseaudio` / `alsa` erzwingt eines), oder `S4_NO_AUDIO` ist gesetzt |
+| Absturzmeldung `fell off the decoded code` / `lift gap` | Eine Funktion wurde unvollständig übersetzt; `tools/lift_s3.sh` mit dem aktuellen Lifter erneut ausführen und neu bauen |
 
-## Lutris entry
+## Lutris-Eintrag
 
-`tools/install_lutris.sh s3 /path/to/the/s3/game` builds `s3play` and points a Lutris entry at it; the entry is made if it
-does not exist. `--no-build` skips the build.
+`tools/install_lutris.sh s3 /path/to/the/s3/game` baut `s3play` und richtet einen Lutris-Eintrag darauf aus; gibt es den Eintrag
+nicht, wird er angelegt. `--no-build` überspringt das Bauen.

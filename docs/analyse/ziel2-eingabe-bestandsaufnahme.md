@@ -1,5 +1,7 @@
 # Ziel 2 – Bestandsaufnahme der heutigen Steuerung
 
+**Deutsch** · [English](ziel2-eingabe-bestandsaufnahme.en.md)
+
 **Evidence-ID:** ZIEL2-EINGABE-STATIC-001 (Vorschlag, noch nicht in `EVIDENZREGISTER.md` eingetragen)
 
 **Stand:** Commit `56f3be4`, 2026-12-23

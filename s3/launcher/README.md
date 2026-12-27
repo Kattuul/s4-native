@@ -1,17 +1,20 @@
-# Launcher of Terra Renovata
+# Launcher von Terra Renovata
 
-A small window for choosing the options of `s3play` and starting The Settlers III: original or HD graphics, 4:3 or widescreen,
-mouse scrolling, named save slots, day and night (experimental), and under "Erweitert" the monitor, drawing rate, filter and folders. Its texts are in
-German. It does not install, build or change the game.
+**Deutsch** · [English](README.en.md)
 
-## Requirements
+Ein kleines Fenster, in dem du die Optionen von `s3play` auswählst und Die Siedler III startest: Original- oder HD-Grafik, 4:3 oder
+Breitbild, Scrollen mit der Maus, benannte Speicherslots, Tag und Nacht (experimentell) und unter „Erweitert“ Monitor, Zeichenrate, Filter
+und Ordner. Seine Texte sind deutsch. Er installiert, baut und verändert das Spiel nicht.
 
-- `s3play`, built in this repository (see [../README.md](../README.md))
-- your copy of the game: the folder with `S3.EXE`
-- Python 3.10 or newer, PyGObject, GTK 4 and libadwaita. It has been run with GTK 4.24 and libadwaita 1.10 on Bazzite; older
-  versions have not been tried.
-- for HD graphics, the packs from `tools/hd/make_packs.py`. Without them the HD choice is disabled.
-- for the redesigned HD ground, a tile file (`ground.bin`, see [../README.md](../README.md)). Without it the soft ground is used.
+## Voraussetzungen
+
+- `s3play`, gebaut in diesem Repository (siehe [../README.md](../README.md))
+- deine Kopie des Spiels: der Ordner mit `S3.EXE`
+- Python 3.10 oder neuer, PyGObject, GTK 4 und libadwaita. Gelaufen ist er mit GTK 4.24 und libadwaita 1.10 auf Bazzite; ältere
+  Versionen wurden nicht ausprobiert.
+- für HD-Grafik die Pakete aus `tools/hd/make_packs.py`. Ohne sie ist die Auswahl „HD“ gesperrt.
+- für den neu gestalteten HD-Boden eine Kacheldatei (`ground.bin`, siehe [../README.md](../README.md)). Ohne sie wird der weiche Boden
+  verwendet.
 
 ## Start
 
@@ -19,39 +22,39 @@ German. It does not install, build or change the game.
 s3/launcher/s3-launcher.sh
 ```
 
-At the first start, choose the game folder. The launcher looks for `s3play` in `target/release` (and in
-`target/<host triple>/release`; the newer one wins); for HD packs in the folder chosen under "Erweitert", then `S3_HD_DIR`, then
-`~/.local/share/s3-native/hd` and its subfolders. If there are several folders with packs, "Grafikpakete" under "Erweitert"
-switches between them. "HD-Boden" there chooses the ground: soft, hard or redesigned. The tiles for the redesigned one are
-read from `~/.local/share/s3-native/hd/ground.bin`. Its settings are in `~/.config/s3-native/s3-launcher.conf`, the output of the game in
-`~/.local/state/s3-native/s3-launcher.log`.
+Wähle beim ersten Start den Spielordner. Der Launcher sucht `s3play` in `target/release` (und in
+`target/<host triple>/release`; die neuere Fassung gilt); HD-Pakete im unter „Erweitert“ gewählten Ordner, dann in `S3_HD_DIR`, dann in
+`~/.local/share/s3-native/hd` und dessen Unterordnern. Gibt es mehrere Ordner mit Paketen, wechselt „Grafikpakete“ unter „Erweitert“
+zwischen ihnen. „HD-Boden“ wählt dort den Boden: weich, hart oder neu gestaltet. Die Kacheln für den neu gestalteten werden aus
+`~/.local/share/s3-native/hd/ground.bin` gelesen. Seine Einstellungen stehen in `~/.config/s3-native/s3-launcher.conf`, die Ausgabe des
+Spiels in `~/.local/state/s3-native/s3-launcher.log`.
 
-Without the window: `s3/launcher/s3-starten.sh [options of s3play] /path/to/the/game`. That script, which the launcher uses
-too, also looks for the bitmap font for the menus in an installed Proton. If there is none, `s3play` uses what it finds itself.
+Ohne das Fenster: `s3/launcher/s3-starten.sh [Optionen von s3play] /path/to/the/game`. Dieses Skript, das auch der Launcher verwendet,
+sucht außerdem die Rasterschrift für die Menüs in einem installierten Proton. Gibt es keine, nimmt `s3play`, was es selbst findet.
 
-| Variable | Meaning |
+| Variable | Bedeutung |
 |---|---|
-| `S3_LAUNCHER_SPIEL` | Game folder, if none is chosen |
-| `S3_LAUNCHER_PROGRAMM` | Another `s3play` |
-| `S3_LAUNCHER_STARTSKRIPT` | Another start script (for tests) |
-| `S3_HD_DIR` | Another folder with HD packs, if none is chosen |
-| `S3_HD_BODEN` | Another file with ground tiles |
-| `S4_BITMAP_FONT_DIR`, `S4_FONT` | Fonts, instead of the ones found |
+| `S3_LAUNCHER_SPIEL` | Spielordner, wenn keiner gewählt ist |
+| `S3_LAUNCHER_PROGRAMM` | Ein anderes `s3play` |
+| `S3_LAUNCHER_STARTSKRIPT` | Ein anderes Startskript (für Tests) |
+| `S3_HD_DIR` | Ein anderer Ordner mit HD-Paketen, wenn keiner gewählt ist |
+| `S3_HD_BODEN` | Eine andere Datei mit Bodenkacheln |
+| `S4_BITMAP_FONT_DIR`, `S4_FONT` | Schriften anstelle der gefundenen |
 
-Other `S3_*` and `S4_*` variables are not passed on to the game, because they could contradict the choice in the window.
+Andere Variablen `S3_*` und `S4_*` werden nicht an das Spiel weitergegeben, weil sie der Auswahl im Fenster widersprechen könnten.
 
 ## Tests
 
-None of them needs the game; `tests/attrappe.sh` takes its place.
+Keiner davon braucht das Spiel; `tests/attrappe.sh` nimmt seinen Platz ein.
 
 ```sh
-python3 s3/launcher/tests/test_kern.py           # settings, command, start script, supervision
-s3/launcher/tests/oberflaechentest.sh            # the window on an invisible screen; needs xvfb-run and dbus-run-session
-s3/launcher/tests/bedientest.sh                  # keyboard and accessible names; also needs xdotool and AT-SPI
+python3 s3/launcher/tests/test_kern.py           # Einstellungen, Befehl, Startskript, Überwachung
+s3/launcher/tests/oberflaechentest.sh            # das Fenster auf einem unsichtbaren Bildschirm; braucht xvfb-run und dbus-run-session
+s3/launcher/tests/bedientest.sh                  # Tastatur und barrierefreie Namen; braucht zusätzlich xdotool und AT-SPI
 ```
 
-## Limits
+## Grenzen
 
-- Not checked: a screen reader, other distributions, and the detection of a real crash of the game (only simulated ones).
-- The CI does not run these tests.
-- The pictures in `bilder/` were drawn for this project. They contain no graphics from the game.
+- Nicht geprüft: ein Screenreader, andere Distributionen und das Erkennen eines echten Absturzes des Spiels (nur nachgestellte).
+- Die CI führt diese Tests nicht aus.
+- Die Bilder in `bilder/` wurden für dieses Projekt gezeichnet. Sie enthalten keine Grafiken aus dem Spiel.

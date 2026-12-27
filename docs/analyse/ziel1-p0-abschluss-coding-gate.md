@@ -1,5 +1,7 @@
 # P0 – Abschlussmatrix und Coding-Gate für Ziel 1
 
+**Deutsch** · [English](ziel1-p0-abschluss-coding-gate.en.md)
+
 **Evidence-ID:** ZIEL1-P0-GATE-001
 
 > **Historische Einschätzung – Nachtrag 26.12.2026:** Dieses Dokument bewertet den Stand vom 23.12.2026 (Git-Stand `9231ad1`, Abschnitt 1). Die Aussagen „Coding-Gate nicht bestanden" und „Widescreen nicht implementiert" beziehen sich auf diesen Stand. Der optionale Widescreen-Pfad ist inzwischen **implementiert und laufzeitgeprüft** (in `fork/main` über PRs #7/#8): `s3/play/src/main.rs`, `s3/play/src/wide.rs`, `tools/lift_s3.sh`; Evidence und Grenzen in `EVIDENZREGISTER.md` → **S3-WIDE**. Details: Abschnitt 9 (Nachtrag). Die Matrix in Abschnitt 2 ist eine historische Momentaufnahme, keine Arbeitsliste.

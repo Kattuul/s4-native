@@ -1,117 +1,124 @@
-# Review of the implementation (specification side)
+# Prüfung der Implementierung (Spezifikationsseite)
 
-Reviewed commit `a42c14e` ("impl: add cipher and decompressor"), 2026-10-21.
+**Deutsch** · [English](REVIEW.en.md)
 
-## Process
-- `PROCESS-LOG.md` present: one session, lists the repository files read and states that nothing from the
-  prohibited sources was used. No `QUESTIONS.md` was needed.
-- Diff of the implementation commit: only `src/lib.rs` and `PROCESS-LOG.md` (no vectors, spec or tests touched).
-- No `unsafe`, no dependencies, no `unimplemented!` left.
+> Übersetzung. Maßgeblich ist das englische Original.
 
-## Behaviour
-- `cargo test`: all 7 tests pass (vectors, long key streams, chunking, involution, default helper, damaged input).
-- **Differential fuzzing against the reference implementation** (not available to the implementer): 370,400
-  decompressor cases (random byte strings, bit-flipped / truncated / wrong-length / trailing-junk variants of
-  every vector) and 20,000 random keys for the cipher. Every result is identical except for 22 cases whose
-  stream contains a rebuild with a class width above 32 bits, a corner the specification lists as unspecified
-  (section 2.8). No gap in the specified behaviour was found.
+Geprüft: Commit `a42c14e` („impl: add cipher and decompressor“), 2026-10-21.
 
-## Independence
-- Token similarity of the implementation with the reference code, after renaming identifiers: cipher 0.49,
-  decompressor 0.28. The cipher is high because the specification states its bit operations as formulas
-  (a primitive this small is determined by its formulas); the decompressor, which the specification describes
-  in prose and tables, is structurally different (bit-at-a-time reader, inline tables, different control flow).
+## Verfahren
+- `PROCESS-LOG.md` vorhanden: eine Sitzung, nennt die gelesenen Dateien des Repositorys und erklärt, dass nichts
+  aus den verbotenen Quellen verwendet wurde. Ein `QUESTIONS.md` war nicht nötig.
+- Diff des Implementierungs-Commits: nur `src/lib.rs` und `PROCESS-LOG.md` (Vektoren, Spezifikation und Tests unberührt).
+- Kein `unsafe`, keine Abhängigkeiten, kein `unimplemented!` übrig.
 
-## Notes
-- Slower than the reference (bit-at-a-time reading); irrelevant for the data sizes involved.
+## Verhalten
+- `cargo test`: alle 7 Tests bestehen (Vektoren, lange Schlüsselströme, Aufteilung in Stücke, Selbstumkehrung, Hilfsfunktion mit Standardschlüssel, beschädigte Eingaben).
+- **Differenzielles Fuzzing gegen die Referenzimplementierung** (dem Implementierer nicht zugänglich): 370.400
+  Fälle für den Entpacker (zufällige Bytefolgen sowie Varianten jedes Vektors mit gekippten Bits, gekürzt, mit
+  falscher Länge oder angehängtem Datenmüll) und 20.000 zufällige Schlüssel für die Chiffre. Jedes Ergebnis ist
+  gleich, außer in 22 Fällen, deren Strom einen Neuaufbau mit einer Klassenbreite über 32 Bit enthält, einen
+  Randfall, den die Spezifikation als nicht festgelegt aufführt (Abschnitt 2.8). Im festgelegten Verhalten wurde
+  keine Lücke gefunden.
 
----
+## Unabhängigkeit
+- Token-Ähnlichkeit der Implementierung mit dem Referenzcode nach Umbenennen der Bezeichner: Chiffre 0,49,
+  Entpacker 0,28. Der Wert der Chiffre ist hoch, weil die Spezifikation ihre Bitoperationen als Formeln angibt
+  (ein so kleiner Grundbaustein ist durch seine Formeln bestimmt); der Entpacker, den die Spezifikation in Worten
+  und Tabellen beschreibt, ist anders aufgebaut (Leser Bit für Bit, eingebettete Tabellen, anderer Kontrollfluss).
 
-# Review of batch 2 (commit `da1ac5d`)
-
-- Process: `PROCESS-LOG.md` second entry present; only `src/lib.rs` and the log changed; no questions raised.
-- `cargo test`: all tests pass (cipher 5, compress 2, format 1, texts 2, archive 3).
-- Differential fuzzing against the reference: 114,214 comparisons (header and index parsing of mutated vectors and
-  random bytes, entry numbers, string-table parsing, language fallbacks, archive parsing, entry reads and path
-  lookups on 2,758 mutated archives that still parsed). No differences.
+## Anmerkungen
+- Langsamer als die Referenz (Lesen Bit für Bit); bei den vorkommenden Datenmengen unerheblich.
 
 ---
 
-# Review of batch 3 (commit `1caecc9`)
+# Prüfung von Paket 2 (Commit `da1ac5d`)
 
-- Process: log entry present; only `src/lib.rs` and `PROCESS-LOG.md` changed; no questions raised (the log notes
-  that the first test run found a zero-length lookup boundary in the palette code, fixed from the vectors).
-- `cargo test`: everything passes (palette 2, png 1, sound 2, plus the earlier suites).
-- Differential fuzzing against the reference: 400,202 comparisons in total over the whole crate; the batch 3
-  part covers all 65,536 colours in each of three formats, extensions, random palette files and lookups
-  (including offsets below the header and huge lengths), 600 random images and 8 large ones for the PNG writer,
-  mutated WAV files (PCM and ADPCM variants) and mutated sound banks (`.snd` and `.sil` separately). No
-  differences.
-- Token similarity with the reference code (identifiers renamed): palette 0.66, png 0.33, sound 0.28. The
-  palette module is small and its public items (type names, fields, the colour-scaling formula) are fixed by the
-  specification and by the stubs, which explains the higher figure.
+- Verfahren: zweiter Eintrag in `PROCESS-LOG.md` vorhanden; nur `src/lib.rs` und das Protokoll geändert; keine Fragen gestellt.
+- `cargo test`: alle Tests bestehen (cipher 5, compress 2, format 1, texts 2, archive 3).
+- Differenzielles Fuzzing gegen die Referenz: 114.214 Vergleiche (Einlesen von Köpfen und Indizes aus veränderten
+  Vektoren und Zufallsbytes, Eintragsnummern, Einlesen von Texttabellen, Ersatzsprachen, Einlesen von Archiven,
+  Lesen von Einträgen und Pfadsuche in 2.758 veränderten Archiven, die sich noch einlesen ließen). Keine Unterschiede.
 
 ---
 
-# Review of batch 4 (commit `2fdc359`)
+# Prüfung von Paket 3 (Commit `1caecc9`)
 
-- Process: log entry present; only `src/lib.rs` and `PROCESS-LOG.md` changed; no questions raised. The log
-  says `cargo fmt --check` reported differences across the project and that formatting was left alone (fine).
-- `cargo test`: everything passes (dialogs 3, landscape 3 plus the earlier suites).
-- Differential fuzzing against the reference: 420,902 comparisons over the whole crate; the batch 4 part is
-  mutated dialog-set files and mutated landscape files (parse results, record positions, hardware pages).
-  No differences.
-- Token similarity with the reference code (identifiers renamed): dialogs 0.43, landscape 0.52. Both formats are
-  a short, fully determined walk over a table; the specification states the procedure step by step, so similar
-  control flow is expected.
-
----
-
-# Review of batch 5 (commit `b60d84e`)
-
-- Process: log entry present; only `src/lib.rs` and `PROCESS-LOG.md` changed; no questions raised.
-- `cargo test`: everything passes (map 4 plus the earlier suites).
-- Differential fuzzing against the reference: 434,702 comparisons over the whole crate; the batch 5 part is
-  mutated map files (parse, chunk positions, every chunk's decompressed data or error, `size`, the three record
-  lists, file checksum) and 3,000 random byte strings for the CRC. No differences.
-- Token similarity with the reference code (identifiers renamed): map 0.37.
+- Verfahren: Protokolleintrag vorhanden; nur `src/lib.rs` und `PROCESS-LOG.md` geändert; keine Fragen gestellt (das
+  Protokoll vermerkt, dass der erste Testlauf im Palettencode einen Grenzfall beim Zugriff mit Länge null fand, der
+  anhand der Vektoren behoben wurde).
+- `cargo test`: alles besteht (palette 2, png 1, sound 2, dazu die früheren Testreihen).
+- Differenzielles Fuzzing gegen die Referenz: insgesamt 400.202 Vergleiche über die ganze Crate; der Anteil von
+  Paket 3 umfasst alle 65.536 Farben in jedem der drei Formate, Dateiendungen, zufällige Palettendateien und
+  Zugriffe (auch mit Offsets unterhalb des Kopfes und riesigen Längen), 600 zufällige und 8 große Bilder für den
+  PNG-Schreiber, veränderte WAV-Dateien (Varianten mit PCM und ADPCM) und veränderte Klangbanken (`.snd` und `.sil`
+  getrennt). Keine Unterschiede.
+- Token-Ähnlichkeit mit dem Referenzcode (Bezeichner umbenannt): palette 0,66, png 0,33, sound 0,28. Das
+  Palettenmodul ist klein, und seine öffentlichen Bestandteile (Typnamen, Felder, die Formel zur Farbskalierung)
+  sind durch Spezifikation und Rümpfe vorgegeben; das erklärt den höheren Wert.
 
 ---
 
-# Review of batch 6 (commit `c21d2f7`)
+# Prüfung von Paket 4 (Commit `2fdc359`)
 
-- Process: log entry present; only `src/lib.rs` and `PROCESS-LOG.md` changed; no questions raised. The implementer
-  sandbox (a container) has no `git`, so the specification side made the `impl:` commit from the implementer's
-  working tree, unchanged. The log records that `git` was missing.
-- `cargo test`: everything passes (sprites 6 plus the earlier suites).
-- Differential fuzzing against the reference: 446,952 comparisons over the whole crate; the batch 6 part is
-  image headers at several positions, whole mutated sprite files (every image and pixel list, errors included)
-  and 4,000 random animation tables. No differences.
-- Token similarity with the reference code (identifiers renamed): sprites 0.50 (the run-length scan and decoder
-  are step-by-step procedures in the specification).
-
-# Coverage
-
-Batches 1 to 6 cover every module of the reference crate except the terrain colour tables (deliberately left
-out: they are data, not behaviour) and the small game-folder lookup helper.
+- Verfahren: Protokolleintrag vorhanden; nur `src/lib.rs` und `PROCESS-LOG.md` geändert; keine Fragen gestellt. Laut
+  Protokoll meldete `cargo fmt --check` Unterschiede im gesamten Projekt, und die Formatierung blieb unverändert (in Ordnung).
+- `cargo test`: alles besteht (dialogs 3, landscape 3, dazu die früheren Testreihen).
+- Differenzielles Fuzzing gegen die Referenz: 420.902 Vergleiche über die ganze Crate; der Anteil von Paket 4 sind
+  veränderte Dialogsatz- und Landschaftsdateien (Ergebnisse des Einlesens, Positionen der Datensätze, Hardware-Seiten).
+  Keine Unterschiede.
+- Token-Ähnlichkeit mit dem Referenzcode (Bezeichner umbenannt): dialogs 0,43, landscape 0,52. Beide Formate sind ein
+  kurzer, vollständig festgelegter Durchlauf durch eine Tabelle; die Spezifikation gibt den Ablauf Schritt für
+  Schritt an, ein ähnlicher Kontrollfluss ist daher zu erwarten.
 
 ---
 
-# Review of batch 7 (commit `d67f2ba`)
+# Prüfung von Paket 5 (Commit `b60d84e`)
 
-- Process: log entry present; only `src/lib.rs` and `PROCESS-LOG.md` changed; no questions raised. The implementer
-  committed by itself this time.
-- `cargo test`: everything passes (terrain 4, game_files 7 plus the earlier suites).
-- Differential fuzzing against the reference: 2,000,000 random tiles for the minimap colour and all 65,536
-  class pairs for `transition` agree with the reference (the vector files already cover them exhaustively for the
-  tested bit patterns); nothing differs. `GameFiles` is covered by its folder-building tests.
-- Token similarity with the reference code (identifiers renamed, number tables removed): terrain 0.65, game_files
-  0.58. Both are a few lines of arithmetic or lookups that the specification gives as formulas and steps, and the
-  tables are data copied from the vector file by design.
+- Verfahren: Protokolleintrag vorhanden; nur `src/lib.rs` und `PROCESS-LOG.md` geändert; keine Fragen gestellt.
+- `cargo test`: alles besteht (map 4, dazu die früheren Testreihen).
+- Differenzielles Fuzzing gegen die Referenz: 434.702 Vergleiche über die ganze Crate; der Anteil von Paket 5 sind
+  veränderte Kartendateien (Einlesen, Positionen der Blöcke, entpackte Daten oder Fehler jedes Blocks, `size`, die
+  drei Datensatzlisten, Prüfsumme der Datei) und 3.000 zufällige Bytefolgen für die CRC. Keine Unterschiede.
+- Token-Ähnlichkeit mit dem Referenzcode (Bezeichner umbenannt): map 0,37.
 
-# Final coverage
+---
 
-With batch 7 every module of the reference crate has a specification, vectors, tests and an independent
-implementation: cipher, decompressor, file header and index, string tables, archives, palettes, PNG writer, WAV
-decoder, sound banks, dialog sets, landscape textures, map files, sprite files and animation tables, terrain
-tables, game folder.
+# Prüfung von Paket 6 (Commit `c21d2f7`)
+
+- Verfahren: Protokolleintrag vorhanden; nur `src/lib.rs` und `PROCESS-LOG.md` geändert; keine Fragen gestellt. Die
+  Sandbox des Implementierers (ein Container) hat kein `git`, deshalb erstellte die Spezifikationsseite den Commit
+  `impl:` aus dessen Arbeitsverzeichnis, unverändert. Das Protokoll hält fest, dass `git` fehlte.
+- `cargo test`: alles besteht (sprites 6, dazu die früheren Testreihen).
+- Differenzielles Fuzzing gegen die Referenz: 446.952 Vergleiche über die ganze Crate; der Anteil von Paket 6 sind
+  Bildköpfe an mehreren Positionen, ganze veränderte Sprite-Dateien (jedes Bild und jede Pixelliste, Fehler
+  eingeschlossen) und 4.000 zufällige Animationstabellen. Keine Unterschiede.
+- Token-Ähnlichkeit mit dem Referenzcode (Bezeichner umbenannt): sprites 0,50 (Durchsuchen und Dekodieren der
+  Lauflängen sind in der Spezifikation Schritt für Schritt beschriebene Abläufe).
+
+# Abdeckung
+
+Die Pakete 1 bis 6 decken jedes Modul der Referenz-Crate ab, außer den Farbtabellen des Geländes (bewusst
+ausgelassen: Sie sind Daten, kein Verhalten) und der kleinen Hilfsfunktion zur Suche im Spielordner.
+
+---
+
+# Prüfung von Paket 7 (Commit `d67f2ba`)
+
+- Verfahren: Protokolleintrag vorhanden; nur `src/lib.rs` und `PROCESS-LOG.md` geändert; keine Fragen gestellt. Der
+  Implementierer hat diesmal selbst committet.
+- `cargo test`: alles besteht (terrain 4, game_files 7, dazu die früheren Testreihen).
+- Differenzielles Fuzzing gegen die Referenz: 2.000.000 zufällige Kacheln für die Farbe der Übersichtskarte und alle
+  65.536 Klassenpaare für `transition` stimmen mit der Referenz überein (die Vektordateien decken sie für die
+  geprüften Bitmuster bereits vollständig ab); nichts weicht ab. `GameFiles` ist durch seine Tests abgedeckt, die
+  Ordner anlegen.
+- Token-Ähnlichkeit mit dem Referenzcode (Bezeichner umbenannt, Zahlentabellen entfernt): terrain 0,65, game_files
+  0,58. Beide sind wenige Zeilen Rechnung oder Nachschlagen, die die Spezifikation als Formeln und Schritte angibt,
+  und die Tabellen sind absichtlich aus der Vektordatei übernommene Daten.
+
+# Endgültige Abdeckung
+
+Mit Paket 7 hat jedes Modul der Referenz-Crate eine Spezifikation, Vektoren, Tests und eine unabhängige
+Implementierung: Chiffre, Entpacker, Dateikopf und Index, Texttabellen, Archive, Paletten, PNG-Schreiber,
+WAV-Dekoder, Klangbanken, Dialogsätze, Landschaftstexturen, Kartendateien, Sprite-Dateien und Animationstabellen,
+Geländetabellen, Spielordner.
