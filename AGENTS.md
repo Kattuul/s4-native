@@ -1,4 +1,4 @@
-# Projektregeln
+# Projektregeln von Terra Renovata
 
 Diese Regeln gelten für Menschen und automatisierte Werkzeuge gleichermaßen. Sie sind ausdrücklich **LLM- und Harness-agnostisch** und setzen kein bestimmtes Sprachmodell, Produkt oder Ausführungssystem voraus.
 

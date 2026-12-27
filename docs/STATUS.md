@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-27. This page is about The Settlers III in this fork. What works for players is in the table of the
+Last updated 2026-12-27. This page is about Terra Renovata, that is The Settlers III. What works for players is in the table of the
 [README](../README.md#status), the evidence behind it in [EVIDENZREGISTER.md](../EVIDENZREGISTER.md) (German), the plan in
 [ROADMAP.md](../ROADMAP.md) (German).
 

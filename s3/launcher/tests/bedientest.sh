@@ -27,7 +27,7 @@ export S3_LAUNCHER_STARTSKRIPT="$HIER/attrappe.sh" S3_LAUNCHER_PROGRAMM="$HIER/a
 export S3_LAUNCHER_SPIEL="$T/spiel" ATTRAPPE_ZIEL="$T/ziel" ATTRAPPE_DAUER=1
 S3_LAUNCHER_EIGENES_FENSTER=1 HOME="$T" bash "$HIER/../s3-launcher.sh" 2>"$T/fehler" &
 PID=$!
-W="$(timeout 15 xdotool search --sync --onlyvisible --name 'Die Siedler III' | head -1)"
+W="$(timeout 15 xdotool search --sync --onlyvisible --name 'Terra Renovata' | head -1)"
 sleep 1
 xdotool windowfocus "$W"
 python3 -W ignore "$HIER/namen.py" "$PID" || fehler "zugängliche Namen"

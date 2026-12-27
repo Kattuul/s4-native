@@ -6,7 +6,7 @@ advice for your jurisdiction.
 ## Rights and purpose
 
 This project owns no rights to *The Settlers III* or *The Settlers IV* and claims none. The project
-exists to preserve the games. This fork is about The Settlers III: its maintainer legally bought *The Settlers III Ultimate
+exists to preserve the games. Terra Renovata is about The Settlers III: its maintainer legally bought *The Settlers III Ultimate
 Collection* from GOG.com and wants to keep playing it on current systems. The maintainer has no copy of The Settlers IV. The
 shared code under `s4/` comes from the original project, [rengare/s4-native](https://github.com/rengare/s4-native), whose author
 bought both games from GOG.com. The program for The Settlers IV is no longer in the tree; earlier versions of it remain in the
@@ -96,6 +96,6 @@ Screenshots of the game's art are not committed.
 
 ## Licence of this repository
 
-MIT (see `LICENSE`, which names the original author and the maintainer of this fork). It covers the files in this repository. It does not cover the game, the Rust
+MIT (see `LICENSE`, which names the original author and the maintainer of Terra Renovata). It covers the files in this repository. It does not cover the game, the Rust
 generated from your copy of it, or a binary built from that: those remain subject to the rights of the
 game's owners.

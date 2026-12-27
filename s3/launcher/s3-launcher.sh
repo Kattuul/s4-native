@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Öffnet den Launcher für Die Siedler III (GTK 4 und libadwaita).
+# Öffnet den Launcher von Terra Renovata für Die Siedler III (GTK 4 und libadwaita).
 set -euo pipefail
 SKRIPT="$(readlink -f "${BASH_SOURCE[0]}")"
 # In einem Distrobox- oder Toolbox-Container fehlt libadwaita meist, das Hauptsystem hat es.

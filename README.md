@@ -1,25 +1,27 @@
-# The Settlers III on Linux, natively
+# Terra Renovata
 
-This fork makes *The Settlers III Ultimate Collection* (GOG edition, version 1.60) run on current Linux systems without
-Wine or Proton, and adapts it to modern hardware: widescreen, monitors above 60 Hz, more comfortable mouse control.
-It plays the original game from **your own copy**; the game itself is not in this repository.
+**The Settlers III on Linux, natively.** Terra Renovata (Latin for "the renewed land") makes *The Settlers III Ultimate
+Collection* (GOG edition, version 1.60) run on current Linux systems without Wine or Proton, and adapts it to modern
+hardware: widescreen, monitors above 60 Hz, more comfortable mouse control. It plays the original game from **your own
+copy**; the game itself is not in this repository. Terra Renovata is an unofficial project, see
+[Legal status](#legal-status).
 
-*Auf Deutsch: Dieser Fork bringt **Die Siedler III** ohne Wine und Proton auf aktuelle Linux-Systeme und passt das Spiel
-an moderne Hardware an. Eine eigene, legal erworbene Kopie des Spiels (GOG) ist Voraussetzung. Die Siedler IV ist nicht
-Teil dieses Forks.*
+*Auf Deutsch: Terra Renovata („das erneuerte Land“) bringt **Die Siedler III** ohne Wine und Proton auf aktuelle
+Linux-Systeme und passt das Spiel an moderne Hardware an. Eine eigene, legal erworbene Kopie des Spiels (GOG) ist
+Voraussetzung. Die Siedler IV ist nicht Teil dieses Projekts.*
 
 > **You need your own copy of the game to build or run this.** The program is built *from* your copy's `S3.EXE` and plays
 > *with* its data. The game is sold, for example, [at GOG](https://www.gog.com/en/game/the_settlers_3_ultimate_collection).
 > See [Legal status](#legal-status).
 
-## Why is it called "s4-native"?
+## Why do "s4" and "s4-native" still appear?
 
-The project began as a port of *The Settlers IV*, and The Settlers III was added to it later. This repository is a fork
-that concentrates on The Settlers III, but keeps the name and the code it is built on:
+Terra Renovata grew out of `s4-native`, a port of *The Settlers IV* to which The Settlers III was added later. It
+concentrates on The Settlers III, but keeps the code it is built on. The repository itself is still called `s4-native`.
 
 - **The Settlers III needs the shared code.** The directories `s4/host`, `s4/x86` and `s4/x87` are named after the first
   game, but `s3play` runs on them too. They cannot simply be removed.
-- **The Settlers IV itself is not part of this fork.** Its maintainer neither plays nor owns it. The program for it, its
+- **The Settlers IV itself is not part of Terra Renovata.** Its maintainer neither plays nor owns it. The program for it, its
   launcher and its build scripts are no longer in the tree. If you want to play The Settlers IV, use
   [rengare/s4-native](https://github.com/rengare/s4-native), the original project.
 
@@ -27,7 +29,7 @@ that concentrates on The Settlers III, but keeps the name and the code it is bui
 
 You need:
 
-- Linux on x86-64 with Wayland or X11. The targets of this fork are Fedora Workstation and Bazzite DX; other
+- Linux on x86-64 with Wayland or X11. The targets are Fedora Workstation and Bazzite DX; other
   distributions may work.
 - Rust stable, through [rustup](https://rustup.rs)
 - SDL3 (Fedora: `sudo dnf install SDL3-devel`, Ubuntu/Debian: `sudo apt install libsdl3-0`)
@@ -46,7 +48,7 @@ target/<host triple>/release/s3play /path/to/the/s3/game
 After an update, run `tools/lift_s3.sh` again before you build. Back up the game's `Save/` folder before you try things
 out: the game saves into its own folder, and without `--slot-names` a click on a slot overwrites it without asking.
 
-## What this fork adds
+## What Terra Renovata adds
 
 | Option of `s3play` | What it does |
 |---|---|
@@ -71,10 +73,10 @@ libadwaita and PyGObject; see [s3/launcher/README.md](s3/launcher/README.md).
 | Widescreen (1072×600, 1280×720) | Works in single-player maps. Not checked: campaigns, multiplayer, movies |
 | Drawing at the monitor's rate | Measured at 75 Hz on a real monitor, and at 144 Hz only without a window. Not checked: a real monitor above 75 Hz |
 | Original 4:3 modes (640×480, 800×600, 1024×768) | Work, and stay available |
-| Campaign briefings, intro movie, LAN | Reported as working by the original project; not checked again in this fork |
+| Campaign briefings, intro movie, LAN | Reported as working by the original project; not checked again here |
 
 Not there yet: picture sizes above 1280×720 (it is scaled up to fill a WQHD or 4K screen), GPU rendering (the game draws
-on the CPU), online play and touch control. macOS and Windows are not targets of this fork. The plan is in
+on the CPU), online play and touch control. macOS and Windows are not targets. The plan is in
 [ROADMAP.md](ROADMAP.md), the evidence behind claims in [EVIDENZREGISTER.md](EVIDENZREGISTER.md) (both in German).
 
 ## How it works
@@ -106,7 +108,7 @@ For The Settlers III:
 - [s3/README.md](s3/README.md): building, options, LAN, debugging
 - [s3/launcher/README.md](s3/launcher/README.md): the launcher
 - [ROADMAP.md](ROADMAP.md) and [EVIDENZREGISTER.md](EVIDENZREGISTER.md): goals and evidence (German)
-- [PRODUCT.md](PRODUCT.md): who this fork is for and what it aims at
+- [PRODUCT.md](PRODUCT.md): who Terra Renovata is for and what it aims at
 - [docs/ziel1-resolution-registry.md](docs/ziel1-resolution-registry.md),
   [docs/ziel1-directdraw-scrollmode.md](docs/ziel1-directdraw-scrollmode.md),
   [docs/ziel2-eingabe-bestandsaufnahme.md](docs/ziel2-eingabe-bestandsaufnahme.md): analysis of the game (German)
@@ -120,9 +122,9 @@ How it works inside, begun by the original project: [ARCHITECTURE](docs/ARCHITEC
 ## Origin and credits
 
 The lifter, the runtime, the host layer and the first version of `s3play` come from
-[rengare/s4-native](https://github.com/rengare/s4-native). This repository was forked from
+[rengare/s4-native](https://github.com/rengare/s4-native). Terra Renovata was forked from
 [RouHim/s4-native](https://github.com/RouHim/s4-native), itself a fork of rengare's project. Its program and launcher for
-The Settlers IV are not part of this repository any more. Without this work there would be no fork for The Settlers III.
+The Settlers IV are not part of this repository any more. Without this work there would be no Terra Renovata.
 
 ## Legal status
 

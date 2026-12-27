@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-This file describes the product of this fork: The Settlers III on Linux.
+This file describes Terra Renovata: The Settlers III on Linux.
 
 ## Platform
 
@@ -53,6 +53,7 @@ writable: the game saves into its `Save/` folder. Settings the game keeps in the
 
 ## Brand Commitments
 
+The project is called Terra Renovata, "the renewed land". "The Settlers III" only describes the game it is for.
 The original's look and character are preserved. Artwork made for this project must be original; no game art, logos,
 textures or interface graphics may be copied into the repository. *The Settlers* is a trademark of its owners, and the
 project must not look like an official product.
@@ -61,7 +62,7 @@ project must not look like an official product.
 
 - [EVIDENZREGISTER.md](EVIDENZREGISTER.md) (German) records what was tested, how, and where the limits are.
 - [s3/README.md](s3/README.md) describes every option and its known limits.
-- The Settlers IV is not part of this fork: the maintainer has no copy of it, and its program has been removed. The shared
+- The Settlers IV is not part of Terra Renovata: the maintainer has no copy of it, and its program has been removed. The shared
   code under `s4/` stays because `s3play` runs on it; only The Settlers III is tested.
 
 ## Product Principles
@@ -80,4 +81,6 @@ Tests operate it by keyboard and read its accessible names; it has not been trie
 
 ## Open Decisions
 
-- Whether the repository keeps the name `s4-native`.
+- Whether and when the GitHub repository `s4-native` is renamed to match, and leaves the fork network.
+- Whether the folders named `s3-native` in the home directory are renamed. They hold settings and HD packs, so that needs a
+  migration.

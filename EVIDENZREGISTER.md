@@ -1,4 +1,4 @@
-# Evidenzregister
+# Evidenzregister von Terra Renovata
 
 Dieses Register ist ausdrücklich **LLM- und Harness-agnostisch**. Es hängt weder von einem bestimmten Sprachmodell noch von einem bestimmten Automatisierungs- oder Ausführungssystem ab; entscheidend sind nachvollziehbare Quellen, Beobachtungen und Reproduktion.
 
@@ -58,6 +58,8 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 **Technischer Zusammenhang:** Der Launcher liegt in `s3/launcher` (Python, GTK 4, libadwaita). `kern.py` setzt aus der Auswahl die Optionen von `s3play` zusammen und lässt Kombinationen weg, die `s3play` ablehnt (HD mit Kantenfilter oder ganzzahliger Skalierung). `s3-starten.sh` sucht `s3play` in `target/` und eine Rasterschrift in einem vorhandenen Proton. Weil `s3play` nach einem abgefangenen Fehler im Spielcode mit Code 0 endet, liest der Launcher zusätzlich das Protokoll. Angeboten werden nur vorhandene Optionen.
 
 **Evidenz (24.12.2026, Bazzite, Python 3.15, GTK 4.24, libadwaita 1.10):** Aus einem frischen Klon, mit einer Attrappe statt des Spiels: 28/28 Tests in `tests/test_kern.py` und 15/15 in `tests/test_oberflaeche.py` bestanden. `tests/bedientest.sh` bediente das Fenster nur mit der Tastatur, las über AT-SPI die richtige Auswahl und fand kein Bedienelement ohne Namen. **Stufe: bestätigt für diese Tests.** Von Hand hat der Maintainer „Original“ und „HD“ mit dem echten Spiel gestartet, beides lief. Das war die lokale Fassung vor der Übernahme, mit anderem Startskript und anderen Suchorten. Die Fassung aus diesem Repository hat er danach ebenfalls von Hand getestet und auf Anhieb keine Fehler gefunden. **Stufe: lokal beobachtet.**
+
+**Nachtrag (27.12.2026, Ubuntu-25.10-Container, Attrappe statt Spiel):** Nach dem neuen Namen „Terra Renovata“ in Fenstertitel und Kopfbild bestanden 34/34 Kerntests, 18/18 Oberflächentests und der Tastaturtest. Suchorte, Einstellungsdatei und Anwendungskennung sind unverändert. **Stufe: bestätigt für diese Tests**, mit echtem Spiel nicht geprüft.
 
 **Grenzen:** Mit der Fassung in diesem Repository ist nur ein Spielstart belegt (HD, 1280×720), „Original“ und 4:3 noch nicht. Im getesteten Klon lag kein gebautes `s3play`; die Suche in `target/` ist nur mit der Attrappe geprüft. Nicht geprüft: Screenreader, ein echter Absturz (nur nachgestellte), andere Distributionen, ältere Versionen von GTK und libadwaita. Die CI führt die Tests des Launchers nicht aus.
 
