@@ -87,7 +87,7 @@ own time file is kept). Menus, briefings and loading screens without a map stay 
 objects and shadows are drawn from larger graphics you make beforehand from your own copy, and the ground is smoothed.
 Texts are drawn with letters of twice the size in the place of the game's (`s4/host/src/sharptext.rs`; `--hd-text doubled`
 or `S3_HD_TEXT=doubled` turns that off). In the panel on the left they keep clear of its frame and of the preview of a
-building, which gets a little smaller where there is no room (`s3/play/src/room.rs`); panel and menus are only doubled.
+building, which gets a little smaller where there is no room (`s3/play/src/room.rs`); panel and menus are only enlarged.
 The game itself draws and computes as before; the window puts the larger picture together (`s3/play/src/hd.rs`).
 Scroll Lock or the menu key switches between the original and the large graphics while playing, with Shift between smooth
 and hard ground (and your own, see below); `--hd-ground soft|hard|eigen` (or `S3_HD_GROUND`) sets the ground at the start. It cannot be combined with
@@ -116,7 +116,7 @@ That writes 26 files, 1.9 GB, to `~/.local/share/s3-native/hd` (`--out`; the gam
 about 1.5 hours with a Radeon RX Vega and 16 threads. While it runs it needs up to 0.5 GB more. It can be stopped and started
 again. `--files 10,11,12,13` makes only the ones named: 10 to 13 are the Romans, 20 to 23 the Egyptians, 30 to 33 the
 Asians, 40 to 43 the Amazons (the last of each four are the buildings). Without packs, or where one is missing, the
-game's own graphics are doubled, and the terminal says so. The packs are the game's graphics in another form: do not
+game's own graphics are enlarged, and the terminal says so. The packs are the game's graphics in another form: do not
 share them.
 
 With `--hd-seasons` (or `S3_HD_SEASONS=1`; off by default) the graphics can follow the seasons: the packs of the

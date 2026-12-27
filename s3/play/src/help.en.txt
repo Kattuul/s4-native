@@ -27,14 +27,12 @@ usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|107
                 that declare factor 3 (format S3HD0002); a pack of another factor is not used — never is a 2× pack
                 read as a native 3× one — and the game's own graphic is enlarged instead. Packs of 3× motifs do not
                 exist yet except for a small local proof set; the general 3× export pipeline is a later work package.
-  --hd-ground   soft|hard|eigen: the map's ground with --hd, smoothed (default with packs), doubled, or drawn anew
+  --hd-ground   soft|hard|eigen: the map's ground with --hd, smoothed (default with packs), enlarged, or drawn anew
                 from your own tiles (S3_HD_BODEN=<file>, see s3/README.en.md; env S3_HD_GROUND)
   --hd-text     sharp|doubled: texts with --hd in the factor's resolution (default) or enlarged (env S3_HD_TEXT)
   --hd-seasons  with --hd: season graphics; the packs in S3_HD_DIR/<season>/ (spring, summer, autumn, winter)
                 come first, then the packs without a season, then the game's own graphic, enlarged (default off;
                 env S3_HD_SEASONS=1). Only packs whose declared factor matches --hd-factor apply.
-                The season follows the game's clock (S3_HD_SEASON_YEAR: clock units per year) or is fixed
-                (S3_HD_SEASON=<season>). In the G0 loading cases the clock starts at 0, so spring; see S3-CLOCK for limits.
                 The season follows the game's clock (S3_HD_SEASON_YEAR: clock units per year) or is fixed
                 (S3_HD_SEASON=<season>). In the G0 loading cases the clock starts at 0, so spring; see S3-CLOCK for limits.
   --lang        auto|de|en: the language of these messages and of what --slot-names adds to the save menu, German or English

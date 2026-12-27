@@ -1031,7 +1031,7 @@ impl App {
                         out.extend_from_slice(&[p[0], p[1], p[2]]);
                     }
                     let _ = std::fs::write(format!("{path}.{i}.ppm"), out);
-                    // With --hd also the picture put together from it: with texts of twice the size, and with doubled ones.
+                    // With --hd also the picture put together from it: with texts in the factor's size, and with plainly enlarged ones.
                     if let (Some(hd), true) = (&mut self.hd, std::env::var_os("S3_HD_DUMP").is_some()) {
                         for (name, texts) in [("large", &self.texts[..]), ("doubled", &[])] {
                             let big = hd.apply(f, self.scene, texts, None);
@@ -1510,7 +1510,7 @@ fn main() {
         std::process::exit(2)
     });
     let sharp_text = match hd_text.as_deref().map(|t| t.trim().to_ascii_lowercase()).as_deref() {
-        // S3_HD_CHECK compares with the game's picture, doubled.
+        // S3_HD_CHECK compares with the game's picture, enlarged by the factor.
         None | Some("sharp") => !std::env::var("S3_HD_CHECK").is_ok_and(|v| v == "1"),
         Some("doubled") => false,
         Some(o) => {

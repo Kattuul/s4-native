@@ -193,7 +193,7 @@ impl Packs {
             say!("hd: große Grafiken aus {}", "hd: large graphics from {}", dir.display());
             return Packs { dir: Some(dir), factor, season, files: HashMap::new() };
         }
-        say!("hd: keine großen Grafiken in {}; stattdessen werden die des Spiels verdoppelt.", "hd: no large graphics in {}; the game's own are doubled instead.", dir.display());
+        say!("hd: keine großen Grafiken in {}; stattdessen werden die des Spiels vergrößert.", "hd: no large graphics in {}; the game's own are enlarged instead.", dir.display());
         say!("hd: So entstehen sie aus deiner Kopie des Spiels: tools/hd/make_packs.py <Spielordner> (siehe s3/README.md)", "hd: make them from your copy of the game: tools/hd/make_packs.py <game folder> (see s3/README.en.md)");
         if seasons {
             say!("hd: Pakete je Jahreszeit liegen in den Unterordnern spring, summer, autumn, winter (tools/hd/make_packs.py --season)", "hd: season packs lie in its subfolders spring, summer, autumn, winter (tools/hd/make_packs.py --season)");
@@ -402,8 +402,24 @@ pub mod tests {
 
     #[test]
     fn no_folder_means_no_packs() {
-        let mut p = Packs::open(PathBuf::from("/nonexistent/hd"), 2);
-        assert!(p.is_empty() && p.find(10, 1, 100).is_none());
+        for factor in [2, 3] {
+            let mut p = Packs::open(PathBuf::from("/nonexistent/hd"), factor);
+            assert!(p.is_empty() && p.find(10, 1, 100).is_none(), "factor {factor}");
+        }
+    }
+
+    /// An existing folder without packs takes the same fallback path (the "no large graphics" notice)
+    /// at every factor; the game's own graphic is enlarged by that factor, never read from a pack.
+    #[test]
+    fn an_empty_folder_falls_back_at_every_factor() {
+        let dir = std::env::temp_dir().join(format!("s3hd-empty-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for factor in [2, 3] {
+            let mut p = Packs::open(dir.clone(), factor);
+            assert!(p.is_empty(), "factor {factor}");
+            assert!(p.find(10, 1, 200).is_none(), "factor {factor}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A pack with one picture of one pixel of this colour, at offset 200 (the tests use it with file 10).

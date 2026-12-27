@@ -29,7 +29,7 @@ Aufruf: s3play [Spielordner] [--resolution auto|keep|640x480|800x600|1024x768|10
                 ein 2×-Paket wird niemals still als natives 3× gelesen —, stattdessen gilt die Grafik des Spiels,
                 vergrößert. 3×-Motivpakete gibt es bisher nicht außer einem kleinen lokalen Beweisdatensatz; die
                 allgemeine 3×-Exportpipeline ist ein späteres Arbeitspaket.
-  --hd-ground   soft|hard|eigen: Boden der Karte mit --hd, geglättet (Vorgabe mit Paketen), verdoppelt oder neu gezeichnet
+  --hd-ground   soft|hard|eigen: Boden der Karte mit --hd, geglättet (Vorgabe mit Paketen), vergrößert oder neu gezeichnet
                 aus eigenen Kacheln (S3_HD_BODEN=<Datei>, siehe s3/README.md; Variable S3_HD_GROUND)
   --hd-text     sharp|doubled: Texte mit --hd in der Auflösung des Faktors (Vorgabe) oder vergrößert (Variable S3_HD_TEXT)
   --hd-seasons  mit --hd: Grafiken nach Jahreszeit; zuerst gelten die Pakete in S3_HD_DIR/<Jahreszeit>/ (spring, summer, autumn,

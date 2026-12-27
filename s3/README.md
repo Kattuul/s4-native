@@ -91,7 +91,7 @@ Ladebildschirme ohne Karte bleiben, wie das Spiel sie gezeichnet hat. `S3_DAY_NI
 und Schatten werden aus größeren Grafiken gezeichnet, die du vorher aus deiner eigenen Kopie erzeugst, und der Boden wird geglättet.
 Texte werden anstelle der Buchstaben des Spiels mit doppelt so großen gezeichnet (`s4/host/src/sharptext.rs`; `--hd-text doubled`
 oder `S3_HD_TEXT=doubled` schaltet das ab). In der Leiste links halten sie Abstand zu deren Rahmen und zur Vorschau eines
-Gebäudes, die etwas kleiner wird, wo kein Platz ist (`s3/play/src/room.rs`); Leiste und Menüs werden nur verdoppelt.
+Gebäudes, die etwas kleiner wird, wo kein Platz ist (`s3/play/src/room.rs`); Leiste und Menüs werden nur vergrößert.
 Das Spiel selbst zeichnet und rechnet wie zuvor; das Fenster setzt das größere Bild zusammen (`s3/play/src/hd.rs`).
 Rollen oder die Menütaste wechselt während des Spiels zwischen den originalen und den großen Grafiken, mit Umschalt zwischen glattem
 und hartem Boden (und deinem eigenen, siehe unten); `--hd-ground soft|hard|eigen` (oder `S3_HD_GROUND`) legt den Boden beim Start fest. Nicht
@@ -120,7 +120,7 @@ Das schreibt 26 Dateien, 1,9 GB, nach `~/.local/share/s3-native/hd` (`--out`; da
 mit einer Radeon RX Vega und 16 Threads etwa 1,5 Stunden. Während es läuft, braucht es bis zu 0,5 GB mehr. Es lässt sich anhalten und
 wieder starten. `--files 10,11,12,13` erzeugt nur die genannten: 10 bis 13 sind die Römer, 20 bis 23 die Ägypter, 30 bis 33 die
 Asiaten, 40 bis 43 die Amazonen (die jeweils letzte der vier enthält die Gebäude). Ohne Pakete, oder wo eines fehlt, werden die
-Grafiken des Spiels verdoppelt, und das Terminal meldet das. Die Pakete sind die Grafiken des Spiels in anderer Form: Gib sie
+Grafiken des Spiels vergrößert, und das Terminal meldet das. Die Pakete sind die Grafiken des Spiels in anderer Form: Gib sie
 nicht weiter.
 
 Mit `--hd-seasons` (oder `S3_HD_SEASONS=1`; standardmäßig aus) können die Grafiken den Jahreszeiten folgen: Die Pakete der

@@ -144,7 +144,7 @@ static CORNERS: AtomicBool = AtomicBool::new(false);
 /// Starts the taking of scenes; false if this is not the S3.EXE whose addresses are known.
 pub fn enable(exe: &[u8]) -> bool {
     if crate::slotnames::sha256_hex(exe) != crate::slotmenu::EXE_SHA256 {
-        say!("hd: andere Fassung der S3.EXE, das Bild wird nur verdoppelt", "hd: unknown EXE, the picture is only doubled");
+        say!("hd: andere Fassung der S3.EXE, das Bild wird nur vergrößert", "hd: unknown EXE, the picture is only enlarged");
         return false;
     }
     LARGE.store(true, Relaxed);
@@ -367,7 +367,7 @@ fn copy(c: &Cpu, to: &mut Vec<u16>, bytes: usize) {
     to.extend(c.mem.view(c.mem.r32(c.ebx + 0xa4), bytes).chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])));
 }
 
-/// Says why a picture is only doubled, the first few times.
+/// Says why a picture is only enlarged, the first few times.
 fn refused(why: &str) {
     static SAID: AtomicU32 = AtomicU32::new(0);
     if SAID.fetch_add(1, Relaxed) < 5 {
@@ -493,7 +493,7 @@ pub fn on_hook(c: &mut Cpu, addr: u32) {
     }
 }
 
-/// How the ground is enlarged: every pixel four times, smoothed (Catmull-Rom), or drawn anew from its corners (`boden.rs`).
+/// How the ground is enlarged: every pixel `factor` times in each direction, smoothed (Catmull-Rom), or drawn anew from its corners (`boden.rs`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Ground {
     Hard,
@@ -613,7 +613,7 @@ pub struct Composer {
     large: Vec<Option<Arc<Large>>>,
     expand: Vec<u32>,
     threads: usize,
-    /// S3_HD_CHECK=1: no large graphics, and every picture is compared with the game's, doubled.
+    /// S3_HD_CHECK=1: no large graphics, and every picture is compared with the game's, enlarged by the factor.
     check: bool,
     /// S3_HD_TRACE=1: times, and the graphics that no pack has.
     trace: bool,
@@ -861,7 +861,7 @@ impl Composer {
         self.factor
     }
 
-    /// Between the large graphics and the game's picture, doubled.
+    /// Between the large graphics and the game's picture, enlarged by the factor.
     pub fn toggle(&mut self) {
         SHARP.store(!self.sharp(), Relaxed);
         eprintln!("hd: {}", crate::on_off(self.sharp()));
@@ -904,7 +904,7 @@ impl Composer {
         self.large.clear();
     }
 
-    /// The game's frame `f`, which shows the scene `id` (0: none) and `texts`, in twice the size; `out` is a frame to reuse.
+    /// The game's frame `f`, which shows the scene `id` (0: none) and `texts`, in the factor's size; `out` is a frame to reuse.
     pub fn apply(&mut self, f: &Frame, id: u64, texts: &[Placed], out: Option<Frame>) -> Frame {
         self.follow_season();
         let t = std::time::Instant::now();
