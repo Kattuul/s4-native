@@ -387,6 +387,33 @@ fn sample(m: &s4_x86::Mem, b: &Buffer, frame: u32, ch: u32) -> f32 {
     }
 }
 
+/// Mixes one playing secondary buffer into a single output chunk.
+fn mix_buffer(m: &s4_x86::Mem, b: &mut Buffer, acc: &mut [f32]) {
+    let total = b.size / b.frame_bytes();
+    let step = if b.freq != 0 { b.freq } else { b.rate } as f64 / MIX_RATE as f64;
+    let (g, pan) = (gain(b.volume), b.pan);
+    let (gl, gr) = (g * if pan > 0 { gain(-pan) } else { 1.0 }, g * if pan < 0 { gain(pan) } else { 1.0 });
+    for i in 0..CHUNK {
+        let idx = b.fpos as u32;
+        if idx >= total {
+            if b.looping {
+                b.fpos -= total as f64;
+                continue;
+            }
+            b.playing = false;
+            b.fpos = 0.0;
+            break;
+        }
+        let frac = (b.fpos - idx as f64) as f32;
+        let next_idx = if idx + 1 < total { idx + 1 } else if b.looping { 0 } else { idx };
+        let l = sample(m, b, idx, 0) * (1.0 - frac) + sample(m, b, next_idx, 0) * frac;
+        let r = if b.channels > 1 { sample(m, b, idx, 1) * (1.0 - frac) + sample(m, b, next_idx, 1) * frac } else { l };
+        acc[i * 2] += l * gl;
+        acc[i * 2 + 1] += r * gr;
+        b.fpos += step;
+    }
+}
+
 fn mixer() {
     let mut sink = crate::miles::open_output(MIX_RATE);
     let m = crate::PROCESS.get().expect("no process").mem;
@@ -396,29 +423,7 @@ fn mixer() {
         acc.iter_mut().for_each(|x| *x = 0.0);
         with(|bufs| {
             for b in bufs.values_mut().filter(|b| b.playing && !b.primary && b.size > 0) {
-                let total = b.size / b.frame_bytes();
-                let step = if b.freq != 0 { b.freq } else { b.rate } as f64 / MIX_RATE as f64;
-                let (g, pan) = (gain(b.volume), b.pan);
-                let (gl, gr) = (g * if pan > 0 { gain(-pan) } else { 1.0 }, g * if pan < 0 { gain(pan) } else { 1.0 });
-                for i in 0..CHUNK {
-                    let idx = b.fpos as u32;
-                    if idx >= total {
-                        if b.looping {
-                            b.fpos -= total as f64;
-                            continue;
-                        }
-                        b.playing = false;
-                        b.fpos = total as f64;
-                        break;
-                    }
-                    let frac = (b.fpos - idx as f64) as f32;
-                    let next_idx = if idx + 1 < total { idx + 1 } else if b.looping { 0 } else { idx };
-                    let l = sample(&m, b, idx, 0) * (1.0 - frac) + sample(&m, b, next_idx, 0) * frac;
-                    let r = if b.channels > 1 { sample(&m, b, idx, 1) * (1.0 - frac) + sample(&m, b, next_idx, 1) * frac } else { l };
-                    acc[i * 2] += l * gl;
-                    acc[i * 2 + 1] += r * gr;
-                    b.fpos += step;
-                }
+                mix_buffer(&m, b, &mut acc);
             }
         });
         mix_music(&mut acc);
@@ -471,5 +476,67 @@ fn mix_music(acc: &mut [f32]) {
     };
     if ended {
         crate::cdaudio::track_ended();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn buffer(frames: usize, looping: bool) -> Buffer {
+        Buffer {
+            ptr: 0, size: (frames * 2) as u32, primary: false,
+            channels: 1, rate: MIX_RATE, bits: 16,
+            playing: true, looping, fpos: 0.0, volume: 0, pan: 0, freq: 0,
+        }
+    }
+
+    #[test]
+    fn completed_sound_can_be_played_again() {
+        let pcm = [1000i16, -1000, 500];
+        let mem = s4_x86::Mem { base: pcm.as_ptr() as usize };
+        let mut b = buffer(pcm.len(), false);
+        let mut acc = [0.0; CHUNK * 2];
+        for _ in 0..2 {
+            b.playing = true; // Play starts at the current cursor.
+            acc.fill(0.0);
+            mix_buffer(&mem, &mut b, &mut acc);
+            assert_eq!(acc[..6], [1000.0, 1000.0, -1000.0, -1000.0, 500.0, 500.0]);
+            assert!(acc[6..].iter().all(|&s| s == 0.0));
+            assert!(!b.playing);
+            assert_eq!(b.cursor(), 0);
+        }
+    }
+
+    #[test]
+    fn unfinished_sound_keeps_its_position() {
+        let pcm = [1000i16; CHUNK + 1];
+        let mem = s4_x86::Mem { base: pcm.as_ptr() as usize };
+        let mut b = buffer(pcm.len(), false);
+        let mut acc = [0.0; CHUNK * 2];
+        mix_buffer(&mem, &mut b, &mut acc);
+        assert!(b.playing);
+        assert_eq!(b.cursor(), (CHUNK * 2) as u32);
+        acc.fill(0.0);
+        mix_buffer(&mem, &mut b, &mut acc);
+        assert_eq!(acc[..2], [1000.0, 1000.0]);
+        assert!(acc[2..].iter().all(|&s| s == 0.0));
+        assert!(!b.playing);
+        assert_eq!(b.cursor(), 0);
+    }
+
+    #[test]
+    fn looping_sound_remains_playing() {
+        let pcm = [1000i16; 3];
+        let mem = s4_x86::Mem { base: pcm.as_ptr() as usize };
+        let mut b = buffer(pcm.len(), true);
+        let mut acc = [0.0; CHUNK * 2];
+        mix_buffer(&mem, &mut b, &mut acc);
+        assert!(b.playing);
+        assert!(acc[6..].iter().any(|&s| s != 0.0));
+        acc.fill(0.0);
+        mix_buffer(&mem, &mut b, &mut acc);
+        assert!(b.playing);
+        assert!(acc.iter().any(|&s| s != 0.0));
     }
 }
