@@ -974,9 +974,15 @@ impl Boden {
             if anders.len() > 12000 {
                 alles = true
             } else {
-                // weiter draußen liegt nichts Gezeichnetes
+                // Änderungen weiter draußen werden übergangen. Was dort noch gespeichert ist, gilt deshalb nicht mehr
                 let (rx, ry) = (RAND * TW as i32, RAND * TH as i32);
                 let feld = [self.ur.0 - rx - TW as i32, self.ur.1 - ry - TH as i32, self.ur.0 + w as i32 + rx + TW as i32, self.ur.1 + h as i32 + ry + TH as i32];
+                for o in &mut self.wer {
+                    *o = o.filter(|&(x, y)| {
+                        let (x, y) = (x * TW as i32, y * TH as i32);
+                        x >= feld[0] && y >= feld[1] && x + TW as i32 <= feld[2] && y + TH as i32 <= feld[3]
+                    })
+                }
                 for (a, b, klein) in anders {
                     let (x, y) = (16 * (b + k.kam.0) - 8 * (a + k.kam.1), 9 * (a + k.kam.1));
                     let (x0, x1) = (s * (x - WX), s * (x + WX));
@@ -1499,6 +1505,41 @@ pub(crate) mod tests {
             let n: Vec<_> = (0..B * H).filter(|&i| ab(alt[i], neu[i]) > 1).map(|i| (i % B, i / B)).collect();
             assert!(n.is_empty(), "Runde {runde}: {} Punkte, {:?}", n.len(), &n[..n.len().min(5)]);
         }
+    }
+
+    /// Ändert sich der Boden außerhalb des Bildes, darf beim Zurückscrollen nichts Altes erscheinen.
+    #[test]
+    fn aenderung_ausserhalb_des_bildes_bleibt_nicht_alt() {
+        let kacheln = kacheln(2);
+        let mut schlecht = vec![];
+        for (dx, dy) in [(4, 0), (8, 0), (11, 0), (14, 0), (-8, 0), (-11, 0), (0, 8), (0, 12), (0, -8), (0, -12), (6, 6), (11, 11)] {
+            for (i, j) in [(8, 8), (8, 20), (20, 12), (24, 24), (30, 20), (16, 30)] {
+                let mut b = Boden::neu(&kacheln, 2).unwrap();
+                let ruhe = |b: &mut Boden, k: &Karte| (0..30).for_each(|_| b.stelle(k, B, H, 3));
+                let bau = |kam: (i32, i32), neu: bool| {
+                    let mut k = karte(kam, (0, 0), |_, _| 0x10);
+                    let (a, c) = (i + 60 - kam.1, j + 40 - kam.0);
+                    if neu && a >= 0 && c >= 0 && a < NA as i32 && c < NB as i32 {
+                        k.e[a as usize + c as usize * NA] = Ecke { h: 9.0, l: 90.0, t: 0x30 }
+                    }
+                    k
+                };
+                let (da, weg) = ((40, 60), (40 + dx, 60 + dy));
+                ruhe(&mut b, &bau(da, false));
+                ruhe(&mut b, &bau(weg, false));
+                ruhe(&mut b, &bau(weg, true));
+                ruhe(&mut b, &bau(da, true));
+                let mut neu = Boden::neu(&kacheln, 2).unwrap();
+                neu.stelle(&bau(da, true), B, H, 3);
+                let (alt, neu) = (bild(&b), bild(&neu));
+                let ab = |p: u32, q: u32| (0..3).map(|c| (p >> (8 * c) & 255).abs_diff(q >> (8 * c) & 255)).max().unwrap();
+                let n = alt.iter().zip(&neu).filter(|(p, q)| ab(**p, **q) > 1).count();
+                if n > 0 {
+                    schlecht.push(((dx, dy), (i, j), n))
+                }
+            }
+        }
+        assert!(schlecht.is_empty(), "{schlecht:?}");
     }
 
     /// Ein Kartensprung zeichnet erst grob: lückenlos, nah am scharfen Bild und nach wenigen Bildern ganz scharf. Ohne Bewegung bleibt alles sofort scharf.
