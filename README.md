@@ -133,6 +133,7 @@ Für Die Siedler III:
 - [docs/designrichtlinie-grafik.md](docs/designrichtlinie-grafik.md): Regeln für neu gestaltete Grafiken
 - [docs/BUILDING.md](docs/BUILDING.md): Voraussetzungen, Bauen, Problembehebung
 - [docs/LEGAL.md](docs/LEGAL.md): was das Repository enthält und was nicht
+- [CONTRIBUTING.md](CONTRIBUTING.md): verbindliche Regeln für Beiträge
 - [AGENTS.md](AGENTS.md): Projektregeln für Menschen und Werkzeuge
 
 Wie es im Inneren funktioniert, begonnen vom ursprünglichen Projekt: [ARCHITECTURE](docs/ARCHITECTURE.md),

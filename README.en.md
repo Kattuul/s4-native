@@ -131,6 +131,7 @@ For The Settlers III:
 - [docs/designrichtlinie-grafik.md](docs/designrichtlinie-grafik.en.md): rules for redesigned graphics
 - [docs/BUILDING.md](docs/BUILDING.en.md): requirements, building, troubleshooting
 - [docs/LEGAL.md](docs/LEGAL.en.md): what the repository contains and what it does not
+- [CONTRIBUTING.md](CONTRIBUTING.en.md): binding rules for contributions
 - [AGENTS.md](AGENTS.en.md): project rules for people and tools
 
 How it works inside, begun by the original project: [ARCHITECTURE](docs/ARCHITECTURE.en.md), [RUNNING](docs/RUNNING.en.md)
