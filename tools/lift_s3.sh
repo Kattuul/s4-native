@@ -33,6 +33,8 @@ grid_fields=(
   62f43c=c65c0 62f44b=c66c0 642cdc=c65c0 642ceb=c66c0 642d02=c66d8
 )
 grid=(--add-const "1e780:$(IFS=,; echo "${grid_fields[*]}")")
+# The effect's colour field is indexed in dwords; shift its index by 0x1e780 / 4.
+grid+=(--add-const "79e0:4b3347=31a49")
 # The save menu's list of slots: rows from one slot to the next, and the row the list ends at (7, 0x5a; s3/play/src/slotmenu.rs).
 slots=(--imm-from 0x4c24bb:0x7ff1001c --imm-from 0x4c24be:0x7ff10020)
 # Naming the save slots: s3play looks in at these instructions (s3/play/src/slotmenu.rs; nothing happens without --slot-names).

@@ -176,7 +176,20 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 - Automatisiert geprüft: `cargo test -p s4-host dsound::tests` 3/3 bestanden; `cargo test -p s4-host` 20/20 bestanden (17 vorhandene und 3 neue Tests). Die neuen Tests verwenden künstliche PCM-Werte und prüfen wiederholtes Abspielen desselben Puffers samt Cursor und Ausgabewerten, den Erhalt der Position eines noch nicht beendeten Puffers über eine Blockgrenze hinweg sowie das Fortsetzen einer Schleife.
 - Gegenprobe: In einem isolierten Rust-Testlauf mit derselben Mixerfunktion und `Mem` schlugen mit der alten Cursor-Zuweisung 2/3 Tests fehl; mit der Korrektur bestanden 3/3. **Stufe: bestätigt für diese Tests und den isolierten Vergleich.**
 
-**Grenzen:** Der manuelle Spieltest betraf den Release-Build mit der Cursor-Korrektur vor der testbarkeitsbedingten Auslagerung. Der vollständige Host-Unit-Test erfolgte danach; keine allgemeine Audio-Abnahme (weitere Spiele, Geräte, Langzeitbetrieb, alle Audioformate, explizites Stoppen und alle Schleifengrenzen). Die Unit-Tests rufen den Mixer direkt auf, nicht die DirectSound-COM-Schnittstelle oder SDL3. Der Sollzustand der Schleifenlogik wurde nicht umfassend untersucht. Die fehlende Abrissanimation ist weiterhin offen.
+**Grenzen:** Der manuelle Spieltest betraf den Release-Build mit der Cursor-Korrektur vor der testbarkeitsbedingten Auslagerung. Der vollständige Host-Unit-Test erfolgte danach; keine allgemeine Audio-Abnahme (weitere Spiele, Geräte, Langzeitbetrieb, alle Audioformate, explizites Stoppen und alle Schleifengrenzen). Die Unit-Tests rufen den Mixer direkt auf, nicht die DirectSound-COM-Schnittstelle oder SDL3. Der Sollzustand der Schleifenlogik wurde nicht umfassend untersucht. Die fehlende Abrissanimation war zum Zeitpunkt dieses Tests noch offen (siehe S3-DEMOLITION-EFFECTS).
+
+### S3-DEMOLITION-EFFECTS
+
+**Technischer Zusammenhang:** Bei der Erweiterung des sichtbaren Kartenrasters um 0x1e780 Bytes wurde eine skalierte Speicherreferenz an 0x4b3347 nicht angepasst. Das Farbfeld eines Effekts wird dort über einen DWORD-Index adressiert. Die Konstante muss daher um 0x79e0 (0x1e780 / 4) erhöht werden. `tools/lift_s3.sh` berücksichtigt nun auch diese Referenz. Die Originaldatei bleibt unverändert.
+
+**Evidenz (01.01.2027, Fedora 45, GOG-Fassung):**
+- Manuelle Referenz: Abrissanimationen waren unter Wine sichtbar, im nativen Build mit und ohne HD jedoch nicht.
+- Lokale Diagnose: In 174 Szenen waren Abrisseffekte vorhanden, ihre Grafikreferenzen fehlten jedoch in der Zeichenliste. Vor der Korrektur wurden bei 869 untersuchten Eintragungen ausschließlich Nullreferenzen beobachtet.
+- Experimentelle Korrektur: 274 gültige Abrissgrafik-Einträge mit allen 16 Animationsframes wurden beobachtet. Ein Spiel konnte mit sichtbaren Abrissanimationen beendet werden.
+- Automatisiert: `cargo test -p lift` bestand 17/17 Tests, einschließlich des neuen synthetischen Tests für die Anpassung eines DWORD-Indexes.
+- Manuelle Regression: Regulärer Release-Build auf Basis von `bbab5d8`, OpenGL, 1280x720 mit HD und 120 Hz sowie 1024x768 ohne HD und 60 Hz. Abrissanimationen und wiederholte Soundeffekte funktionierten; der Speichern-/Laden-Test war erfolgreich.
+
+**Grenzen:** Der Unit-Test prüft die technische Offset-Anpassung mit synthetischen Instruktionen, nicht die Spielanimation. Andere Spielversionen und Renderer wurden nicht getestet. Zuvor beobachtete rote Grafikartefakte traten in den abschließenden Spieltests nicht erneut auf; ein ursächlicher Zusammenhang ist nicht nachgewiesen. Lokale Diagnosedaten und generierter Code werden nicht veröffentlicht.
 
 ### S3-HD
 

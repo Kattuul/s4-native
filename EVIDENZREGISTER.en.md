@@ -176,7 +176,20 @@ The publication state follows solely from the Git history and remotes, not from 
 - Automated tests: `cargo test -p s4-host dsound::tests` 3/3 passed; `cargo test -p s4-host` 20/20 passed (17 existing and 3 new tests). The new tests use synthetic PCM values and check repeated playback of the same buffer including its cursor and output values, retention of the position of an unfinished buffer across a chunk boundary, and continued looping.
 - Negative control: In an isolated Rust test run using the same mixer function and `Mem`, 2/3 tests failed with the old cursor assignment; 3/3 passed with the correction. **Level: confirmed for these tests and the isolated comparison.**
 
-**Limits:** The manual play test used the release build with the cursor correction before the extraction for testability. The full host unit test was run after extraction; no general audio acceptance (other games, devices, long-running sessions, all audio formats, explicit stopping and all loop boundaries). The unit tests call the mixer directly, not the DirectSound COM interface or SDL3. Correct looping behaviour was not comprehensively examined. The missing demolition animation remains open.
+**Limits:** The manual play test used the release build with the cursor correction before the extraction for testability. The full host unit test was run after extraction; no general audio acceptance (other games, devices, long-running sessions, all audio formats, explicit stopping and all loop boundaries). The unit tests call the mixer directly, not the DirectSound COM interface or SDL3. Correct looping behaviour was not comprehensively examined. The missing demolition animation remained open at the time of this test (see S3-DEMOLITION-EFFECTS).
+
+### S3-DEMOLITION-EFFECTS
+
+**Technical context:** When the visible map grid was expanded by 0x1e780 bytes, a scaled memory reference at 0x4b3347 was not adjusted. The effect colour field is addressed through a DWORD index. The constant must therefore be increased by 0x79e0 (0x1e780 / 4). `tools/lift_s3.sh` now also adjusts this reference. The original executable remains unchanged.
+
+**Evidence (2027-01-01, Fedora 45, GOG edition):**
+- Manual reference: Demolition animations were visible under Wine but missing in the native build, with and without HD.
+- Local diagnostics: Demolition effects existed in 174 scenes, but their graphic references were absent from the drawing list. Before the correction, all 869 inspected insertions used null references.
+- Experimental correction: 274 valid demolition graphic entries covering all 16 animation frames were observed. A game was completed with visible demolition animations.
+- Automated: `cargo test -p lift` passed 17/17 tests, including the new synthetic DWORD index adjustment test.
+- Manual regression: Regular release build based on `bbab5d8`, OpenGL, 1280x720 with HD at 120 Hz and 1024x768 without HD at 60 Hz. Demolition animations and repeated sound effects worked; the save/load test succeeded.
+
+**Limits:** The unit test covers the technical offset adjustment using synthetic instructions, not the game animation. Other game versions and renderers were not tested. Previously observed red graphical artifacts did not recur in the final play tests; a causal relationship has not been established. Local diagnostic data and generated code are not published.
 
 ### S3-HD
 
