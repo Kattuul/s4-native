@@ -66,6 +66,14 @@ Ein eigener Vulkan-Pfad mit Geräte-/Surface-Auswahl und ein produktiver GPU-Spi
 
 5. **Datenpfad optimieren:** GPU-Zwischenergebnisse möglichst ohne CPU-Readback und vermeidbare Vollbild-Uploads zwischen den Passes halten. Upload, Präsentation und Abschluss der GPU-Arbeit Ende-zu-Ende messen; die vorhandenen 4K-Upload-Messungen zeigen die relevante Flaschenhalsstelle.
 
+**Offener Punkt: HD-Bild ohne Umweg über eine größere Zwischengröße (01.01.2027).** Mit `--hd` setzt die CPU das Bild immer im ganzzahligen Faktor 2 oder 3 zusammen, auch wenn die Ausgabe kleiner ist. Bei der Stufe `1080p` entstehen so 2560×1440 Bildpunkte, die danach auf 1920×1080 verkleinert werden; direkt in der Ausgabegröße wären es rund 44 % weniger.
+
+- *Kosten heute:* Das Zusammensetzen dauert bei `1080p` etwa so lange wie bei `wqhd`, im Median 4,8 und 4,4 ms (Einzelläufe). Das Verkleinern selbst fällt auf der CPU-Seite kaum auf; die GPU-Zeit ist nicht erfasst (`S3-PRESET`). Der mögliche Gewinn ist noch nicht gemessen.
+- *Bevorzugter Weg:* Die HD-Komposition im Rahmen der Arbeitspakete 2 bis 5 auf die GPU verlagern und dort direkt in der Ausgabegröße zeichnen. Das hilft jeder Stufe und vermeidet zugleich den Upload des fertigen Vollbilds.
+- *Alternative:* Ein CPU-Faktor 1,5 mit eigenen Grafikpaketen. Er hilft nur `1080p` und ist erst sinnvoll, wenn diese Stufe in großen Siedlungen nachweislich zu langsam ist.
+- *Vorarbeiten:* [PR 36](https://github.com/Kattuul/terra-renovata/pull/36) enthält die Renderer-Auswahl samt Vulkan und SDL_GPU, die Aufstellung, welche Stufe auf CPU oder GPU läuft (`S3-RENDERER-GPU`), die Abnahmematrix (`S3-RENDERER-ACCEPT`), die Messgrundlage (`docs/messgrundlage-4k.md`) und `tools/fsr1probe` als Beispiel für eigene GPU-Passes. Sie verlagern die Komposition noch nicht auf die GPU. Ihre Messungen zeigen außerdem, dass der Upload eines 4K-Bilds über SDLs Vulkan-Renderer im Median 53,6 ms CPU-Zeit kostet (`docs/abnahme-4k.md`); `--renderer vulkan` allein löst den Punkt also nicht.
+- *Erledigt, wenn:* für `1080p` kein größeres Zwischenbild mehr entsteht, der Bildvergleich mit dem heutigen Ergebnis keine sichtbaren Nähte oder Lagefehler zeigt und die Ende-zu-Ende-Zeit in einer großen Siedlung vorher und nachher gemessen ist.
+
 **Abnahme:** Für jedes Inkrement gelten folgende Kriterien:
 
 - Ausdrückliche Auswahl und unveränderter Softwarepfad mit Fallback.

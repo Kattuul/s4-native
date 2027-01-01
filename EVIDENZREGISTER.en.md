@@ -420,12 +420,14 @@ The following evidence and its limits apply to the first version, which darkened
 
 | Preset | Monitor (gamescope) | Output | Median | p95 | p99 |
 |---|---|---|---|---|---|
-| `original` | 2560×1440 | 1024×768 | 5.02 | 5.57 | 6.65 |
-| `1080p` | 2560×1440 | 1920×1080 | 5.83 | 6.81 | 7.54 |
+| `original` | 2560×1440 | 1920×1440 | 5.02 | 5.57 | 6.65 |
+| `1080p` | 1920×1080 | 1920×1080 | 5.97 | 6.95 | 7.96 |
+| `1080p` | 2560×1440 | 2560×1440 (switch without effect) | 5.83 | 6.81 | 7.54 |
 | `wqhd` | 2560×1440 | 2560×1440 | 5.70 | 6.65 | 7.64 |
 | `4k` | 2560×1440 | 2560×1440 (capped) | 5.65 | 6.20 | 6.71 |
 | `4k` | 3840×2160 | 3840×2160 | 5.65 | 6.26 | 7.07 |
 
+- *Composition:* median `compose_ms` of 4.77 (`1080p` at 1920×1080), 4.41 (`wqhd`) and 3.93 ms (`original`). Like `wqhd`, `1080p` composes 2560×1440 pixels. On the 2560×1440 gamescope monitor SDL reported the 1920×1080 mode, but the window stayed at 2560×1440; only the run on the 1920×1080 monitor really reduces the picture.
 - *Picture:* screenshots of all four presets in Xvfb (renderer software, local, not checked in): `1080p`, `wqhd` and `4k` show the same map section, undistorted.
 
 **Limits:** single runs without repetition, a small settlement without scrolling; `total_ms` does not include GPU completion. 3840×2160 is synthetic, no 4K monitor. Switching a real monitor to 1920×1080 or 4:3 in full screen was not checked by hand. At factor 2, `4k` is an enlarged picture, not a native detail level.

@@ -66,6 +66,14 @@ A dedicated Vulkan path with device/surface selection and a productive GPU game 
 
 5. **Optimise the data path:** Keep GPU intermediate results between passes without CPU read-back and avoidable full-frame uploads wherever possible. Measure upload, presentation and GPU completion end to end; the existing 4K upload measurements identify the relevant bottleneck.
 
+**Open item: HD picture without the detour through a larger intermediate size (2027-01-01).** With `--hd` the CPU always puts the picture together at the integer factor 2 or 3, even if the output is smaller. The `1080p` preset therefore produces 2560×1440 pixels, which are then reduced to 1920×1080; drawing directly at the output size would take about 44 % fewer.
+
+- *Cost today:* Composition takes about as long for `1080p` as for `wqhd`, with medians of 4.8 and 4.4 ms (single runs). The reduction itself is hardly noticeable on the CPU side; GPU time is not captured (`S3-PRESET`). The possible gain has not been measured yet.
+- *Preferred route:* Move the HD composition to the GPU as part of work packages 2 to 5 and draw directly at the output size there. This helps every preset and also avoids uploading the finished full picture.
+- *Alternative:* A CPU factor of 1.5 with its own graphics packs. It only helps `1080p` and only makes sense once that preset is shown to be too slow in large settlements.
+- *Groundwork:* [PR 36](https://github.com/Kattuul/terra-renovata/pull/36) contains the renderer selection including Vulkan and SDL_GPU, the inventory of which stage runs on the CPU or GPU (`S3-RENDERER-GPU`), the acceptance matrix (`S3-RENDERER-ACCEPT`), the measurement baseline (`docs/messgrundlage-4k.en.md`) and `tools/fsr1probe` as an example of custom GPU passes. It does not move the composition to the GPU yet. Its measurements also show that uploading a 4K picture through SDL's Vulkan renderer costs a median of 53.6 ms of CPU time (`docs/abnahme-4k.en.md`); `--renderer vulkan` alone therefore does not solve this item.
+- *Done when:* `1080p` no longer needs a larger intermediate picture, the image comparison with today's result shows no visible seams or misplacements, and the end-to-end time in a large settlement has been measured before and after.
+
 **Acceptance:** Every increment must meet the following criteria:
 
 - Explicit selection and an unchanged software path with fallback.

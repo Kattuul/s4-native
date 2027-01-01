@@ -420,12 +420,14 @@ Die folgende Evidenz und ihre Grenzen gelten der ersten Fassung, die das ganze B
 
 | Stufe | Monitor (gamescope) | Ausgabe | Median | p95 | p99 |
 |---|---|---|---|---|---|
-| `original` | 2560×1440 | 1024×768 | 5,02 | 5,57 | 6,65 |
-| `1080p` | 2560×1440 | 1920×1080 | 5,83 | 6,81 | 7,54 |
+| `original` | 2560×1440 | 1920×1440 | 5,02 | 5,57 | 6,65 |
+| `1080p` | 1920×1080 | 1920×1080 | 5,97 | 6,95 | 7,96 |
+| `1080p` | 2560×1440 | 2560×1440 (Umschalten ohne Wirkung) | 5,83 | 6,81 | 7,54 |
 | `wqhd` | 2560×1440 | 2560×1440 | 5,70 | 6,65 | 7,64 |
 | `4k` | 2560×1440 | 2560×1440 (begrenzt) | 5,65 | 6,20 | 6,71 |
 | `4k` | 3840×2160 | 3840×2160 | 5,65 | 6,26 | 7,07 |
 
+- *Zusammensetzen:* `compose_ms` im Median 4,77 (`1080p` bei 1920×1080), 4,41 (`wqhd`) und 3,93 ms (`original`). `1080p` setzt wie `wqhd` 2560×1440 Bildpunkte zusammen. Auf dem gamescope-Monitor mit 2560×1440 meldete SDL zwar den Modus 1920×1080, das Fenster blieb aber bei 2560×1440; nur der Lauf auf dem 1920×1080-Monitor verkleinert das Bild wirklich.
 - *Bild:* Bildschirmfotos aller vier Stufen im Xvfb (Renderer software, lokal, nicht eingecheckt): `1080p`, `wqhd` und `4k` zeigen denselben Kartenausschnitt, unverzerrt.
 
 **Grenzen:** Einzelläufe ohne Wiederholung, kleine Siedlung ohne Scrollen; `total_ms` enthält keine GPU-Fertigstellung. 3840×2160 ist synthetisch, kein 4K-Monitor. Das Umschalten eines echten Monitors auf 1920×1080 oder 4:3 im Vollbild wurde nicht von Hand geprüft. Mit Faktor 2 ist `4k` ein vergrößertes Bild, keine native Detailstufe.
