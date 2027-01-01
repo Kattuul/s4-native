@@ -839,8 +839,10 @@ fn strecke(gitter: &[u32], gn: &[u32], c: Recht, aus: &mut [u32], nass: &mut Vec
 const GROB: usize = 4;
 const GW: usize = TW / GROB + 1;
 const GH: usize = TH / GROB + 1;
-/// So viele Punkte je Bild entstehen bei bewegter Karte sofort scharf. Fehlt mehr, wird alles Fehlende erst grob gezeichnet und mit dieser Menge je Bild nachgezogen.
-const SCHARF: i32 = 120_000;
+/// So viele Punkte je Bild entstehen bei bewegter Karte sofort scharf. Fehlt mehr, wird alles Fehlende erst grob gezeichnet und nachgezogen.
+const SCHARF: i32 = 60_000;
+/// So viele Punkte je Bild zieht das Spiel höchstens nach; mehr kostet in großen Siedlungen die Bildrate
+const NACH: i32 = 40_000;
 const TW: usize = 64;
 const TH: usize = 48;
 /// So viele Stücke ringsum bleiben gespeichert, für den Weg zurück; so viele Stücke je Bild holen wartende Lichtschritte nach
@@ -1071,7 +1073,7 @@ impl Boden {
                 self.fein[i] = n
             }
         }
-        let mut platz = SCHARF - if grob { punkte / GROB as i32 } else { punkte };
+        let mut platz = NACH - if grob { punkte / GROB as i32 } else { punkte };
         // dann Grobes scharf nachziehen, die Bildmitte zuerst
         self.offen = false;
         let mitte = (ux + w as i32 / 2, uy + h as i32 / 2);
@@ -1515,7 +1517,7 @@ pub(crate) mod tests {
         while b.offen {
             b.stelle(&k, B, H, 3);
             n += 1;
-            assert!(n <= (B * H) as i32 / SCHARF + 2);
+            assert!(n <= (B * H) as i32 / NACH + 2);
         }
         let mut neu = Boden::neu(&kacheln, 2).unwrap();
         neu.stelle(&k, B, H, 3);
