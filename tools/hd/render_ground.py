@@ -108,26 +108,29 @@ def splitter(seed, n, sx=1.0, w=0.0, X=x, Y=y):
     return (d1, d2, k)
 # h: heights, C: linear colours
 if art == 'fels':
-    # flat scree of many small sharp pieces; drawn by colour, hardly by relief
-    X = x + 0.8 * rausch(1, 6, 40, 1.0)
-    Y = y + 0.8 * rausch(2, 6, 40, 1.0)
+    # grown rock: flat slabs in slanting layers with dark joints, fine cracks on them; warm grey-brown, little change of colour
+    X = x + 2.2 * rausch(1, 3, 20, 1.3)
+    Y = y + 1.8 * rausch(2, 3, 20, 1.3)
     q = np.random.default_rng(4)
-    d1, d2, k = splitter(3, 1500, 1.7, 18, X, Y)
+    d1, d2, k = splitter(3, 900, 2.3, -14, X, Y)
     e = d2 - d1
-    D1, D2, g_ = splitter(13, 170, 1.8, 24, X + 2 * rausch(21, 8, 60, 0.8), Y + 2 * rausch(22, 8, 60, 0.8))
+    D1, D2, g_ = splitter(13, 120, 2.5, -14, X + 1.5 * rausch(21, 8, 60, 0.8), Y + 1.5 * rausch(22, 8, 60, 0.8))
     E = D2 - D1
-    st = q.uniform(-1, 1, 1500)[k]
-    gr = q.uniform(-1, 1, 170)[g_]
-    kip = q.uniform(-0.16, 0.16, (1500, 2))[k]
-    px = np.random.default_rng(3).uniform(0, K, (1500, 2))[k]
-    h = 0.34 * st + 0.42 * gr + kip[..., 0] * ((x - px[..., 0] + K / 2) % K - K / 2) + kip[..., 1] * ((y - px[..., 1] + K / 2) % K - K / 2) + 0.28 * rausch(6, 5, 40, 1.2) + 0.1 * rau - 0.4 * np.exp(-e / 0.35) - 0.35 * np.exp(-E / 0.6)
-    t = 0.5 + 0.17 * st + 0.11 * gr + 0.09 * rausch(8, 3, 14, 1.1) + 0.07 * rausch(9, 60, 300, 0.3)
-    C = verlauf(t, [(50, 50, 46), (82, 82, 74), (112, 111, 100), (150, 147, 132)])
-    z = q.uniform(0, 1, 1500)[k]
-    C = np.where((z < 0.15)[..., None], C * 0.45 + 0.55 * lin((92, 104, 126)) * (0.7 + 0.6 * t)[..., None], C)
-    C = np.where((z > 0.91)[..., None], C * 0.45 + 0.55 * lin((112, 88, 56)) * (0.7 + 0.6 * t)[..., None], C)
-    moos = (rausch(10, 2, 12, 1.2) + 0.75 * q.uniform(-1, 1, 1500)[k] + 0.2 * rau > 0.85) * 0.62
-    C = C * (1 - moos[..., None]) + lin((84, 90, 38)) * (0.7 + 0.6 * t)[..., None] * moos[..., None]
+    st = q.uniform(-1, 1, 900)[k]
+    gr = q.uniform(-1, 1, 120)[g_]
+    b = rausch(6, 4, 40, 1.1, -14, 2.6)
+    gro = rausch(8, 2, 8, 1.2, -14, 1.6)
+    fu = np.exp(-(E / 0.75) ** 2) * g(rausch(15, 2, 10, 1.0) + 0.9, 0, 1.2)
+    fe = np.exp(-(e / 0.38) ** 2) * g(rausch(16, 3, 20, 1.0) + 0.5, 0, 1.3)
+    h = 0.2 * st + 0.4 * gr + 0.34 * b + 0.35 * gro + 0.09 * rau - 0.55 * fu - 0.28 * fe
+    t = 0.52 + 0.07 * st + 0.08 * gr + 0.09 * b + 0.09 * gro + 0.06 * rausch(9, 60, 300, 0.3)
+    C = verlauf(t, [(52, 47, 41), (88, 80, 69), (122, 111, 96), (158, 146, 126)])
+    z = q.uniform(0, 1, 120)[g_]
+    C = np.where((z < 0.22)[..., None], C * 0.72 + 0.28 * lin((104, 106, 108)) * (0.6 + 0.8 * t)[..., None], C)
+    C = np.where((z > 0.84)[..., None], C * 0.75 + 0.25 * lin((128, 92, 62)) * (0.6 + 0.8 * t)[..., None], C)
+    C = C * (1 - 0.62 * fu - 0.38 * fe).clip(0, 1)[..., None]
+    moos = g(rausch(10, 3, 16, 1.2) + 0.25 * rau, 1.15, 1.7) * 0.35
+    C = C * (1 - moos[..., None]) + lin((84, 88, 42)) * (0.7 + 0.6 * t)[..., None] * moos[..., None]
 elif art == 'weg':
     # trodden path: almost even, fine grain, small stones
     h = 0.16 * rausch(1, 4, 14, 1.2) + 0.12 * rausch(2, 20, 90, 0.9) + 0.07 * rau
@@ -159,9 +162,16 @@ elif art == 'wasser':
     h = 0.62 * rausch(1, 3, 14, 1.1, 20, 1.9) + 0.12 * rausch(2, 10, 30, 1.0, -15, 1.8)
     C = np.ones((N, N, 3)) * lin((60, 108, 150))
 elif art == 'schlamm':
-    h = 0.9 * rausch(1, 3, 16, 1.4) + 0.45 * rausch(2, 14, 70, 1.0) + 0.1 * rau
-    h = np.maximum(h, -0.55 + 0.02 * rau)
-    C = verlauf(0.5 + 0.22 * h + 0.08 * rausch(5, 30, 200, 0.3), [(34, 26, 16), (58, 46, 26), (82, 68, 36), (104, 92, 48)])
+    # thick mud: soft streaks drawn by colour, hardly any relief, with bare wet patches between
+    b = rausch(1, 3, 18, 1.1, -12, 2.0)
+    f = rausch(2, 20, 110, 0.6, -8, 1.6)
+    n = g(rausch(3, 3, 22, 1.1, -8, 2.2) + 0.15 * f, 0.75, 1.35)
+    h = 0.26 * b + 0.11 * f + 0.05 * rau
+    h = h * (1 - n) - 0.35 * n
+    C = verlauf(0.5 + 0.16 * b + 0.1 * f + 0.05 * rausch(5, 60, 300, 0.3), [(44, 28, 14), (72, 48, 24), (100, 70, 34), (128, 94, 50)])
+    t = np.clip(0.45 + 0.2 * rausch(6, 10, 60, 0.8, 0, 3.0), 0, 1)[..., None]
+    n = 0.7 * n[..., None]
+    C = C * (1 - n) + n * (lin((36, 26, 18)) * (1 - t) + lin((98, 88, 72)) * t)
 elif art == 'wueste':
     # fine, dense, broken ripples, almost level; drawn by colour
     ph = 1.1 * rausch(1, 2, 9, 1.3) + 0.35 * rausch(2, 8, 26, 1.0)
