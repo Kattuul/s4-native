@@ -246,6 +246,26 @@ fn umkreis(f: &Feld, a: f32, b: f32) -> Um {
 fn bach(t: u8) -> bool {
     (0x60..=0x63).contains(&t)
 }
+/// Lage einer Bachecke gegenüber ihrem Gitterpunkt: zur Hälfte zwischen ihre Nachbarn gerückt, das nimmt dem Lauf das Zickzack des Gitters
+#[inline(never)]
+fn bachlage(k: &Karte, i: i32, j: i32) -> (f32, f32) {
+    let t = |i: i32, j: i32| k.e(i.clamp(0, NA as i32 - 1) as usize, j.clamp(0, k.nb as i32 - 1) as usize).t;
+    let (mut x, mut y, mut n) = (0, 0, 0);
+    for (ni, nj) in NACHBARN {
+        let t = t(i + ni, j + nj);
+        if bach(t) {
+            x += 16 * nj - 8 * ni;
+            y += 9 * ni;
+            n += 1
+        } else if t < 8 {
+            return (0.0, 0.0);
+        }
+    }
+    if n < 2 {
+        return (0.0, 0.0);
+    }
+    (0.5 * x as f32 / n as f32, 0.5 * y as f32 / n as f32)
+}
 #[inline(always)]
 fn licht(f: &Feld, a: f32, b: f32) -> f32 {
     let u = umkreis(f, a, b);
@@ -283,6 +303,7 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
     let mut saum = 1.0f32;
     let mut korn = [0.0f32; 4];
     let mut nahe = 99.0f32;
+    let mut mu = 0.0f32;
     // Rand der Stoffe verwackeln, dann Anteile
     let r1 = q.r(tx * 0.35, ty * 0.5);
     let r2 = q.r(tx * 0.045 + 31.0, ty * 0.06 + 7.0);
@@ -326,12 +347,15 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
                     }
                     let (i, j, dx, dy, t) = (um.i0 + n as i32, um.j0[n] + c as i32, um.dx[c][n], um.dy[n], arten[n][c] as u8);
                     if bach(t) {
+                        let (ax, ay) = bachlage(k, i, j);
+                        let (dx, dy) = (dx + ax, dy + ay);
                         // Bachbett: Abstand zur Verbindungslinie benachbarter Bachecken; der Untergrund kommt von den übrigen Ecken
                         for (ni, nj) in [(0, 1), (1, 0), (1, 1), (0, -1), (-1, 0), (-1, -1)] {
                             let n = hole(i + ni, j + nj).t;
                             if bach(n) || n < 8 {
-                                let (vx, vy) = ((16 * nj - 8 * ni) as f32, (9 * ni) as f32);
-                                let u = (-(dx * vx + dy * vy) / (vx * vx + vy * vy)).clamp(0.0, 1.0);
+                                let (bx, by) = if bach(n) { bachlage(k, i + ni, j + nj) } else { (0.0, 0.0) };
+                                let (vx, vy) = ((16 * nj - 8 * ni) as f32 + bx - ax, (9 * ni) as f32 + by - ay);
+                                let u = (-(dx * vx + dy * vy) / (vx * vx + vy * vy).max(1.0)).clamp(0.0, 1.0);
                                 let (ox, oy) = (dx + u * vx, dy + u * vy);
                                 let r = lang(ox, oy);
                                 if r < rinne {
@@ -345,7 +369,7 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
                                         }
                                     };
                                     let (p0, p1) = (p(i, j), p(i + ni, j + nj));
-                                    let len = lang(vx, vy);
+                                    let len = lang(vx, vy).max(1.0);
                                     let p1 = if n < 8 { p0 - len } else { p1 };
                                     let ab = if p1 < p0 { 1.0 } else { -1.0 };
                                     fluss = (p0.is_finite() && p1.is_finite()).then(|| (p0 + u * (p1 - p0), (ox * vy - oy * vx) / len * ab))
@@ -410,14 +434,15 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
             saum = 1.0 - 0.30 * (1.0 - glatt((rd - 0.5).abs(), 0.2, 1.3)) * glatt(r3[1] + 0.6 * r4[1], -0.35, 0.25) * frei;
         }
         if let Some((r, oy)) = loch {
-            let n = (1.0 - glatt(r + 0.22 * r3[2] + 0.12 * r1[3], 0.72, 1.12)) * (1.0 - w[WA]);
+            mu = 1.0;
+            let n = (1.0 - glatt(r + 0.30 * r3[2] + 0.16 * r1[3] + 0.42 * r4[1] + 0.22 * r4[2], 0.50, 1.02)) * (1.0 - w[WA]);
             for m in 0..WA {
                 w[m] *= 1.0 - n
             }
             w[WA] *= 1.0 - n;
             w[1] += 0.3 * n;
             w[2] += 0.7 * n;
-            mulde = 1.0 - n * (0.26 + 0.44 * glatt(-oy - 0.15 * r1[2] - 0.12 * r3[1], 0.10, 0.34))
+            mulde = 1.0 - n * (0.12 + 0.30 * glatt(-oy - 0.15 * r1[2] - 0.20 * r3[1], -0.15, 0.60))
                 + 0.10 * (n * (1.0 - n) * 4.0) * glatt(oy, 0.3, 0.8);
         }
         // Abstand zum Wasser braucht nur der Sand; Wurzel erst am Schluss, das ändert den Wert nicht
@@ -497,6 +522,13 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
                 };
                 let mut h = w[m] / land + 0.55 * (re - 0.5) * (1.0 - w[m] / land).min(1.0);
                 if m == 3 {
+                    // Geröll am Felsrand, nicht im Schnee
+                    let a = w[m] / land;
+                    h += 0.55
+                        * glatt(korn[2] + 0.35 * r1[1], 0.22, 0.50)
+                        * glatt(a, 0.04, 0.22)
+                        * (1.0 - a)
+                        * (1.0 - glatt(w[4] / land, 0.0, 0.12));
                     h += (0.55 * korn[0] + 0.45 * r1[2] + 0.35 * korn[3]) * glatt(w[m] / land, 0.03, 0.25) * (1.0 - w[m] / land)
                 }
                 // Sandkante ausgefranst; am Wasser feine Rillen den Hang hinab statt glatter Wölbung
@@ -514,14 +546,14 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
                 if m == WUE {
                     h += (0.50 * korn[0] + 0.45 * r1[2]) * glatt(w[m] / land, 0.03, 0.25) * (1.0 - w[m] / land)
                 }
-                if m == SU || m == LA {
+                if m == SU || m == LA || m == 5 {
                     h += (0.50 * korn[0] + 0.40 * r1[2] + 0.25 * korn[3]) * glatt(w[m] / land, 0.03, 0.25) * (1.0 - w[m] / land)
                 }
                 p[m] = (e, h);
                 top = top.max(h);
             }
         }
-        let breit = if w[3] > 0.02 || w[WEG] > 0.02 || w[1] > 0.02 || w[WUE] + w[SU] + w[LA] > 0.02 { 0.07 } else { 0.15 };
+        let breit = if w[3] > 0.02 || w[WEG] > 0.02 || w[1] > 0.02 || w[WUE] + w[SU] + w[LA] + w[5] > 0.02 { 0.07 } else { 0.15 };
         let mut su = 0.0;
         for m in 0..WA {
             if w[m] > 0.004 {
@@ -538,7 +570,7 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
         let to = 0.09 * gr * r2[2];
         // dünner, gebrochener brauner Rand, wo Sand an Gras stößt
         let kante = if w[1] > 0.02 && w[0] > 0.02 {
-            0.34 * (1.0 - glatt((p[1].1 - p[0].1 - 0.10).abs(), 0.05, 0.32)) * glatt(r1[1] + 0.5 * korn[2], -0.45, 0.25)
+            (0.34 - 0.24 * mu) * (1.0 - glatt((p[1].1 - p[0].1 - 0.10).abs(), 0.05, 0.32)) * glatt(r1[1] + 0.5 * korn[2], -0.45, 0.25)
         } else {
             0.0
         };
@@ -557,9 +589,9 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
                 c[n] *= 1.0 - kw * [0.40, 0.42, 0.34][n]
             }
         }
-        // Sumpf und Lava mit erdigem, ungleich breitem Saum
+        // Sumpf, Lava und Schlamm mit erdigem, ungleich breitem Saum
         {
-            for (m, t) in [(SU, [44.0f32, 40.0, 20.0]), (LA, [52.0, 34.0, 20.0])] {
+            for (m, t) in [(SU, [44.0f32, 40.0, 20.0]), (LA, [52.0, 34.0, 20.0]), (5, [66.0, 50.0, 24.0])] {
                 if w[m] > 0.02 && w[0] > 0.02 {
                     let d = p[m].1 - p[0].1 + 0.35 * korn[1];
                     let k = (1.0 - glatt((d - 0.12).abs(), 0.10, 0.62 + 0.45 * r1[2]))
@@ -586,7 +618,10 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
         const MI: [f32; 3] = [43.0, 97.0, 131.0];
         const TI: [f32; 3] = [27.0, 68.0, 106.0];
         let t = (tief / nass.max(0.05)).clamp(0.0, 1.0);
-        let g = 1.0 + (g - 1.0) * 0.25 + 0.085 * st[0] + 0.05 * st[1];
+        // im Flachen scheint der Grund in unregelmäßigen Flecken durch
+        let grund = 0.11 * (1.0 - t) * (r2[3] + 0.6 * r1[2]);
+        let t = (t - grund).clamp(0.0, 1.0);
+        let g = 1.0 + (g - 1.0) * 0.25 + 0.085 * st[0] + 0.05 * st[1] + 0.35 * grund;
         for n in 0..3 {
             let x = if t < 0.4 { FL[n] + (MI[n] - FL[n]) * t / 0.4 } else { MI[n] + (TI[n] - MI[n]) * (t - 0.4) / 0.6 };
             let x = x * g;
@@ -598,13 +633,13 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
             c[n] += ([170.0, 205.0, 215.0][n] - c[n]) * schaum
         }
     }
-    // Meer: Stärke und Glanz in unregelmäßigen Feldern, Teiche und Bäche bleiben, wie sie sind
+    // Meer: Stärke und Glanz in unregelmäßigen Feldern; der Versatz gilt bis ans Ufer, sonst lägen Ringe um die Küste
     let meer = if fluss.is_none() && nass > 0.3 { glatt(tief / nass, 0.30, 0.60) } else { 0.0 };
-    let see = if meer > 0.0 {
+    let see = if fluss.is_none() && nass > 0.3 {
         let u = q.r(tx * 0.021 + 77.0, ty * 0.027 + 41.0);
         let v = q.r(tx * 0.085 + 13.0, ty * 0.17 + 29.0);
         let f = glatt(v[0] + 0.7 * u[2], -0.15, 0.75);
-        (1.0 - meer * (0.50 - 0.25 * f), 1.0 - meer * (0.95 - 0.60 * f), (meer * u[0] * 110.0, meer * u[1] * 80.0))
+        (1.0 - meer * (0.50 - 0.25 * f), 1.0 - meer * (0.95 - 0.60 * f), (u[0] * 110.0, u[1] * 80.0))
     } else {
         (1.0, 1.0, (0.0, 0.0))
     };
@@ -1119,7 +1154,7 @@ impl Wellen {
                             }
                             for x in 0..WN {
                                 let s = su[x] * 0.8; /* Glanz: schmale Linien, wo sich beide Lagen treffen, nur auf den Kämmen */
-                                let g = (1.0 - un[x].abs() * 3.6).max(0.0) * ((s + 0.05) * 2.4).clamp(0.0, 1.0);
+                                let g = ((s - 0.40) * 3.0).clamp(0.0, 1.0) * (1.0 - un[x].abs() * 1.3).max(0.0);
                                 z[x] = [(s * he) as i16, (g * g * (3.0 - 2.0 * g) * gl) as i16]
                             }
                         }
