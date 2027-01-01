@@ -176,7 +176,18 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 - Automatisiert geprüft: `cargo test -p s4-host dsound::tests` 3/3 bestanden; `cargo test -p s4-host` 20/20 bestanden (17 vorhandene und 3 neue Tests). Die neuen Tests verwenden künstliche PCM-Werte und prüfen wiederholtes Abspielen desselben Puffers samt Cursor und Ausgabewerten, den Erhalt der Position eines noch nicht beendeten Puffers über eine Blockgrenze hinweg sowie das Fortsetzen einer Schleife.
 - Gegenprobe: In einem isolierten Rust-Testlauf mit derselben Mixerfunktion und `Mem` schlugen mit der alten Cursor-Zuweisung 2/3 Tests fehl; mit der Korrektur bestanden 3/3. **Stufe: bestätigt für diese Tests und den isolierten Vergleich.**
 
-**Grenzen:** Der manuelle Spieltest betraf den Release-Build mit der Cursor-Korrektur vor der testbarkeitsbedingten Auslagerung. Der vollständige Host-Unit-Test erfolgte danach; keine allgemeine Audio-Abnahme (weitere Spiele, Geräte, Langzeitbetrieb, alle Audioformate, explizites Stoppen und alle Schleifengrenzen). Die Unit-Tests rufen den Mixer direkt auf, nicht die DirectSound-COM-Schnittstelle oder SDL3. Der Sollzustand der Schleifenlogik wurde nicht umfassend untersucht. Die fehlende Abrissanimation ist weiterhin offen.
+**Grenzen:** Der manuelle Spieltest betraf den Release-Build mit der Cursor-Korrektur vor der testbarkeitsbedingten Auslagerung. Der vollständige Host-Unit-Test erfolgte danach; keine allgemeine Audio-Abnahme (weitere Spiele, Geräte, Langzeitbetrieb, alle Audioformate, explizites Stoppen und alle Schleifengrenzen). Die Unit-Tests rufen den Mixer direkt auf, nicht die DirectSound-COM-Schnittstelle oder SDL3. Der Sollzustand der Schleifenlogik wurde nicht umfassend untersucht. Die fehlende Abrissanimation hat eine andere Ursache, siehe `S3-DEMOLITION-DUST`.
+
+### S3-DEMOLITION-DUST
+
+**Technischer Zusammenhang:** Für breitere Auflösungen vergrößert `tools/lift_s3.sh` das Kachelraster des Spiels und verschiebt alle Felder dahinter um `0x1e780` Bytes (`grid_fields`). Auch die Liste der Effekte liegt dahinter. Die Schleife, die einen Effekt einträgt, berechnet seinen Platz aber in Schritten von 4 Bytes: `lea eax,[eax+eax*8+0x31a49]` bei `0x4b3347`, danach `eax*4`. Diese Konstante fehlte in der Liste. Die Effekte wurden deshalb an die alte Stelle geschrieben und an der neuen gelesen, sodass sie nie im Bild erschienen. Die Konstante wächst nun um `0x79e0`, ein Viertel von `0x1e780`. Beim Abriss ist der Effekt eine Staubwolke: Grafikdatei 13, Folge 38, 16 Bilder. Bezug: [Issue 41](https://github.com/Kattuul/terra-renovata/issues/41).
+
+**Evidenz (01.01.2027, Bazzite, GOG-Ausgabe, Ausgangscommit `bbab5d8`, unsichtbare Läufe bei 1280×720):**
+- Neu gehoben: Gegenüber dem vorherigen Stand ändert sich nur `lifted_003.rs` im Teil p11, und dort nur dieser eine Befehl (samt einer überlappenden Lesart derselben Bytes).
+- Derselbe Wachturm wurde mit dem Stand vor und nach der Korrektur abgerissen: vorher (älterer lokaler Stand ohne die Korrektur) keine Wolke, nachher eine Staubwolke, ohne `--hd` und mit `--hd`. Die Läufe endeten ohne Absturz. Mit `--hd` lief ein eigenes Grafikpaket, das nicht im Repository liegt. **Stufe: lokal beobachtet.**
+- `cargo test -p lift -p s4-host -p s3-play`: 174 bestanden. Kein Test prüft die neue Konstante selbst.
+
+**Grenzen:** Gesehen wurde der Abriss eines Wachturms. Andere Gebäude, Gebäude im Bau, durch Kampf zerstörte Gebäude und andere Effekte aus derselben Liste wurden mit diesem Stand nicht geprüft. Ein Vergleich mit der unveränderten `S3.EXE` unter Windows oder Proton/WINE fehlt; dass die Wolke dort so aussieht, ist aus dem Programmcode und der Grafikdatei geschlossen. Die Änderung wirkt erst nach erneutem Ausführen von `tools/lift_s3.sh` und einem neuen Build.
 
 ### S3-HD
 

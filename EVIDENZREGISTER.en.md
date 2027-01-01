@@ -176,7 +176,18 @@ The publication state follows solely from the Git history and remotes, not from 
 - Automated tests: `cargo test -p s4-host dsound::tests` 3/3 passed; `cargo test -p s4-host` 20/20 passed (17 existing and 3 new tests). The new tests use synthetic PCM values and check repeated playback of the same buffer including its cursor and output values, retention of the position of an unfinished buffer across a chunk boundary, and continued looping.
 - Negative control: In an isolated Rust test run using the same mixer function and `Mem`, 2/3 tests failed with the old cursor assignment; 3/3 passed with the correction. **Level: confirmed for these tests and the isolated comparison.**
 
-**Limits:** The manual play test used the release build with the cursor correction before the extraction for testability. The full host unit test was run after extraction; no general audio acceptance (other games, devices, long-running sessions, all audio formats, explicit stopping and all loop boundaries). The unit tests call the mixer directly, not the DirectSound COM interface or SDL3. Correct looping behaviour was not comprehensively examined. The missing demolition animation remains open.
+**Limits:** The manual play test used the release build with the cursor correction before the extraction for testability. The full host unit test was run after extraction; no general audio acceptance (other games, devices, long-running sessions, all audio formats, explicit stopping and all loop boundaries). The unit tests call the mixer directly, not the DirectSound COM interface or SDL3. Correct looping behaviour was not comprehensively examined. The missing demolition animation has a different cause, see `S3-DEMOLITION-DUST`.
+
+### S3-DEMOLITION-DUST
+
+**Technical context:** For wider resolutions, `tools/lift_s3.sh` enlarges the game's tile grid and moves every field behind it by `0x1e780` bytes (`grid_fields`). The list of effects lies behind it too. The loop that enters an effect, however, works out its place in steps of 4 bytes: `lea eax,[eax+eax*8+0x31a49]` at `0x4b3347`, then `eax*4`. This constant was missing from the list. Effects were therefore written to the old place and read from the new one, so they never appeared in the picture. The constant now grows by `0x79e0`, a quarter of `0x1e780`. For a demolition the effect is a cloud of dust: graphics file 13, sequence 38, 16 pictures. Reference: [issue 41](https://github.com/Kattuul/terra-renovata/issues/41).
+
+**Evidence (2027-01-01, Bazzite, GOG edition, base commit `bbab5d8`, invisible runs at 1280×720):**
+- Lifted again: compared with the previous state only `lifted_003.rs` in part p11 changes, and there only this one instruction (along with an overlapping reading of the same bytes).
+- The same watchtower was demolished with the state before and after the fix: no cloud before (an older local state without the fix), a cloud of dust after, without `--hd` and with `--hd`. The runs ended without a crash. With `--hd` a graphics pack of our own was used, which is not in the repository. **Level: observed locally.**
+- `cargo test -p lift -p s4-host -p s3-play`: 174 passed. No test checks the new constant itself.
+
+**Limits:** The demolition of a watchtower was seen. Other buildings, buildings under construction, buildings destroyed in combat and other effects from the same list were not checked with this state. A comparison with the unmodified `S3.EXE` on Windows or Proton/WINE is missing; that the cloud looks like this there is inferred from the program code and the graphics file. The change only takes effect after running `tools/lift_s3.sh` again and a new build.
 
 ### S3-HD
 

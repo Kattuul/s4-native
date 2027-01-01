@@ -32,7 +32,10 @@ grid_fields=(
   5234aa=c65c0 5234c6=c66c0 5234cc=c66c4 5234d2=c66c8 5234d8=c66cc 5234ea=c66d8 523502=c690c
   62f43c=c65c0 62f44b=c66c0 642cdc=c65c0 642ceb=c66c0 642d02=c66d8
 )
-grid=(--add-const "1e780:$(IFS=,; echo "${grid_fields[*]}")")
+# The list of effects (the dust of a demolished building, for one) follows the grid too, but the loop that fills in an
+# effect works its place out in steps of 4 bytes: lea eax,[eax+eax*8+0x31a49], then eax*4. So 0x1e780 / 4 is added there.
+grid_fields_by_4=(4b3347=31a49)
+grid=(--add-const "1e780:$(IFS=,; echo "${grid_fields[*]}")" --add-const "79e0:$(IFS=,; echo "${grid_fields_by_4[*]}")")
 # The save menu's list of slots: rows from one slot to the next, and the row the list ends at (7, 0x5a; s3/play/src/slotmenu.rs).
 slots=(--imm-from 0x4c24bb:0x7ff1001c --imm-from 0x4c24be:0x7ff10020)
 # Naming the save slots: s3play looks in at these instructions (s3/play/src/slotmenu.rs; nothing happens without --slot-names).
