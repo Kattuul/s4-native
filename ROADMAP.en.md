@@ -74,6 +74,13 @@ A dedicated Vulkan path with device/surface selection and a productive GPU game 
 - *Groundwork:* [PR 36](https://github.com/Kattuul/terra-renovata/pull/36) contains the renderer selection including Vulkan and SDL_GPU, the inventory of which stage runs on the CPU or GPU (`S3-RENDERER-GPU`), the acceptance matrix (`S3-RENDERER-ACCEPT`), the measurement baseline (`docs/messgrundlage-4k.en.md`) and `tools/fsr1probe` as an example of custom GPU passes. It does not move the composition to the GPU yet. Its measurements also show that uploading a 4K picture through SDL's Vulkan renderer costs a median of 53.6 ms of CPU time (`docs/abnahme-4k.en.md`); `--renderer vulkan` alone therefore does not solve this item.
 - *Done when:* `1080p` no longer needs a larger intermediate picture, the image comparison with today's result shows no visible seams or misplacements, and the end-to-end time in a large settlement has been measured before and after.
 
+**Open item: draw the ground on the GPU during fast map scrolling (2027-01-01).** The own ground (`--hd-ground eigen`) is produced on the CPU. That is enough as long as only narrow strips come into the picture. Fast movements and map jumps need a large part of the picture in a single step.
+
+- *Cost today:* In one measured game session (preset `4k`, monitor with 2560×1440 at 75 Hz, single run), 11 to 24 % of the frames in sections with much movement took longer than 13.3 ms, mostly 20 to 40 ms. About 15 frames were around 100 ms; such a frame cost 1.0 to 1.8 s of CPU time across all cores. At rest it is about 7 ms.
+- *Preferred route:* Move the ground to the dGPU as the first dedicated drawing pass of work package 4: map corners, light and ground tiles as buffers and textures, colour and water in the shader. Following work package 5, the result stays on the GPU. Without that second part, the upload uses up the gain again.
+- *Interim solution on the CPU:* During fast movements, first draw new areas more coarsely and sharpen them over the next frames. This is being tried in a test copy and does not replace the GPU route.
+- *Done when:* fast scrolling and map jumps stay below the monitor's frame time without coarse drawing, the image comparison with the CPU ground shows no visible differences, and the software path is preserved as a fallback.
+
 **Acceptance:** Every increment must meet the following criteria:
 
 - Explicit selection and an unchanged software path with fallback.

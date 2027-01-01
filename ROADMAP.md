@@ -74,6 +74,13 @@ Ein eigener Vulkan-Pfad mit Geräte-/Surface-Auswahl und ein produktiver GPU-Spi
 - *Vorarbeiten:* [PR 36](https://github.com/Kattuul/terra-renovata/pull/36) enthält die Renderer-Auswahl samt Vulkan und SDL_GPU, die Aufstellung, welche Stufe auf CPU oder GPU läuft (`S3-RENDERER-GPU`), die Abnahmematrix (`S3-RENDERER-ACCEPT`), die Messgrundlage (`docs/messgrundlage-4k.md`) und `tools/fsr1probe` als Beispiel für eigene GPU-Passes. Sie verlagern die Komposition noch nicht auf die GPU. Ihre Messungen zeigen außerdem, dass der Upload eines 4K-Bilds über SDLs Vulkan-Renderer im Median 53,6 ms CPU-Zeit kostet (`docs/abnahme-4k.md`); `--renderer vulkan` allein löst den Punkt also nicht.
 - *Erledigt, wenn:* für `1080p` kein größeres Zwischenbild mehr entsteht, der Bildvergleich mit dem heutigen Ergebnis keine sichtbaren Nähte oder Lagefehler zeigt und die Ende-zu-Ende-Zeit in einer großen Siedlung vorher und nachher gemessen ist.
 
+**Offener Punkt: Boden beim schnellen Kartenverschieben auf der GPU zeichnen (01.01.2027).** Der eigene Boden (`--hd-ground eigen`) entsteht auf der CPU. Solange nur schmale Streifen neu ins Bild kommen, reicht das. Bei schnellen Bewegungen und Kartensprüngen muss ein großer Teil des Bilds in einem einzigen Schritt entstehen.
+
+- *Kosten heute:* In einem gemessenen Spiellauf (Stufe `4k`, Monitor mit 2560×1440 und 75 Hz, ein Lauf) brauchten in Abschnitten mit viel Bewegung 11 bis 24 % der Bilder länger als 13,3 ms, meist 20 bis 40 ms. Rund 15 Bilder lagen um 100 ms; dort kostete das Bild 1,0 bis 1,8 s Rechenzeit über alle Kerne. In Ruhe sind es rund 7 ms.
+- *Bevorzugter Weg:* Den Boden als ersten eigenen Zeichenpass aus Arbeitspaket 4 auf die dGPU verlagern: Kartenecken, Licht und Bodenkacheln als Puffer und Texturen, Farbe und Wasser im Shader. Das Ergebnis bleibt nach Arbeitspaket 5 auf der GPU. Ohne den zweiten Teil frisst der Upload den Gewinn wieder auf.
+- *Zwischenlösung auf der CPU:* Neue Flächen bei schnellen Bewegungen zuerst gröber zeichnen und in den nächsten Bildern scharf nachziehen. Sie wird in einer Testkopie erprobt und ersetzt den GPU-Weg nicht.
+- *Erledigt, wenn:* schnelles Verschieben und Kartensprünge ohne gröberes Vorzeichnen unter der Bildzeit des Monitors bleiben, der Bildvergleich mit dem CPU-Boden keine sichtbaren Abweichungen zeigt und der Softwarepfad als Fallback erhalten ist.
+
 **Abnahme:** Für jedes Inkrement gelten folgende Kriterien:
 
 - Ausdrückliche Auswahl und unveränderter Softwarepfad mit Fallback.
