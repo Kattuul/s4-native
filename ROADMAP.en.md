@@ -227,9 +227,9 @@ Not scheduled yet; scope and order are open.
 
 **Request:** The launcher should be easy to understand for non-technical players, with pictures and colours based on the peoples of the game.
 
-**Status (2027-01-01):** Implemented: a start page with two questions (look, picture size), favourite people, light and dark view, monitor with model name and refresh rate. The styling changes nothing about the options for `s3play`. Tested automatically with a dummy in place of the game. Evidence: `S3-LAUNCHER`.
+**Status (2027-01-01):** Implemented: a start page with two questions (look, picture size), favourite people, light and dark view, monitor with model name and refresh rate. The styling changes nothing about the options for `s3play`. Tested automatically with a stand-in for the game, and by hand with the real game in WQHD. Evidence: `S3-LAUNCHER`.
 
-**Still to be checked:** the real game with this version, a screen reader, opening the links in the browser, and large system text with the light and dark switch.
+**Still to be checked:** a screen reader, opening the links in the browser, and large system text with the light and dark switch.
 
 ## Cross-cutting rules and completion criterion
 
