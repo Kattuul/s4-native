@@ -213,6 +213,7 @@ class Oberflaeche(unittest.TestCase):
 
     def test_aufloesungsstufen(self):
         f = self.oeffnen()
+        f._monitore_da([])
         self.assertFalse(f.stufenhinweis.get_visible())
         for name in ("1080p", "4k", "wqhd", "original", "4k"):
             f.stufen[name].knopf.set_active(True)
@@ -228,6 +229,13 @@ class Oberflaeche(unittest.TestCase):
         self.assertTrue(f.stufenhinweis.get_visible())
         f.stufen["1080p"].knopf.set_active(True)
         self.assertEqual(self.gespeichert().ausgabe, "1920x1080")
+        self.assertFalse(f.stufenhinweis.get_visible())
+        # 1080p auf einem größeren Monitor: Hinweis auf WQHD, der mit der Stufe wieder verschwindet.
+        f._monitore_da([kern.Monitor(0, "Testmonitor", 2560, 1440, True)])
+        self.assertTrue(f.stufenhinweis.get_visible())
+        self.assertIn("2560 × 1440", f.stufenhinweis.get_label())
+        self.foto("hinweis-1080p")
+        f.stufen["wqhd"].knopf.set_active(True)
         self.assertFalse(f.stufenhinweis.get_visible())
 
     def test_aeltere_breitbild_einstellung_bleibt(self):

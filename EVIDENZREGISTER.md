@@ -415,7 +415,7 @@ Die folgende Evidenz und ihre Grenzen gelten der ersten Fassung, die das ganze B
 
 **Evidenz (01.01.2027, Release-Build, SDL3):**
 
-- *Tests:* 139 Rust-Tests von `s3-play`, 44 Kern- und 24 Oberflächentests des Launchers sowie der Bedientest auf Deutsch und Englisch bestanden.
+- *Tests:* 139 Rust-Tests von `s3-play`, 45 Kern- und 24 Oberflächentests des Launchers sowie der Bedientest auf Deutsch und Englisch bestanden.
 - *Bildzeit:* je ein Lauf im unsichtbaren gamescope (Renderer opengl auf der GPU, `--hd` mit Faktor 2, VSync aus, gleicher Spielstand, Vollbild, 26 s), `total_ms` nur der Kartenbilder:
 
 | Stufe | Monitor (gamescope) | Ausgabe | Median | p95 | p99 |
@@ -428,9 +428,10 @@ Die folgende Evidenz und ihre Grenzen gelten der ersten Fassung, die das ganze B
 | `4k` | 3840×2160 | 3840×2160 | 5,65 | 6,26 | 7,07 |
 
 - *Zusammensetzen:* `compose_ms` im Median 4,77 (`1080p` bei 1920×1080), 4,41 (`wqhd`) und 3,93 ms (`original`). `1080p` setzt wie `wqhd` 2560×1440 Bildpunkte zusammen. Auf dem gamescope-Monitor mit 2560×1440 meldete SDL zwar den Modus 1920×1080, das Fenster blieb aber bei 2560×1440; nur der Lauf auf dem 1920×1080-Monitor verkleinert das Bild wirklich.
+- *GNOME unter Wayland:* Lief das Spiel mit `1080p` im Vollbild, blieb der 2560×1440-Monitor laut `gdctl` bei 2560×1440 und 75 Hz. Die Ausgabegröße wurde nicht an diesem Lauf, sondern in einem unsichtbaren mutter mit 2560×1440 geprüft: SDL legt dort Bildpuffer mit 1920×1080 an und lässt sie über `wp_viewport` auf 2560×1440 vergrößern. Mit `--hd` (Faktor 2) wird das Bild also von 1440 auf 1080 Zeilen verkleinert und wieder vergrößert; `wqhd` vermeidet beides. Der Launcher weist bei `1080p` auf Monitoren ab 2560×1440 darauf hin.
 - *Bild:* Bildschirmfotos aller vier Stufen im Xvfb (Renderer software, lokal, nicht eingecheckt): `1080p`, `wqhd` und `4k` zeigen denselben Kartenausschnitt, unverzerrt.
 
-**Grenzen:** Einzelläufe ohne Wiederholung, kleine Siedlung ohne Scrollen; `total_ms` enthält keine GPU-Fertigstellung. 3840×2160 ist synthetisch, kein 4K-Monitor. Das Umschalten eines echten Monitors auf 1920×1080 oder 4:3 im Vollbild wurde nicht von Hand geprüft. Mit Faktor 2 ist `4k` ein vergrößertes Bild, keine native Detailstufe.
+**Grenzen:** Einzelläufe ohne Wiederholung, kleine Siedlung ohne Scrollen; `total_ms` enthält keine GPU-Fertigstellung. 3840×2160 ist synthetisch, kein 4K-Monitor. Andere Oberflächen als GNOME unter Wayland und 4:3 im Vollbild auf einem echten Monitor sind nicht geprüft. Die geringere Schärfe ist aus dem Bildweg abgeleitet, nicht gemessen. Mit Faktor 2 ist `4k` ein vergrößertes Bild, keine native Detailstufe.
 
 **Stufe: bestätigt für die genannten Läufe und Bedingungen.**
 

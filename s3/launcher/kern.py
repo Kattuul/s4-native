@@ -313,6 +313,26 @@ def monitor_angeschlossen(auswahl: str, monitore: Sequence[Monitor]) -> bool:
     return any(auswahl.lower() in m.name.lower() for m in monitore)
 
 
+def spielmonitor(auswahl: str, monitore: Sequence[Monitor]) -> Monitor | None:
+    """Der Monitor, auf dem das Spiel erscheint; None, wenn er nicht bekannt ist."""
+    if not monitore:
+        return None
+    if auswahl == "primary":
+        return next((m for m in monitore if m.haupt), None)
+    if auswahl.isdigit():
+        return next((m for m in monitore if m.index == int(auswahl)), None)
+    if auswahl != "largest":
+        return next((m for m in monitore if auswahl.lower() in m.name.lower()), None)
+    return max(monitore, key=lambda m: m.breite * m.hoehe)
+
+
+def zu_klein(e: Einstellungen, monitore: Sequence[Monitor]) -> Monitor | None:
+    """Der Spielmonitor, wenn 1080p darauf im Vollbild vergrößert wird und WQHD passt, sonst None."""
+    m = spielmonitor(e.monitor, monitore)
+    passt = m is not None and m.breite >= 2560 and m.hoehe >= 1440
+    return m if passt and e.vollbild and stufe(e) == "1080p" else None
+
+
 # --- HD-Pakete und Spieldateien -------------------------------------------
 
 

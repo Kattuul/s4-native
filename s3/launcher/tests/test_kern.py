@@ -172,6 +172,15 @@ class Startbefehl(Basis):
         self.assertIsNone(kern.stufe(replace(ORIGINAL, ausgabe="3840x2160")))
         self.assertIn("S3_PRESET", kern.STOERENDE_VARIABLEN)
 
+    def test_hinweis_1080p_auf_groesserem_monitor(self):
+        wqhd, hd = kern.Monitor(0, "Acer", 2560, 1440, False), kern.Monitor(1, "Samsung", 1920, 1080, True)
+        e = replace(ORIGINAL, breitbild=True, ausgabe="1920x1080")
+        for auswahl, soll in (("largest", wqhd), ("primary", None), ("0", wqhd), ("1", None), ("acer", wqhd), ("weg", None)):
+            self.assertEqual(kern.zu_klein(replace(e, monitor=auswahl), (wqhd, hd)), soll, auswahl)
+        self.assertIsNone(kern.zu_klein(e, ()))
+        self.assertIsNone(kern.zu_klein(replace(e, vollbild=False), (wqhd,)))
+        self.assertIsNone(kern.zu_klein(replace(e, ausgabe="2560x1440"), (wqhd,)))
+
     def test_ausgabe_nur_bei_abweichung(self):
         # AP 4K-03: die Ausgabegröße wird nur als Abweichung von auto übergeben.
         self.assertNotIn("--output", kern.argumente(kern.wirksam(ORIGINAL, True)))

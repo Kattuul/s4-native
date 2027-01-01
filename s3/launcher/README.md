@@ -36,6 +36,7 @@ Vorrang vor der Kette. Den aktiven Renderer protokolliert `s3play` im Protokoll.
 „Auflösung“ auf der Startseite bietet vier Stufen: „Original 4:3“, „1080p“, „WQHD“ und „4K (UHD)“. Eine Stufe stellt Breitbild und
 Ausgabegröße zusammen ein; gespeichert werden weiter diese beiden Einstellungen. Passt keine Stufe zu einer älteren oder unter
 „Erweitert“ geänderten Einstellung, ist keine ausgewählt, ein Hinweis steht darunter, und die Einstellung gilt unverändert weiter.
+Ein Hinweis erscheint auch, wenn „1080p“ im Vollbild auf einem Monitor ab 2560×1440 läuft: Das Bild wird dort vergrößert, WQHD ist schärfer.
 
 Ebenfalls unter „Erweitert“ (AP 4K-03): „Ausgabegröße“ wählt die Fenster-/Vollbildgröße unabhängig von der Spielauflösung
 (Vorgabe „Wie bisher“ = `auto`; dazu 1080p, WQHD und 4K; „4K (3840 × 2160)“ geht als `--output 3840x2160` an `s3play` und präsentiert das logische

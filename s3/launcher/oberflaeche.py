@@ -656,8 +656,12 @@ class Fenster(Adw.ApplicationWindow):
         else:
             for karte in self.stufen.values():
                 karte.knopf.set_active(False)
-        self.stufenhinweis.set_visible(not stufe)
+        gross = kern.zu_klein(w, self.monitore)
+        self.stufenhinweis.set_visible(not stufe or gross is not None)
         self.stufenhinweis.set_label(
+            tr("Dein Monitor hat {b} × {h} Bildpunkte und vergrößert 1080p. Schärfer ist WQHD.").format(
+                b=gross.breite, h=gross.hoehe)
+            if gross else
             tr("Keine Stufe gewählt: Es gilt Breitbild 16:9 mit der Ausgabegröße unter „Erweitert“.")
             if e.breitbild else
             tr("Keine Stufe gewählt: Es gilt 4:3 mit der Ausgabegröße unter „Erweitert“.")

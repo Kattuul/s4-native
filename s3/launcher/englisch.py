@@ -26,6 +26,8 @@ TEXTE = {
         "No step selected: 16:9 widescreen with the output size under “Advanced” applies.",
     "Keine Stufe gewählt: Es gilt 4:3 mit der Ausgabegröße unter „Erweitert“.":
         "No step selected: 4:3 with the output size under “Advanced” applies.",
+    "Dein Monitor hat {b} × {h} Bildpunkte und vergrößert 1080p. Schärfer ist WQHD.":
+        "Your monitor has {b} × {h} pixels and enlarges 1080p. WQHD is sharper.",
     "Komfort": "Convenience",
     "_Karte mit der Maus bewegen": "_Move the map with the mouse",
     "Rad scrollt, mittlere Taste zieht": "Wheel scrolls, middle button drags",

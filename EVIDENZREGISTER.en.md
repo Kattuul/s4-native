@@ -415,7 +415,7 @@ The following evidence and its limits apply to the first version, which darkened
 
 **Evidence (2027-01-01, release build, SDL3):**
 
-- *Tests:* 139 Rust tests of `s3-play`, 44 core and 24 interface tests of the launcher, and the operating test in German and English passed.
+- *Tests:* 139 Rust tests of `s3-play`, 45 core and 24 interface tests of the launcher, and the operating test in German and English passed.
 - *Frame time:* one run each in an invisible gamescope (renderer opengl on the GPU, `--hd` at factor 2, VSync off, same saved game, full screen, 26 s), `total_ms` of the map pictures only:
 
 | Preset | Monitor (gamescope) | Output | Median | p95 | p99 |
@@ -428,9 +428,10 @@ The following evidence and its limits apply to the first version, which darkened
 | `4k` | 3840×2160 | 3840×2160 | 5.65 | 6.26 | 7.07 |
 
 - *Composition:* median `compose_ms` of 4.77 (`1080p` at 1920×1080), 4.41 (`wqhd`) and 3.93 ms (`original`). Like `wqhd`, `1080p` composes 2560×1440 pixels. On the 2560×1440 gamescope monitor SDL reported the 1920×1080 mode, but the window stayed at 2560×1440; only the run on the 1920×1080 monitor really reduces the picture.
+- *GNOME on Wayland:* with the game running at `1080p` in full screen, `gdctl` showed the 2560×1440 monitor staying at 2560×1440 and 75 Hz. The output size was checked not in that run but in a headless mutter at 2560×1440: SDL allocates 1920×1080 buffers there and has them enlarged to 2560×1440 through `wp_viewport`. With `--hd` (factor 2) the picture is therefore reduced from 1440 to 1080 lines and enlarged again; `wqhd` avoids both. The launcher points this out for `1080p` on monitors of 2560×1440 or more.
 - *Picture:* screenshots of all four presets in Xvfb (renderer software, local, not checked in): `1080p`, `wqhd` and `4k` show the same map section, undistorted.
 
-**Limits:** single runs without repetition, a small settlement without scrolling; `total_ms` does not include GPU completion. 3840×2160 is synthetic, no 4K monitor. Switching a real monitor to 1920×1080 or 4:3 in full screen was not checked by hand. At factor 2, `4k` is an enlarged picture, not a native detail level.
+**Limits:** single runs without repetition, a small settlement without scrolling; `total_ms` does not include GPU completion. 3840×2160 is synthetic, no 4K monitor. Desktops other than GNOME on Wayland, and 4:3 in full screen on a real monitor, were not checked. The lower sharpness is inferred from the picture path, not measured. At factor 2, `4k` is an enlarged picture, not a native detail level.
 
 **Level: confirmed for the named runs and conditions.**
 

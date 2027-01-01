@@ -35,6 +35,7 @@ over the chain there. `s3play` logs the active renderer in the log.
 "Resolution" on the start page offers four presets: "Original 4:3", "1080p", "WQHD" and "4K (UHD)". A preset sets widescreen and the
 output size together; those two settings are still what is saved. If no preset matches an older setting or one changed under
 "Advanced", none is selected, a note appears below, and the setting stays in effect unchanged.
+A note also appears when "1080p" runs full screen on a monitor of 2560×1440 or more: the picture is enlarged there, and WQHD is sharper.
 
 Also under "Advanced" (AP 4K-03): "Output size" chooses the window/full screen size independently of the game resolution
 (default "As before" = `auto`; also 1080p, WQHD and 4K; "4K (3840 × 2160)" goes to `s3play` as `--output 3840x2160` and presents the logical 1280×720
