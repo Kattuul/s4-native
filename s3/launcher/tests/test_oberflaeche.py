@@ -461,6 +461,11 @@ class Oberflaeche(unittest.TestCase):
         f.sprache.set_selected(2)
         self.assertTrue(lauf_schleife(lambda: f.startknopf.get_child().get_label() == "_Start game"))
         self.assertTrue(f.volkkarten[volk].knopf.get_active(), "Sprachwechsel behält das Volk")
+        for andere in ("asiaten", "alle"):
+            f.volkkarten[andere].knopf.set_active(True)
+            self.assertEqual(
+                [v for v in kern.VOELKER if f.has_css_class(v)], [andere], "nur die Farbe des gewählten Volks"
+            )
         f.sprache.set_selected(0)
         self.assertTrue(lauf_schleife(lambda: f.startknopf.get_child().get_label() == "Spiel _starten"))
         f._zuruecksetzen()
