@@ -159,6 +159,19 @@ class Startbefehl(Basis):
         self.assertEqual(e.hd_faktor, "2")
         self.assertEqual(len(hinweise), 1)
 
+    def test_stufen(self):
+        self.assertEqual(kern.stufe(ORIGINAL), "original")
+        for name, (breit, ausgabe) in kern.STUFEN.items():
+            e = replace(ORIGINAL, breitbild=breit, ausgabe=ausgabe)
+            self.assertEqual(kern.stufe(e), name)
+            self.assertIn(ausgabe, kern.AUSGABE)
+            a = kern.argumente(kern.wirksam(e, True))
+            self.assertEqual(option(a, "--resolution"), "1280x720" if breit else "auto")
+            self.assertEqual("--output" in a, breit)
+        self.assertIsNone(kern.stufe(replace(ORIGINAL, breitbild=True)))
+        self.assertIsNone(kern.stufe(replace(ORIGINAL, ausgabe="3840x2160")))
+        self.assertIn("S3_PRESET", kern.STOERENDE_VARIABLEN)
+
     def test_ausgabe_nur_bei_abweichung(self):
         # AP 4K-03: die Ausgabegröße wird nur als Abweichung von auto übergeben.
         self.assertNotIn("--output", kern.argumente(kern.wirksam(ORIGINAL, True)))

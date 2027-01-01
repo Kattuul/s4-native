@@ -55,6 +55,19 @@ zeigt Wunsch (`wanted_output=`) und Ist-Zustand (`output=`, `window=`)). Im Voll
 gewählt. Eine physische 4K-Ausgabe braucht einen 4K-Monitor; ohne ihn bleibt 3840×2160 synthetisch/offen (siehe
 `EVIDENZREGISTER.md` S4-4K-03).
 
+`s3play --preset original|1080p|wqhd|4k` (oder `S3_PRESET`) fasst beides zu einer Auflösungsstufe zusammen:
+
+| Stufe | entspricht |
+|---|---|
+| `original` | `--resolution auto --output auto` (4:3, bis 1024x768) |
+| `1080p` | `--resolution 1280x720 --output 1920x1080` |
+| `wqhd` | `--resolution 1280x720 --output 2560x1440` |
+| `4k` | `--resolution 1280x720 --output 3840x2160` |
+
+Ein ausdrückliches `--resolution` oder `--output` (oder die Variable dazu) geht der Stufe vor. `1080p`, `wqhd` und `4k` zeigen denselben
+Kartenausschnitt. Die Stufe ändert den HD-Faktor nicht: Mit `--hd` (Faktor 2) passt das Bild genau zu `wqhd`, für `1080p` wird es
+verkleinert und für `4k` vergrößert; nativ in 4K braucht es `--hd-factor 3` und passende Pakete.
+
 `s3play --renderer auto|opengl|vulkan|gpu|software` (oder `S4_RENDERER`; Vorgabe `auto`) wählt den SDL-Renderer, der das Bild zeigt (`gpu` ist der SDL_GPU-Renderer).
 `auto` übergibt keinen Namen an SDL, sodass `SDL_RENDER_DRIVER` und danach SDLs eigene Reihenfolge wie bisher entscheiden; das
 Programm protokolliert den tatsächlich aktiven Renderer. Die Präzedenz ist `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` >

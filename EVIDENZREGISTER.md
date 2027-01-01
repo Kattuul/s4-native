@@ -409,6 +409,29 @@ Die folgende Evidenz und ihre Grenzen gelten der ersten Fassung, die das ganze B
 **Grenzen:** Keine physische 4K-Ausgabe (kein 4K-Monitor; 3840×2160 ist Wunsch-/Texturgröße, am Monitor auf 2560×1440 begrenzt) und keine Raten über 75 Hz (nur synthetisch per Unit-Test); native 3×-Assets **partiell** (fehlende Motivgruppen, keine vollständige hochgerechnete 3×-Basis — Details im lokalen AP04-Manifest); Bildqualitätsurteil bleibt dem **Maintainer** vorbehalten (Kontaktbögen nur lokal); reale Bildvergleiche durch Animationszeitpunkt (~5 % Gastpixel) und Stoff-Fallbacks nur indikativ; Box-Ableitung begünstigt Nearest bei ganzzahligem Faktor (Metrik-Bias); **Save-Neutralität nicht bewiesen** (AP 3.6: `inconclusive_timing`; AP 4K-06 Smoke-Test ohne Same-Binary-Save-Kontrolle — offen/inconclusive); **Maus/HUD bei Faktor 3 / 4K-Ausgabe nicht interaktiv geprüft** (konstruktiv korrekt und unit-testbar, Autoclick nur protokolliert); p95 bei 3× mit vollen Packs knapp über 13,33 ms (13,38/13,40 ms; Median darunter: 10,0/9,94 ms) — Einzelläufe ohne Wiederholung; Display-Wechsel 74,99→60 Hz compositor-kontrolliert mischt zwei Monitorraten; RSS-Vergleiche durch unterschiedlichen Packinhalt verstellt; FSR-Offscreen-Passzeit allein beweist keinen End-to-End-Gewinn (ohne Fenster-Upload/Present, andere API als SDL; SDL-Vulkan-4K-Upload 53,6 ms CPU-seitig); **produktive FSR-Integration derzeit nicht gerechtfertigt** (Empfehlung in `docs/abnahme-4k.md` Abschnitt 4); Python-Tests umgebungsbedingt auf saubere Umgebung + fork-Startmethode angewiesen (Repo-Code unverändert); RCAS-Summationsreihenfolge mit möglicher letzter-ULP-Abweichung zum Official (dokumentiert in S4-4K-05).
 
 
+### S3-PRESET (vier Auflösungsstufen)
+
+**Technischer Zusammenhang:** `--preset original|1080p|wqhd|4k` (Variable `S3_PRESET`) setzt `--resolution` und `--output` gemeinsam; Einzeloptionen und ihre Variablen gehen vor, eine unbekannte Stufe wird abgelehnt. Der Launcher bietet dieselben vier Stufen an und übergibt weiter `--resolution` und `--output`. Ohne die Option bleibt alles wie zuvor.
+
+**Evidenz (01.01.2027, Release-Build, SDL3):**
+
+- *Tests:* 139 Rust-Tests von `s3-play`, 44 Kern- und 24 Oberflächentests des Launchers sowie der Bedientest auf Deutsch und Englisch bestanden.
+- *Bildzeit:* je ein Lauf im unsichtbaren gamescope (Renderer opengl auf der GPU, `--hd` mit Faktor 2, VSync aus, gleicher Spielstand, Vollbild, 26 s), `total_ms` nur der Kartenbilder:
+
+| Stufe | Monitor (gamescope) | Ausgabe | Median | p95 | p99 |
+|---|---|---|---|---|---|
+| `original` | 2560×1440 | 1024×768 | 5,02 | 5,57 | 6,65 |
+| `1080p` | 2560×1440 | 1920×1080 | 5,83 | 6,81 | 7,54 |
+| `wqhd` | 2560×1440 | 2560×1440 | 5,70 | 6,65 | 7,64 |
+| `4k` | 2560×1440 | 2560×1440 (begrenzt) | 5,65 | 6,20 | 6,71 |
+| `4k` | 3840×2160 | 3840×2160 | 5,65 | 6,26 | 7,07 |
+
+- *Bild:* Bildschirmfotos aller vier Stufen im Xvfb (Renderer software, lokal, nicht eingecheckt): `1080p`, `wqhd` und `4k` zeigen denselben Kartenausschnitt, unverzerrt.
+
+**Grenzen:** Einzelläufe ohne Wiederholung, kleine Siedlung ohne Scrollen; `total_ms` enthält keine GPU-Fertigstellung. 3840×2160 ist synthetisch, kein 4K-Monitor. Das Umschalten eines echten Monitors auf 1920×1080 oder 4:3 im Vollbild wurde nicht von Hand geprüft. Mit Faktor 2 ist `4k` ein vergrößertes Bild, keine native Detailstufe.
+
+**Stufe: bestätigt für die genannten Läufe und Bedingungen.**
+
 ## 4. Nachweisbedarf der nächsten Ziele
 
 | Ziel | Vor einer Abschlussmeldung erforderlich |

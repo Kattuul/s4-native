@@ -13,11 +13,19 @@ TEXTE = {
     "_HD": "_HD",
     "Doppelte Auflösung": "Twice the resolution",
     "Pakete fehlen, siehe Erweitert": "Packs are missing, see Advanced",
-    "Bildformat": "Picture format",
-    "_4:3": "_4:3",
-    "Originalformat": "Original format",
-    "_Breitbild 16:9": "_Widescreen 16:9",
-    "1280 × 720, hochskaliert": "1280 × 720, upscaled",
+    "Auflösung": "Resolution",
+    "Original _4:3": "Original _4:3",
+    "Auflösung des Originals, bis 1024 × 768": "Resolution of the original, up to 1024 × 768",
+    "_1080p": "_1080p",
+    "Breitbild, 1920 × 1080": "Widescreen, 1920 × 1080",
+    "_WQHD": "_WQHD",
+    "Breitbild, 2560 × 1440": "Widescreen, 2560 × 1440",
+    "4K (_UHD)": "4K (_UHD)",
+    "Breitbild, 3840 × 2160": "Widescreen, 3840 × 2160",
+    "Keine Stufe gewählt: Es gilt Breitbild 16:9 mit der Ausgabegröße unter „Erweitert“.":
+        "No step selected: 16:9 widescreen with the output size under “Advanced” applies.",
+    "Keine Stufe gewählt: Es gilt 4:3 mit der Ausgabegröße unter „Erweitert“.":
+        "No step selected: 4:3 with the output size under “Advanced” applies.",
     "Komfort": "Convenience",
     "_Karte mit der Maus bewegen": "_Move the map with the mouse",
     "Rad scrollt, mittlere Taste zieht": "Wheel scrolls, middle button drags",
@@ -86,8 +94,10 @@ TEXTE = {
     "Wie der Monitor": "Same as the monitor",
     "60 Hz wie bisher": "60 Hz as before",
     "_Ausgabegröße": "Output si_ze",
-    "Fenster-/Vollbildgröße; 4K skaliert das logische 1280×720-Bild":
-        "Window/full screen size; 4K scales the logical 1280×720 picture",
+    "Fenster-/Vollbildgröße; die Auflösungsstufen stellen sie mit ein":
+        "Window/full screen size; the resolution steps set it too",
+    "1080p (1920 × 1080)": "1080p (1920 × 1080)",
+    "WQHD (2560 × 1440)": "WQHD (2560 × 1440)",
     "4K (3840 × 2160)": "4K (3840 × 2160)",
     "HD-Fak_tor": "HD f_actor",
     "Um wie viel HD das Bild zusammensetzt; 3× für native 4K-Details":

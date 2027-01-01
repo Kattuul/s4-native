@@ -32,8 +32,12 @@ Under "Advanced", "Renderer" chooses the game's SDL renderer. The default "As be
 `SDL_RENDER_DRIVER=opengl,vulkan,software` applies unchanged; any other choice goes to `s3play` as `--renderer` and takes precedence
 over the chain there. `s3play` logs the active renderer in the log.
 
+"Resolution" on the start page offers four presets: "Original 4:3", "1080p", "WQHD" and "4K (UHD)". A preset sets widescreen and the
+output size together; those two settings are still what is saved. If no preset matches an older setting or one changed under
+"Advanced", none is selected, a note appears below, and the setting stays in effect unchanged.
+
 Also under "Advanced" (AP 4K-03): "Output size" chooses the window/full screen size independently of the game resolution
-(default "As before" = `auto`; "4K (3840 × 2160)" goes to `s3play` as `--output 3840x2160` and presents the logical 1280×720
+(default "As before" = `auto`; also 1080p, WQHD and 4K; "4K (3840 × 2160)" goes to `s3play` as `--output 3840x2160` and presents the logical 1280×720
 picture in 4K — without HD SDL scales, with `--hd-factor 3` natively). "HD factor" chooses how many times HD composes the
 picture (default "2×"; "3×" goes to `s3play` as `--hd-factor 3` and needs packs declaring factor 3, format `S3HD0002`).
 Both options are passed only when deviating from the default, so the start command stays unchanged at the defaults.

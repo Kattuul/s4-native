@@ -409,6 +409,29 @@ The following evidence and its limits apply to the first version, which darkened
 **Limits:** No physical 4K output (no 4K monitor; 3840×2160 is a desired/texture size, capped at the monitor to 2560×1440) and no rates above 75 Hz (only synthetic per unit test); native 3× assets **partial** (missing motif groups, no complete upscaled 3× base — details in the local AP04 manifest); image quality verdict remains with the **maintainer** (contact sheets local only); real image comparisons only indicative due to animation timing (~5% guest pixels) and cloth fallbacks; box derivation favours nearest at integer factors (metric bias); **save neutrality not proven** (AP 3.6: `inconclusive_timing`; AP 4K-06 smoke test without same-binary save control — open/inconclusive); **mouse/HUD at factor 3 / 4K output not interactively tested** (constructively correct and unit-testable, autoclick only logged); p95 at 3× with full packs just above 13.33 ms (13.38/13.40 ms; median below: 10.0/9.94 ms) — single runs without repetition; display switch 74.99→60 Hz compositor-controlled mixes two monitor rates; RSS comparisons confounded by different pack content; FSR offscreen pass time alone proves no end-to-end gain (without window upload/present, different API than SDL; SDL Vulkan 4K upload 53.6 ms CPU-side); **productive FSR integration currently not justified** (recommendation in `docs/abnahme-4k.en.md` section 4); Python tests depend on clean environment + fork start method due to environment (repo code unchanged); RCAS summation order with possible last-ULP deviation from official (documented in S4-4K-05).
 
 
+### S3-PRESET (four resolution presets)
+
+**Technical context:** `--preset original|1080p|wqhd|4k` (variable `S3_PRESET`) sets `--resolution` and `--output` together; the single options and their variables take precedence, an unknown preset is rejected. The launcher offers the same four presets and still passes `--resolution` and `--output`. Without the option everything stays as before.
+
+**Evidence (2027-01-01, release build, SDL3):**
+
+- *Tests:* 139 Rust tests of `s3-play`, 44 core and 24 interface tests of the launcher, and the operating test in German and English passed.
+- *Frame time:* one run each in an invisible gamescope (renderer opengl on the GPU, `--hd` at factor 2, VSync off, same saved game, full screen, 26 s), `total_ms` of the map pictures only:
+
+| Preset | Monitor (gamescope) | Output | Median | p95 | p99 |
+|---|---|---|---|---|---|
+| `original` | 2560×1440 | 1024×768 | 5.02 | 5.57 | 6.65 |
+| `1080p` | 2560×1440 | 1920×1080 | 5.83 | 6.81 | 7.54 |
+| `wqhd` | 2560×1440 | 2560×1440 | 5.70 | 6.65 | 7.64 |
+| `4k` | 2560×1440 | 2560×1440 (capped) | 5.65 | 6.20 | 6.71 |
+| `4k` | 3840×2160 | 3840×2160 | 5.65 | 6.26 | 7.07 |
+
+- *Picture:* screenshots of all four presets in Xvfb (renderer software, local, not checked in): `1080p`, `wqhd` and `4k` show the same map section, undistorted.
+
+**Limits:** single runs without repetition, a small settlement without scrolling; `total_ms` does not include GPU completion. 3840×2160 is synthetic, no 4K monitor. Switching a real monitor to 1920×1080 or 4:3 in full screen was not checked by hand. At factor 2, `4k` is an enlarged picture, not a native detail level.
+
+**Level: confirmed for the named runs and conditions.**
+
 ## 4. Evidence needed for the next goals
 
 | Goal | Required before completion is reported |

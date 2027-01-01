@@ -13,11 +13,11 @@ if [ "${1:-}" != innen ]; then
     exec xvfb-run -d -s "-screen 0 1280x1000x24" bash "$HIER/bedientest.sh" innen
 fi
 export S3_LANG="${S3_LANG:-de}"
-# Buchstaben mit Alt für Erweitert, Breitbild, Maus, Slotnamen, Tag und Nacht, HD-Boden.
+# Buchstaben mit Alt für Erweitert, WQHD, Maus, Slotnamen, Tag und Nacht, HD-Boden.
 if [ "$S3_LANG" = en ]; then
-    ERWEITERT=a BREIT=w MAUS=m NAMEN=n NACHT=d BODEN=o BREITBILD="Widescreen 16:9"
+    ERWEITERT=a BREIT=w MAUS=m NAMEN=n NACHT=d BODEN=o
 else
-    ERWEITERT=e BREIT=b MAUS=k NAMEN=n NACHT=t BODEN=o BREITBILD="Breitbild 16:9"
+    ERWEITERT=e BREIT=w MAUS=k NAMEN=n NACHT=t BODEN=o
 fi
 FEHLER=0
 fehler() { echo "FEHLER: $1"; FEHLER=$((FEHLER + 1)); }
@@ -47,12 +47,12 @@ gewaehlt() {
     local ist; ist="$(python3 -W ignore "$HIER/namen.py" "$PID" auswahl)" || true
     if [ "$ist" = "$1" ]; then echo "Auswahl angesagt: $ist"; else fehler "angesagt '$ist' statt '$1'"; fi
 }
-gewaehlt "Original, 4:3"
-taste alt+h; taste "alt+$BREIT"; gewaehlt "HD, $BREITBILD"
-taste alt+o; taste alt+4; gewaehlt "Original, 4:3"
+gewaehlt "Original, Original 4:3"
+taste alt+h; taste "alt+$BREIT"; gewaehlt "HD, WQHD"
+taste alt+o; taste alt+4; gewaehlt "Original, Original 4:3"
 # Alt+Buchstabe verschiebt den Fokus nicht, er steht noch auf „Original“.
-taste Right; taste space; gewaehlt "HD, 4:3"
-taste Left; taste space; gewaehlt "Original, 4:3"
+taste Right; taste space; gewaehlt "HD, Original 4:3"
+taste Left; taste space; gewaehlt "Original, Original 4:3"
 taste alt+h; taste "alt+$BREIT"; taste "alt+$MAUS"; taste "alt+$NAMEN"; taste "alt+$NACHT"
 # Boden unter „Erweitert“ umstellen: Liste öffnen, zum letzten Eintrag, bestätigen.
 taste "alt+$ERWEITERT"; sleep 0.5; taste "alt+$BODEN"; sleep 0.3; taste End; taste Return; taste Escape; sleep 0.5
@@ -62,7 +62,7 @@ sleep 0.2
 if wait "$PID"; then echo "Launcher beendet: 0"; else fehler "Launcher beendet mit Code $?"; fi
 ARGUMENTE="$(tr '\n' ' ' < "$T/ziel")" || ARGUMENTE=""
 echo "Argumente: $ARGUMENTE"
-for option in "--resolution 1280x720" --mouse-scroll --slot-names --day-night --hd "--hd-ground eigen"; do
+for option in "--resolution 1280x720" "--output 2560x1440" --mouse-scroll --slot-names --day-night --hd "--hd-ground eigen"; do
     case " $ARGUMENTE" in *" $option "*) ;; *) fehler "Option $option fehlt" ;; esac
 done
 echo "Meldungen:"; cat "$T/fehler"

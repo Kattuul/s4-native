@@ -26,7 +26,14 @@ BILDRATE = ("auto", "60")
 HD_BODEN = ("soft", "hard", "eigen")
 RENDERER = ("auto", "opengl", "vulkan", "gpu", "software")
 HD_FAKTOR = ("2", "3")
-AUSGABE = ("auto", "3840x2160")
+AUSGABE = ("auto", "1920x1080", "2560x1440", "3840x2160")
+# Auflösungsstufen der Startseite: Name zu (Breitbild, Ausgabegröße), wie --preset von s3play.
+STUFEN = {
+    "original": (False, "auto"),
+    "1080p": (True, "1920x1080"),
+    "wqhd": (True, "2560x1440"),
+    "4k": (True, "3840x2160"),
+}
 
 # Dateien, die tools/hd/make_packs.py erzeugt.
 HD_DATEIEN = tuple(
@@ -147,6 +154,11 @@ _AUSWAHL = {
 }
 _JA_NEIN = {"ja": True, "nein": False}
 _ABSCHNITT = "launcher"
+
+
+def stufe(e: Einstellungen) -> str | None:
+    """Die Auflösungsstufe; None bei einer anderen Kombination, etwa aus älteren Einstellungen."""
+    return next((n for n, werte in STUFEN.items() if werte == (e.breitbild, e.ausgabe)), None)
 
 
 def _wert_lesen(name: str, text: str):
@@ -558,7 +570,7 @@ def _mit_home(text: str, home: str) -> str:
 # Variablen, die s3play etwas einschalten oder ändern, ohne dass eine Option es zurücknimmt.
 STOERENDE_VARIABLEN = (
     "S3_HD", "S3_HD_TEXT", "S3_HD_CHECK", "S3_HD_FACTOR", "S3_SLOT_NAMES", "S3_MOUSE_SCROLL", "S3_WINDOWED", "S4_VSYNC",
-    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT", "S4_RENDERER", "S4_OUTPUT",
+    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT", "S4_RENDERER", "S4_OUTPUT", "S3_PRESET",
 )
 
 

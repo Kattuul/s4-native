@@ -54,6 +54,7 @@ einen Slot diesen ohne Rückfrage.
 
 | Option von `s3play` | Wirkung |
 |---|---|
+| `--preset original\|1080p\|wqhd\|4k` | Auflösungsstufe: setzt Spielauflösung und Ausgabegröße zusammen. `original` ist das 4:3-Bild des Spiels; die drei anderen zeigen im Breitbild denselben Kartenausschnitt in 1920×1080, 2560×1440 oder 3840×2160 |
 | `--resolution 1072x600` oder `1280x720` | Breitbild in 16:9, das mehr von der Karte zeigt, statt das Bild zu strecken. Die Menüs bleiben bei 800×600 |
 | `--refresh auto\|<Hz>` | Zeichnet so oft, wie der Monitor das Bild erneuert (Vorgabe). Die Spielgeschwindigkeit ändert sich nicht; `60` ist das frühere Verhalten |
 | `--output auto\|<Breite>x<Höhe>` | Ausgabegröße (Fenster/Vollbild) unabhängig von der Spielauflösung (AP 4K-03). `3840x2160` präsentiert das logische 1280×720-Bild in 4K: ohne `--hd` skaliert SDL, mit `--hd --hd-factor 3` nativ. Bei zu großer Wunschgröße Begrenzung auf den Monitor mit Meldung |

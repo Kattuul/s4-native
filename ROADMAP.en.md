@@ -24,7 +24,7 @@ Terra Renovata ("the renewed land") makes The Settlers III playable on current L
 
 **Acceptance:** A traceable derivation of the changed limits; correct input across the whole visible area; a readable HUD; no stretching or cropping as a substitute; 4:3 and widescreen tests including loading saved games.
 
-**Status (2026-12-27):** Widescreen at 1072×600 and 1280×720 is implemented with `--resolution`; the menus stay at 800×600. With `--refresh` the game draws at the monitor's rate; `--output` (AP 4K-03) selects the output size explicitly and independently of the game resolution (4K presentation of the logical 1280×720 picture). Open: larger map views for WQHD and 4K, the campaign, multiplayer and movies in widescreen, monitors above 75 Hz (only synthetically proven for lack of hardware, S4-4K-03). Evidence: `S3-WIDE`, `S3-REFRESH`, `S4-4K-03`.
+**Status (2026-12-27):** Widescreen at 1072×600 and 1280×720 is implemented with `--resolution`; the menus stay at 800×600. With `--refresh` the game draws at the monitor's rate; `--output` (AP 4K-03) selects the output size explicitly and independently of the game resolution (4K presentation of the logical 1280×720 picture). `--preset` (2027-01-01) combines the two into four presets: original, 1080p, WQHD and 4K, also in the launcher (`S3-PRESET`). Open: larger map views for WQHD and 4K, the campaign, multiplayer and movies in widescreen, monitors above 75 Hz (only synthetically proven for lack of hardware, S4-4K-03). Evidence: `S3-WIDE`, `S3-REFRESH`, `S4-4K-03`.
 
 ## Goal 2: Optional modernised controls
 

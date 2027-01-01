@@ -52,6 +52,19 @@ it is capped to the visible area (bilingual message; the `info` row of `S4_PERF_
 the actual state (`output=`, `window=`)). In full screen the mode closest to the requested size is chosen. A physical 4K output
 needs a 4K monitor; without one, 3840×2160 remains synthetic/open (see `EVIDENZREGISTER.md` S4-4K-03).
 
+`s3play --preset original|1080p|wqhd|4k` (or `S3_PRESET`) combines the two into one resolution preset:
+
+| Preset | same as |
+|---|---|
+| `original` | `--resolution auto --output auto` (4:3, up to 1024x768) |
+| `1080p` | `--resolution 1280x720 --output 1920x1080` |
+| `wqhd` | `--resolution 1280x720 --output 2560x1440` |
+| `4k` | `--resolution 1280x720 --output 3840x2160` |
+
+An explicit `--resolution` or `--output` (or its variable) takes precedence over the preset. `1080p`, `wqhd` and `4k` show the same
+map section. The preset does not change the HD factor: with `--hd` (factor 2) the picture fits `wqhd` exactly, is scaled down for
+`1080p` and scaled up for `4k`; native 4K needs `--hd-factor 3` and matching packs.
+
 `s3play --renderer auto|opengl|vulkan|gpu|software` (or `S4_RENDERER`; default `auto`) chooses the SDL renderer that shows the picture (`gpu` is the SDL_GPU renderer).
 `auto` passes no name to SDL, so `SDL_RENDER_DRIVER` and afterwards SDL's own order decide as before; the program logs the renderer
 actually active. Precedence is `--renderer` > `S4_RENDERER` > `SDL_RENDER_DRIVER` > SDL default. A forced renderer that SDL cannot
