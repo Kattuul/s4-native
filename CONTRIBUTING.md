@@ -30,13 +30,15 @@ darf maschinell übersetzen und kennzeichnet das wie oben beschrieben.
 
 | Was | Form |
 |---|---|
-| Pull Requests und Issues | Beide Sprachen in derselben Beschreibung, Deutsch zuerst |
+| Titel von Pull Requests und Issues | `Deutscher Titel / English title` |
+| Beschreibungen und Kommentare in Pull Requests und Issues | Beide Sprachen im selben Text, Deutsch zuerst |
+| Commit-Nachrichten | Erste Zeile und Text auf Deutsch, darunter beides auf Englisch, am Ende die Kennzeichnung |
 | Dokumente | `NAME.md` auf Deutsch und `NAME.en.md` auf Englisch, beide im selben Commit geändert |
 | Programmtexte | Beide Sprachen, siehe [AGENTS.md](AGENTS.md), Abschnitt „Sprachen“ |
 
 Ausnahmen:
 
-- Commit-Nachrichten, Titel und Kommentare dürfen in einer der beiden Sprachen stehen.
+- Automatisch erzeugte Merge-Nachrichten und reine Befehle an Bots, etwa `@codex review`, bleiben, wie sie sind.
 - Protokolle, Programmausgaben und Zitate bleiben unübersetzt.
 - `LICENSE` bleibt unverändert und nur englisch.
 - In `s4/formats-clean` ist das englische Original maßgeblich, weil es den Clean-Room-Prozess belegt.

@@ -30,13 +30,15 @@ machine translation and label it as described above.
 
 | What | Form |
 |---|---|
-| Pull requests and issues | Both languages in the same description, German first |
+| Titles of pull requests and issues | `Deutscher Titel / English title` |
+| Descriptions and comments in pull requests and issues | Both languages in the same text, German first |
+| Commit messages | First line and text in German, both in English below, the label at the end |
 | Documents | `NAME.md` in German and `NAME.en.md` in English, both changed in the same commit |
 | Program texts | Both languages, see [AGENTS.md](AGENTS.en.md), section "Languages" |
 
 Exceptions:
 
-- Commit messages, titles and comments may be in either of the two languages.
+- Automatically generated merge messages and mere commands to bots, such as `@codex review`, stay as they are.
 - Logs, program output and quotations stay untranslated.
 - `LICENSE` stays unchanged and in English only.
 - In `s4/formats-clean` the English original is authoritative, because it documents the clean-room process.
