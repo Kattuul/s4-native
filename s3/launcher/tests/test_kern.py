@@ -27,11 +27,12 @@ from kern import ORIGINAL, Einstellungen, HdPakete, Lage, Pfade
 ATTRAPPE = ORDNER / "attrappe.sh"
 
 
-def paket(schaden=False) -> bytes:
+def paket(schaden=False, faktor=2) -> bytes:
     punkte = b"\1" * 24
     start = 16 + 40
     eintrag = struct.pack("<IIHHHHhhHHQQ", 5, 9, 1, 0, 0, 0, 0, 0, 2, 2, start, 0)
-    return struct.pack("<8sII", b"S3HD0001", 1, 0) + eintrag + punkte[: 10 if schaden else 24]
+    kopf = (b"S3HD0001", 1, 0) if faktor == 2 else (b"S3HD0002", 1, faktor)
+    return struct.pack("<8sII", *kopf) + eintrag + punkte[: 10 if schaden else 24]
 
 
 def kacheln() -> bytes:
@@ -180,6 +181,32 @@ class Startbefehl(Basis):
         self.assertIsNone(kern.zu_klein(e, ()))
         self.assertIsNone(kern.zu_klein(replace(e, vollbild=False), (wqhd,)))
         self.assertIsNone(kern.zu_klein(replace(e, ausgabe="2560x1440"), (wqhd,)))
+
+    def test_passende_stufe(self):
+        for breite, hoehe, soll in (
+            (1920, 1080, "1080p"), (1920, 1200, "1080p"), (2560, 1440, "wqhd"), (3440, 1440, "wqhd"),
+            (3840, 2160, "4k"), (1280, 1024, "original"), (1366, 768, None),
+        ):
+            m = (kern.Monitor(0, "Test", breite, hoehe, True),)
+            self.assertEqual(kern.passende_stufe(ORIGINAL, m), soll, (breite, hoehe))
+            for name, (breit, ausgabe) in kern.STUFEN.items():
+                e = replace(ORIGINAL, breitbild=breit, ausgabe=ausgabe)
+                zu_gross = breit and int(ausgabe.split("x")[0]) > breite
+                self.assertEqual(kern.zu_gross(e, m), m[0] if zu_gross else None, (breite, name))
+        self.assertIsNone(kern.passende_stufe(ORIGINAL, ()))
+        self.assertIsNone(kern.zu_gross(replace(ORIGINAL, breitbild=True, ausgabe="3840x2160"), ()))
+
+    def test_faktor_der_pakete(self):
+        ordner = self.t / "faktoren"
+        ordner.mkdir()
+        for faktoren in ((2,), (3,), (2, 3)):
+            for i, n in enumerate(kern.HD_DATEIEN):
+                (ordner / f"{n}.s3hd").write_bytes(paket(faktor=faktoren[i % len(faktoren)]) + bytes(len(faktoren) + faktoren[0]))
+            hd = kern.hd_pruefen(ordner)
+            self.assertTrue(hd.vollstaendig)
+            self.assertEqual(hd.faktoren, faktoren)
+        (ordner / "01.s3hd").write_bytes(paket(faktor=0))
+        self.assertEqual(kern.hd_pruefen(ordner).beschaedigt, ("01",), "Faktor 0 ist ungültig")
 
     def test_ausgabe_nur_bei_abweichung(self):
         # AP 4K-03: die Ausgabegröße wird nur als Abweichung von auto übergeben.
@@ -371,7 +398,39 @@ class Monitore(unittest.TestCase):
         )
         self.assertEqual([x.auswahl for x in m], ['Beispiel Technologies 27"', "1", "2", "Dell U27", "4"])
         self.assertTrue(m[0].haupt)
-        self.assertNotEqual(m[1].text, m[2].text)
+        self.assertNotEqual(m[1].anzeigename, m[2].anzeigename)
+
+    def test_geraetedaten(self):
+        m = kern.monitore_lesen(
+            "display 0: Acer  2560x1440 at 1920+0 (primary)\n"
+            "display 1: Dell  1920x1080 at 0+0 \n"
+            "display 2: Dell  1920x1080 at -1920+-5 \n"
+            "display 3: Neu  800x600 at 9000+0 \n"
+        )
+        raten = [
+            ("Dell", -1920, -5, 143856, "U27"), ("Dell", 0, 0, 59940, "U24"), ("Acer", 1, 1, 74994, "Acer VG270U"),
+        ]
+        self.assertEqual([x.hz for x in kern.geraetedaten_zuordnen(m, raten)], [75, 60, 144, None])
+        self.assertEqual(
+            [x.anzeigename for x in kern.geraetedaten_zuordnen(m, raten)], ["Acer VG270U", "2: U24", "3: U27", "Neu"]
+        )
+        # Ohne Modell oder bei zweimal demselben Modell gilt der Name aus s3play.
+        m2 = kern.monitore_lesen('display 0: LG 24"  1920x1080 at 0+0 \ndisplay 1: LG 27"  1920x1080 at 1920+0 ')
+        for modell in ("", "LG HD"):
+            geraete = [('LG 24"', 0, 0, 60000, modell), ('LG 27"', 1920, 0, 60000, modell)]
+            self.assertEqual([x.anzeigename for x in kern.geraetedaten_zuordnen(m2, geraete)], ['LG 24"', 'LG 27"'])
+        self.assertEqual([x.hz for x in kern.geraetedaten_zuordnen(m, [])], [None] * 4)
+        # GTK meldet 0, wenn die Bildrate unbekannt ist; fremde Namen entscheidet die Lage.
+        self.assertEqual(
+            [x.hz for x in kern.geraetedaten_zuordnen(m, [("Acer", 1920, 0, 0, ""), ("DP-1", 9000, 0, 120000, "")])],
+            [None, None, None, 120],
+        )
+
+    def test_spielmonitor_wie_s3play(self):
+        a, b = kern.Monitor(0, "A", 1920, 1080, False), kern.Monitor(1, "B", 1920, 1080, False)
+        self.assertEqual(kern.spielmonitor("largest", (a, b)), b)
+        self.assertEqual(kern.spielmonitor("primary", (a, b)), a)
+        self.assertEqual(kern.spielmonitor("primary", (a, replace(b, haupt=True))).name, "B")
 
     def test_abgezogener_monitor(self):
         m = kern.monitore_lesen("display 0: Beispiel  2560x1440 at 0+0 (primary)")

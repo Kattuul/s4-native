@@ -93,6 +93,8 @@ The publication state follows solely from the Git history and remotes, not from 
 
 **Addendum (2026-12-27, the maintainer's computer, real game, state dc92f1d):** The maintainer switched the launcher to English, started the game with slot names and looked at the English lines in the save menu ("Overwrite?", "Enter: OK  Esc: Back"); everything was right. The launcher's automated tests passed there too (39 core tests, 19 interface tests, 2 photo tests skipped). **Level: observed locally.** The screen mode and resolution of this run were not recorded.
 
+**Addendum (2027-01-01, Bazzite, Python 3.15, GTK 4.24, libadwaita 1.10, stand-in instead of the game):** The interface has been redesigned: a start page with two questions (look, picture size), pictures and colours by favourite people, a switch for light and dark, day and night under "Experimental", monitors with model name and refresh rate. 49 core tests and 36 interface tests passed (2 of them, the photo tests, in a run of their own), and the keyboard test in German and in English with no control without a name. The redesign changes nothing about the options for `s3play`. **Level: confirmed for these tests.** Not checked: the real game with this version, a screen reader, opening the links in the browser, large system fonts with the new switch.
+
 **Limits:** With the version in this repository only one start of the game is evidenced (HD, 1280×720), "Original" and 4:3 not yet. The clone tested contained no built `s3play`; the search in `target/` has been checked only with the stand-in. Not checked: screen reader, a real crash (only simulated ones), other distributions, older versions of GTK and libadwaita. The CI does not run the launcher's tests.
 
 ### S3-RENDERER
