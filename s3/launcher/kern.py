@@ -26,7 +26,14 @@ BILDRATE = ("auto", "60")
 HD_BODEN = ("soft", "hard", "eigen")
 RENDERER = ("auto", "opengl", "vulkan", "gpu", "software")
 HD_FAKTOR = ("2", "3")
-AUSGABE = ("auto", "3840x2160")
+AUSGABE = ("auto", "1920x1080", "2560x1440", "3840x2160")
+# Auflösungsstufen der Startseite: Name zu (Breitbild, Ausgabegröße), wie --preset von s3play.
+STUFEN = {
+    "original": (False, "auto"),
+    "1080p": (True, "1920x1080"),
+    "wqhd": (True, "2560x1440"),
+    "4k": (True, "3840x2160"),
+}
 
 # Dateien, die tools/hd/make_packs.py erzeugt.
 HD_DATEIEN = tuple(
@@ -147,6 +154,11 @@ _AUSWAHL = {
 }
 _JA_NEIN = {"ja": True, "nein": False}
 _ABSCHNITT = "launcher"
+
+
+def stufe(e: Einstellungen) -> str | None:
+    """Die Auflösungsstufe; None bei einer anderen Kombination, etwa aus älteren Einstellungen."""
+    return next((n for n, werte in STUFEN.items() if werte == (e.breitbild, e.ausgabe)), None)
 
 
 def _wert_lesen(name: str, text: str):
@@ -299,6 +311,26 @@ def monitor_angeschlossen(auswahl: str, monitore: Sequence[Monitor]) -> bool:
     if auswahl.isdigit():
         return int(auswahl) < len(monitore)
     return any(auswahl.lower() in m.name.lower() for m in monitore)
+
+
+def spielmonitor(auswahl: str, monitore: Sequence[Monitor]) -> Monitor | None:
+    """Der Monitor, auf dem das Spiel erscheint; None, wenn er nicht bekannt ist."""
+    if not monitore:
+        return None
+    if auswahl == "primary":
+        return next((m for m in monitore if m.haupt), None)
+    if auswahl.isdigit():
+        return next((m for m in monitore if m.index == int(auswahl)), None)
+    if auswahl != "largest":
+        return next((m for m in monitore if auswahl.lower() in m.name.lower()), None)
+    return max(monitore, key=lambda m: m.breite * m.hoehe)
+
+
+def zu_klein(e: Einstellungen, monitore: Sequence[Monitor]) -> Monitor | None:
+    """Der Spielmonitor, wenn 1080p darauf im Vollbild vergrößert wird und WQHD passt, sonst None."""
+    m = spielmonitor(e.monitor, monitore)
+    passt = m is not None and m.breite >= 2560 and m.hoehe >= 1440
+    return m if passt and e.vollbild and stufe(e) == "1080p" else None
 
 
 # --- HD-Pakete und Spieldateien -------------------------------------------
@@ -558,7 +590,7 @@ def _mit_home(text: str, home: str) -> str:
 # Variablen, die s3play etwas einschalten oder ändern, ohne dass eine Option es zurücknimmt.
 STOERENDE_VARIABLEN = (
     "S3_HD", "S3_HD_TEXT", "S3_HD_CHECK", "S3_HD_FACTOR", "S3_SLOT_NAMES", "S3_MOUSE_SCROLL", "S3_WINDOWED", "S4_VSYNC",
-    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT", "S4_RENDERER", "S4_OUTPUT",
+    "S3_DAY_NIGHT", "S3_DAY_NIGHT_AT", "S4_RENDERER", "S4_OUTPUT", "S3_PRESET",
 )
 
 

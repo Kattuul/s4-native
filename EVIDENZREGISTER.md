@@ -409,6 +409,53 @@ Die folgende Evidenz und ihre Grenzen gelten der ersten Fassung, die das ganze B
 **Grenzen:** Keine physische 4K-Ausgabe (kein 4K-Monitor; 3840×2160 ist Wunsch-/Texturgröße, am Monitor auf 2560×1440 begrenzt) und keine Raten über 75 Hz (nur synthetisch per Unit-Test); native 3×-Assets **partiell** (fehlende Motivgruppen, keine vollständige hochgerechnete 3×-Basis — Details im lokalen AP04-Manifest); Bildqualitätsurteil bleibt dem **Maintainer** vorbehalten (Kontaktbögen nur lokal); reale Bildvergleiche durch Animationszeitpunkt (~5 % Gastpixel) und Stoff-Fallbacks nur indikativ; Box-Ableitung begünstigt Nearest bei ganzzahligem Faktor (Metrik-Bias); **Save-Neutralität nicht bewiesen** (AP 3.6: `inconclusive_timing`; AP 4K-06 Smoke-Test ohne Same-Binary-Save-Kontrolle — offen/inconclusive); **Maus/HUD bei Faktor 3 / 4K-Ausgabe nicht interaktiv geprüft** (konstruktiv korrekt und unit-testbar, Autoclick nur protokolliert); p95 bei 3× mit vollen Packs knapp über 13,33 ms (13,38/13,40 ms; Median darunter: 10,0/9,94 ms) — Einzelläufe ohne Wiederholung; Display-Wechsel 74,99→60 Hz compositor-kontrolliert mischt zwei Monitorraten; RSS-Vergleiche durch unterschiedlichen Packinhalt verstellt; FSR-Offscreen-Passzeit allein beweist keinen End-to-End-Gewinn (ohne Fenster-Upload/Present, andere API als SDL; SDL-Vulkan-4K-Upload 53,6 ms CPU-seitig); **produktive FSR-Integration derzeit nicht gerechtfertigt** (Empfehlung in `docs/abnahme-4k.md` Abschnitt 4); Python-Tests umgebungsbedingt auf saubere Umgebung + fork-Startmethode angewiesen (Repo-Code unverändert); RCAS-Summationsreihenfolge mit möglicher letzter-ULP-Abweichung zum Official (dokumentiert in S4-4K-05).
 
 
+### S3-PRESET (vier Auflösungsstufen)
+
+**Technischer Zusammenhang:** `--preset original|1080p|wqhd|4k` (Variable `S3_PRESET`) setzt `--resolution` und `--output` gemeinsam; Einzeloptionen und ihre Variablen gehen vor, eine unbekannte Stufe wird abgelehnt. Der Launcher bietet dieselben vier Stufen an und übergibt weiter `--resolution` und `--output`. Ohne die Option bleibt alles wie zuvor.
+
+**Evidenz (01.01.2027, Release-Build, SDL3):**
+
+- *Tests:* 139 Rust-Tests von `s3-play`, 45 Kern- und 24 Oberflächentests des Launchers sowie der Bedientest auf Deutsch und Englisch bestanden.
+- *Bildzeit:* je ein Lauf im unsichtbaren gamescope (Renderer opengl auf der GPU, `--hd` mit Faktor 2, VSync aus, gleicher Spielstand, Vollbild, 26 s), `total_ms` nur der Kartenbilder:
+
+| Stufe | Monitor (gamescope) | Ausgabe | Median | p95 | p99 |
+|---|---|---|---|---|---|
+| `original` | 2560×1440 | 1920×1440 | 5,02 | 5,57 | 6,65 |
+| `1080p` | 1920×1080 | 1920×1080 | 5,97 | 6,95 | 7,96 |
+| `1080p` | 2560×1440 | 2560×1440 (Umschalten ohne Wirkung) | 5,83 | 6,81 | 7,54 |
+| `wqhd` | 2560×1440 | 2560×1440 | 5,70 | 6,65 | 7,64 |
+| `4k` | 2560×1440 | 2560×1440 (begrenzt) | 5,65 | 6,20 | 6,71 |
+| `4k` | 3840×2160 | 3840×2160 | 5,65 | 6,26 | 7,07 |
+
+- *Zusammensetzen:* `compose_ms` im Median 4,77 (`1080p` bei 1920×1080), 4,41 (`wqhd`) und 3,93 ms (`original`). `1080p` setzt wie `wqhd` 2560×1440 Bildpunkte zusammen. Auf dem gamescope-Monitor mit 2560×1440 meldete SDL zwar den Modus 1920×1080, das Fenster blieb aber bei 2560×1440; nur der Lauf auf dem 1920×1080-Monitor verkleinert das Bild wirklich.
+- *GNOME unter Wayland:* Lief das Spiel mit `1080p` im Vollbild, blieb der 2560×1440-Monitor laut `gdctl` bei 2560×1440 und 75 Hz. Die Ausgabegröße wurde nicht an diesem Lauf, sondern in einem unsichtbaren mutter mit 2560×1440 geprüft: SDL legt dort Bildpuffer mit 1920×1080 an und lässt sie über `wp_viewport` auf 2560×1440 vergrößern. Mit `--hd` (Faktor 2) wird das Bild also von 1440 auf 1080 Zeilen verkleinert und wieder vergrößert; `wqhd` vermeidet beides. Der Launcher weist bei `1080p` auf Monitoren ab 2560×1440 darauf hin.
+- *Bild:* Bildschirmfotos aller vier Stufen im Xvfb (Renderer software, lokal, nicht eingecheckt): `1080p`, `wqhd` und `4k` zeigen denselben Kartenausschnitt, unverzerrt.
+
+**Grenzen:** Einzelläufe ohne Wiederholung, kleine Siedlung ohne Scrollen; `total_ms` enthält keine GPU-Fertigstellung. 3840×2160 ist synthetisch, kein 4K-Monitor. Andere Oberflächen als GNOME unter Wayland und 4:3 im Vollbild auf einem echten Monitor sind nicht geprüft. Die geringere Schärfe ist aus dem Bildweg abgeleitet, nicht gemessen. Mit Faktor 2 ist `4k` ein vergrößertes Bild, keine native Detailstufe.
+
+**Stufe: bestätigt für die genannten Läufe und Bedingungen.**
+
+### S3-BODEN-SCROLL (eigener Boden beim Kartenverschieben)
+
+**Technischer Zusammenhang:** Betrifft nur `--hd-ground eigen` (`s3/play/src/boden.rs`). Beim Verschieben der Karte entstehen nur noch die fehlenden Streifen neu, nicht mehr ganze Bodenstücke. Fehlen in einem Bild mehr als 60.000 Punkte, etwa nach einem Kartensprung, zeichnet das Spiel sie erst mit einem Viertel der Auflösung je Richtung und zieht danach höchstens 40.000 Punkte je Bild scharf nach, die Bildmitte zuerst. Ohne Bewegung bleibt alles sofort scharf.
+
+**Evidenz (01.01.2027, Release-Build, Ryzen 7 5700 mit 8 Kernen, 8 Zeichenfäden):**
+
+- *Tests:* 141 Rust-Tests von `s3-play`, 45 Kern- und 24 Oberflächentests des Launchers (2 übersprungen) sowie 39 Pakettests bestanden. Im Bildvergleich zwischen sofort scharfem und nachgezogenem Boden weicht nach dem Nachziehen keiner von 76.308.480 Punkten ab.
+- *Prüfstand ohne Spiel, beleuchtete Karte:* Ein Kartensprung kostet 10,5 statt 77,5 ms. Mit höchstens 120.000 Punkten je Bild kostete das Nachziehen im Median 4,1 ms (höchstens 8,0), mit 40.000 Punkten 1,9 ms (höchstens 3,8).
+- *Gemessene Spielläufe des Maintainers:* große Siedlung, Monitor 2560×1440 mit 75 Hz, je ein Lauf. Gezählt sind die Bilder des Abschnitts mit Kartenverschieben, `total_ms` ohne `present_ms`:
+
+| Stand | Stufe | über 13,3 ms | über 40 ms | längstes Bild |
+|---|---|---|---|---|
+| nur Streifen, ohne Vorzeichnen | `4k` | 12,7 % | 30 Bilder | 129 ms |
+| Vorzeichnen, bis 120.000 Punkte je Bild | `wqhd` | 21,4 % | 0 | 24 ms |
+| Vorzeichnen, bis 40.000 Punkte je Bild | `wqhd` | 5,4 % | 0 | 22 ms |
+| Vorzeichnen, bis 40.000 Punkte je Bild | `4k` | 1,3 % | 0 | 24 ms |
+
+**Grenzen:** Die Karte wurde von Hand und in jedem Lauf anders verschoben, die Zeilen sind daher nur ungefähr vergleichbar. Die Stufe `4k` war auf diesem Monitor auf 2560×1440 begrenzt, ein 4K-Monitor ist nicht geprüft. Nach einem weiten Sprung ist der Boden erst nach knapp einer Sekunde überall scharf. Das Sprungbild selbst braucht in der großen Siedlung weiter rund 18 ms, das Laden eines Spielstands einmalig rund 140 ms.
+
+**Stufe: bestätigt für die genannten Läufe und Bedingungen.**
+
 ## 4. Nachweisbedarf der nächsten Ziele
 
 | Ziel | Vor einer Abschlussmeldung erforderlich |

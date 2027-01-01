@@ -1,4 +1,4 @@
-usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|gpu|software|list] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--output auto|<width>x<height>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-factor 2|3] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
+usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|1072x600|1280x720] [--scale pixelart|linear|nearest|integer] [--filter none|scale2x|hq2x] [--renderer auto|opengl|vulkan|gpu|software|list] [--display list|primary|largest|<index>|<name>] [--refresh auto|<Hz>] [--preset original|1080p|wqhd|4k] [--output auto|<width>x<height>] [--windowed] [--slot-names] [--mouse-scroll] [--day-night] [--hd] [--hd-factor 2|3] [--hd-ground soft|hard|eigen] [--hd-text sharp|doubled] [--hd-seasons] [--lang auto|de|en]
   --resolution  the game's screen mode (default auto: the biggest that fits the desktop; keep: as the game has it;
                 1072x600 (wide) or 1280x720: 16:9 widescreen with the 800x600 interface, menus stay 800x600, F3 is off)
   --scale       final SDL scaling mode (default pixelart)
@@ -20,6 +20,10 @@ usage: s3play [game folder] [--resolution auto|keep|640x480|800x600|1024x768|107
                 with --hd --hd-factor 3 the game composes it natively at 3840x2160. Game resolution, map section,
                 mouse coordinates and savegames stay unchanged; when the requested size does not fit the monitor it
                 is capped to the visible area (a message says so; the info row of S4_PERF_CSV shows the actual state).
+  --preset      original|1080p|wqhd|4k: resolution step, sets --resolution and --output together (default: none;
+                env S3_PRESET). original: 4:3 as in the original game (auto); 1080p, wqhd, 4k: 1280x720 widescreen shown
+                at 1920x1080, 2560x1440 or 3840x2160, with the same section of the map. --resolution and --output win,
+                also as variables; --hd and --hd-factor are not affected
   --windowed    start in a window (default full screen; Alt+Enter switches)
   --slot-names  type a name for a save slot in the save menu; asks before overwriting (env S3_SLOT_NAMES=1)
   --mouse-scroll  drag the map with the middle button, scroll it with the wheel (Shift: sideways; env S3_MOUSE_SCROLL=1)

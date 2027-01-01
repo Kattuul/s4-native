@@ -33,8 +33,13 @@ Unter „Erweitert“ wählt „Renderer“ den SDL-Renderer des Spiels. Die Vor
 Kette `SDL_RENDER_DRIVER=opengl,vulkan,software` unverändert gilt; eine andere Wahl geht als `--renderer` an `s3play` und hat dort
 Vorrang vor der Kette. Den aktiven Renderer protokolliert `s3play` im Protokoll.
 
+„Auflösung“ auf der Startseite bietet vier Stufen: „Original 4:3“, „1080p“, „WQHD“ und „4K (UHD)“. Eine Stufe stellt Breitbild und
+Ausgabegröße zusammen ein; gespeichert werden weiter diese beiden Einstellungen. Passt keine Stufe zu einer älteren oder unter
+„Erweitert“ geänderten Einstellung, ist keine ausgewählt, ein Hinweis steht darunter, und die Einstellung gilt unverändert weiter.
+Ein Hinweis erscheint auch, wenn „1080p“ im Vollbild auf einem Monitor ab 2560×1440 läuft: Das Bild wird dort vergrößert, WQHD ist schärfer.
+
 Ebenfalls unter „Erweitert“ (AP 4K-03): „Ausgabegröße“ wählt die Fenster-/Vollbildgröße unabhängig von der Spielauflösung
-(Vorgabe „Wie bisher“ = `auto`; „4K (3840 × 2160)“ geht als `--output 3840x2160` an `s3play` und präsentiert das logische
+(Vorgabe „Wie bisher“ = `auto`; dazu 1080p, WQHD und 4K; „4K (3840 × 2160)“ geht als `--output 3840x2160` an `s3play` und präsentiert das logische
 1280×720-Bild in 4K — ohne HD skaliert SDL, mit `--hd-factor 3` nativ). „HD-Faktor“ wählt, um wie viel HD das Bild
 zusammensetzt (Vorgabe „2×“; „3×“ geht als `--hd-factor 3` an `s3play` und braucht Pakete mit Faktor 3, Format `S3HD0002`).
 Beide Optionen werden nur bei Abweichung von der Vorgabe übergeben, damit der Startbefehl bei den Vorgaben unverändert bleibt.

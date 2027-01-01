@@ -24,7 +24,7 @@ Terra Renovata ("the renewed land") makes The Settlers III playable on current L
 
 **Acceptance:** A traceable derivation of the changed limits; correct input across the whole visible area; a readable HUD; no stretching or cropping as a substitute; 4:3 and widescreen tests including loading saved games.
 
-**Status (2026-12-27):** Widescreen at 1072×600 and 1280×720 is implemented with `--resolution`; the menus stay at 800×600. With `--refresh` the game draws at the monitor's rate; `--output` (AP 4K-03) selects the output size explicitly and independently of the game resolution (4K presentation of the logical 1280×720 picture). Open: larger map views for WQHD and 4K, the campaign, multiplayer and movies in widescreen, monitors above 75 Hz (only synthetically proven for lack of hardware, S4-4K-03). Evidence: `S3-WIDE`, `S3-REFRESH`, `S4-4K-03`.
+**Status (2026-12-27):** Widescreen at 1072×600 and 1280×720 is implemented with `--resolution`; the menus stay at 800×600. With `--refresh` the game draws at the monitor's rate; `--output` (AP 4K-03) selects the output size explicitly and independently of the game resolution (4K presentation of the logical 1280×720 picture). `--preset` (2027-01-01) combines the two into four presets: original, 1080p, WQHD and 4K, also in the launcher (`S3-PRESET`). Open: larger map views for WQHD and 4K, the campaign, multiplayer and movies in widescreen, monitors above 75 Hz (only synthetically proven for lack of hardware, S4-4K-03). Evidence: `S3-WIDE`, `S3-REFRESH`, `S4-4K-03`.
 
 ## Goal 2: Optional modernised controls
 
@@ -65,6 +65,21 @@ A dedicated Vulkan path with device/surface selection and a productive GPU game 
 4. **Migrate incrementally:** First build a dedicated presentation path for existing frames as a technical milestone — this is not yet a GPU game renderer. Then move a first actual drawing pass, for example ground or sprites, followed by further graphics categories, HUD/text, HD composition and filters to the GPU.
 
 5. **Optimise the data path:** Keep GPU intermediate results between passes without CPU read-back and avoidable full-frame uploads wherever possible. Measure upload, presentation and GPU completion end to end; the existing 4K upload measurements identify the relevant bottleneck.
+
+**Open item: HD picture without the detour through a larger intermediate size (2027-01-01).** With `--hd` the CPU always puts the picture together at the integer factor 2 or 3, even if the output is smaller. The `1080p` preset therefore produces 2560×1440 pixels, which are then reduced to 1920×1080; drawing directly at the output size would take about 44 % fewer.
+
+- *Cost today:* Composition takes about as long for `1080p` as for `wqhd`, with medians of 4.8 and 4.4 ms (single runs). The reduction itself is hardly noticeable on the CPU side; GPU time is not captured (`S3-PRESET`). The possible gain has not been measured yet.
+- *Preferred route:* Move the HD composition to the GPU as part of work packages 2 to 5 and draw directly at the output size there. This helps every preset and also avoids uploading the finished full picture.
+- *Alternative:* A CPU factor of 1.5 with its own graphics packs. It only helps `1080p` and only makes sense once that preset is shown to be too slow in large settlements.
+- *Groundwork:* [PR 36](https://github.com/Kattuul/terra-renovata/pull/36) contains the renderer selection including Vulkan and SDL_GPU, the inventory of which stage runs on the CPU or GPU (`S3-RENDERER-GPU`), the acceptance matrix (`S3-RENDERER-ACCEPT`), the measurement baseline (`docs/messgrundlage-4k.en.md`) and `tools/fsr1probe` as an example of custom GPU passes. It does not move the composition to the GPU yet. Its measurements also show that uploading a 4K picture through SDL's Vulkan renderer costs a median of 53.6 ms of CPU time (`docs/abnahme-4k.en.md`); `--renderer vulkan` alone therefore does not solve this item.
+- *Done when:* `1080p` no longer needs a larger intermediate picture, the image comparison with today's result shows no visible seams or misplacements, and the end-to-end time in a large settlement has been measured before and after.
+
+**Open item: draw the ground on the GPU during fast map scrolling (2027-01-01).** The own ground (`--hd-ground eigen`) is produced on the CPU. That is enough as long as only narrow strips come into the picture. Fast movements and map jumps need a large part of the picture in a single step.
+
+- *Cost without the interim solution:* In one measured game session (preset `4k`, monitor with 2560×1440 at 75 Hz, single run), 11 to 24 % of the frames in sections with much movement took longer than 13.3 ms, mostly 20 to 40 ms. About 15 frames were around 100 ms; such a frame cost 1.0 to 1.8 s of CPU time across all cores. At rest it is about 7 ms.
+- *Preferred route:* Move the ground to the dGPU as the first dedicated drawing pass of work package 4: map corners, light and ground tiles as buffers and textures, colour and water in the shader. Following work package 5, the result stays on the GPU. Without that second part, the upload uses up the gain again.
+- *Interim solution on the CPU:* During fast movements, first draw new areas more coarsely and sharpen them over the next frames. This is implemented and measured (`S3-BODEN-SCROLL` in the evidence register), but does not replace the GPU route.
+- *Done when:* fast scrolling and map jumps stay below the monitor's frame time without coarse drawing, the image comparison with the CPU ground shows no visible differences, and the software path is preserved as a fallback.
 
 **Acceptance:** Every increment must meet the following criteria:
 

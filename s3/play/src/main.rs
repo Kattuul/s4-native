@@ -1395,6 +1395,27 @@ fn parse_output(s: &str) -> Result<Option<(i32, i32)>, String> {
     }
 }
 
+/// The steps of `--preset`: name, game resolution, output size. 1080p, WQHD and 4K show the same
+/// section of the map (1280x720) and differ only in the size of the finished picture.
+const PRESETS: [(&str, &str, &str); 4] = [
+    ("original", "auto", "auto"),
+    ("1080p", "1280x720", "1920x1080"),
+    ("wqhd", "1280x720", "2560x1440"),
+    ("4k", "1280x720", "3840x2160"),
+];
+
+/// Fills in what `--resolution` and `--output` leave open (pure, unit-tested); both win over the preset.
+fn apply_preset(preset: Option<&str>, resolution: Option<String>, output: Option<String>) -> Result<(Option<String>, Option<String>), String> {
+    let name = preset.unwrap_or("").trim().to_ascii_lowercase();
+    if name.is_empty() {
+        return Ok((resolution, output));
+    }
+    let Some(&(_, r, o)) = PRESETS.iter().find(|p| p.0 == name) else {
+        return Err(tr!("unbekannte Stufe {name:?}: möglich sind original, 1080p, wqhd oder 4k", "unknown preset {name:?}: use original, 1080p, wqhd or 4k"));
+    };
+    Ok((resolution.or_else(|| Some(r.into())), output.or_else(|| Some(o.into()))))
+}
+
 /// The window size in pixels (pure, unit-tested). Default (`auto`): the guest picture fitted to
 /// the usable desktop, never larger than itself — exactly the behaviour before `--output` existed.
 /// With `--output <W>x<H>` (AP 4K-03): that size, capped to the usable desktop bounds, so a 4K
@@ -1497,6 +1518,7 @@ fn main() {
     let mut day_night = std::env::var("S3_DAY_NIGHT").is_ok_and(|v| v == "1");
     let mut refresh = std::env::var("S3_REFRESH").ok();
     let mut output = std::env::var("S4_OUTPUT").ok();
+    let mut preset = std::env::var("S3_PRESET").ok();
     let mut hd = std::env::var("S3_HD").is_ok_and(|v| v == "1");
     let mut hd_factor = std::env::var("S3_HD_FACTOR").ok();
     let mut hd_ground = std::env::var("S3_HD_GROUND").ok();
@@ -1513,6 +1535,7 @@ fn main() {
             "--display" => display_sel = args.next(),
             "--refresh" => refresh = args.next(),
             "--output" => output = args.next(),
+            "--preset" => preset = args.next(),
             "--hd" => hd = true,
             "--hd-factor" => hd_factor = args.next(),
             "--hd-ground" => hd_ground = args.next(),
@@ -1579,6 +1602,10 @@ fn main() {
         }
     };
     let refresh = parse_refresh(refresh.as_deref().unwrap_or("")).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2)
+    });
+    let (resolution, output) = apply_preset(preset.as_deref(), resolution, output).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(2)
     });
@@ -1847,6 +1874,25 @@ mod tests {
         assert_eq!(parse_refresh("74.99"), Ok(Some(74.99)));
         for bad in ["0", "19", "1001", "NaN", "fast"] {
             assert!(parse_refresh(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn preset_fills_in_only_what_is_open() {
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(apply_preset(None, None, None), Ok((None, None)));
+        assert_eq!(apply_preset(Some(""), s("keep"), None), Ok((s("keep"), None)));
+        assert_eq!(apply_preset(Some("original"), None, None), Ok((s("auto"), s("auto"))));
+        assert_eq!(apply_preset(Some("1080p"), None, None), Ok((s("1280x720"), s("1920x1080"))));
+        assert_eq!(apply_preset(Some(" WQHD "), None, None), Ok((s("1280x720"), s("2560x1440"))));
+        assert_eq!(apply_preset(Some("4K"), None, None), Ok((s("1280x720"), s("3840x2160"))));
+        assert_eq!(apply_preset(Some("4k"), s("1024x768"), None), Ok((s("1024x768"), s("3840x2160"))));
+        assert_eq!(apply_preset(Some("4k"), None, s("auto")), Ok((s("1280x720"), s("auto"))));
+        assert!(apply_preset(Some("8k"), None, None).is_err());
+        // Every preset must name values the two options accept.
+        for (name, r, o) in PRESETS {
+            assert!(r == "auto" || wide::size(r).is_some(), "{name}");
+            assert!(parse_output(o).is_ok(), "{name}");
         }
     }
 

@@ -53,6 +53,7 @@ out: the game saves into its own folder, and without `--slot-names` a click on a
 
 | Option of `s3play` | What it does |
 |---|---|
+| `--preset original\|1080p\|wqhd\|4k` | Resolution preset: sets the game resolution and the output size together. `original` is the game's 4:3 picture; the other three show the same widescreen map section at 1920×1080, 2560×1440 or 3840×2160 |
 | `--resolution 1072x600` or `1280x720` | 16:9 widescreen that shows more of the map instead of stretching the picture. The menus stay at 800×600 |
 | `--refresh auto\|<Hz>` | Draws as often as the monitor refreshes (the default). The game's speed does not change; `60` is the earlier behaviour |
 | `--output auto\|<width>x<height>` | Output size (window/full screen) independent of the game resolution (AP 4K-03). `3840x2160` presents the logical 1280×720 picture in 4K: without `--hd` SDL scales, with `--hd --hd-factor 3` natively. An oversized request is capped to the monitor with a message |

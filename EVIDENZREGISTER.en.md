@@ -409,6 +409,53 @@ The following evidence and its limits apply to the first version, which darkened
 **Limits:** No physical 4K output (no 4K monitor; 3840×2160 is a desired/texture size, capped at the monitor to 2560×1440) and no rates above 75 Hz (only synthetic per unit test); native 3× assets **partial** (missing motif groups, no complete upscaled 3× base — details in the local AP04 manifest); image quality verdict remains with the **maintainer** (contact sheets local only); real image comparisons only indicative due to animation timing (~5% guest pixels) and cloth fallbacks; box derivation favours nearest at integer factors (metric bias); **save neutrality not proven** (AP 3.6: `inconclusive_timing`; AP 4K-06 smoke test without same-binary save control — open/inconclusive); **mouse/HUD at factor 3 / 4K output not interactively tested** (constructively correct and unit-testable, autoclick only logged); p95 at 3× with full packs just above 13.33 ms (13.38/13.40 ms; median below: 10.0/9.94 ms) — single runs without repetition; display switch 74.99→60 Hz compositor-controlled mixes two monitor rates; RSS comparisons confounded by different pack content; FSR offscreen pass time alone proves no end-to-end gain (without window upload/present, different API than SDL; SDL Vulkan 4K upload 53.6 ms CPU-side); **productive FSR integration currently not justified** (recommendation in `docs/abnahme-4k.en.md` section 4); Python tests depend on clean environment + fork start method due to environment (repo code unchanged); RCAS summation order with possible last-ULP deviation from official (documented in S4-4K-05).
 
 
+### S3-PRESET (four resolution presets)
+
+**Technical context:** `--preset original|1080p|wqhd|4k` (variable `S3_PRESET`) sets `--resolution` and `--output` together; the single options and their variables take precedence, an unknown preset is rejected. The launcher offers the same four presets and still passes `--resolution` and `--output`. Without the option everything stays as before.
+
+**Evidence (2027-01-01, release build, SDL3):**
+
+- *Tests:* 139 Rust tests of `s3-play`, 45 core and 24 interface tests of the launcher, and the operating test in German and English passed.
+- *Frame time:* one run each in an invisible gamescope (renderer opengl on the GPU, `--hd` at factor 2, VSync off, same saved game, full screen, 26 s), `total_ms` of the map pictures only:
+
+| Preset | Monitor (gamescope) | Output | Median | p95 | p99 |
+|---|---|---|---|---|---|
+| `original` | 2560×1440 | 1920×1440 | 5.02 | 5.57 | 6.65 |
+| `1080p` | 1920×1080 | 1920×1080 | 5.97 | 6.95 | 7.96 |
+| `1080p` | 2560×1440 | 2560×1440 (switch without effect) | 5.83 | 6.81 | 7.54 |
+| `wqhd` | 2560×1440 | 2560×1440 | 5.70 | 6.65 | 7.64 |
+| `4k` | 2560×1440 | 2560×1440 (capped) | 5.65 | 6.20 | 6.71 |
+| `4k` | 3840×2160 | 3840×2160 | 5.65 | 6.26 | 7.07 |
+
+- *Composition:* median `compose_ms` of 4.77 (`1080p` at 1920×1080), 4.41 (`wqhd`) and 3.93 ms (`original`). Like `wqhd`, `1080p` composes 2560×1440 pixels. On the 2560×1440 gamescope monitor SDL reported the 1920×1080 mode, but the window stayed at 2560×1440; only the run on the 1920×1080 monitor really reduces the picture.
+- *GNOME on Wayland:* with the game running at `1080p` in full screen, `gdctl` showed the 2560×1440 monitor staying at 2560×1440 and 75 Hz. The output size was checked not in that run but in a headless mutter at 2560×1440: SDL allocates 1920×1080 buffers there and has them enlarged to 2560×1440 through `wp_viewport`. With `--hd` (factor 2) the picture is therefore reduced from 1440 to 1080 lines and enlarged again; `wqhd` avoids both. The launcher points this out for `1080p` on monitors of 2560×1440 or more.
+- *Picture:* screenshots of all four presets in Xvfb (renderer software, local, not checked in): `1080p`, `wqhd` and `4k` show the same map section, undistorted.
+
+**Limits:** single runs without repetition, a small settlement without scrolling; `total_ms` does not include GPU completion. 3840×2160 is synthetic, no 4K monitor. Desktops other than GNOME on Wayland, and 4:3 in full screen on a real monitor, were not checked. The lower sharpness is inferred from the picture path, not measured. At factor 2, `4k` is an enlarged picture, not a native detail level.
+
+**Level: confirmed for the named runs and conditions.**
+
+### S3-BODEN-SCROLL (own ground while scrolling the map)
+
+**Technical context:** Affects only `--hd-ground eigen` (`s3/play/src/boden.rs`). While the map scrolls, only the missing strips are drawn anew, no longer whole ground tiles. If more than 60,000 points are missing in one frame, for example after a map jump, the game first draws them at a quarter of the resolution per direction and then sharpens at most 40,000 points per frame, starting at the centre of the picture. Without movement everything is still sharp at once.
+
+**Evidence (2027-01-01, release build, Ryzen 7 5700 with 8 cores, 8 drawing threads):**
+
+- *Tests:* 141 Rust tests of `s3-play`, 45 core and 24 interface tests of the launcher (2 skipped) and 39 pack tests passed. In the image comparison between ground drawn sharp at once and ground sharpened later, none of 76,308,480 points differs once sharpening is complete.
+- *Test bench without the game, lit map:* a map jump costs 10.5 instead of 77.5 ms. With at most 120,000 points per frame, sharpening cost a median of 4.1 ms (at most 8.0), with 40,000 points 1.9 ms (at most 3.8).
+- *Measured game sessions of the maintainer:* large settlement, 2560×1440 monitor at 75 Hz, one run each. Counted are the frames of the section with map scrolling, `total_ms` without `present_ms`:
+
+| State | Preset | above 13.3 ms | above 40 ms | longest frame |
+|---|---|---|---|---|
+| strips only, no coarse drawing | `4k` | 12.7 % | 30 frames | 129 ms |
+| coarse drawing, up to 120,000 points per frame | `wqhd` | 21.4 % | 0 | 24 ms |
+| coarse drawing, up to 40,000 points per frame | `wqhd` | 5.4 % | 0 | 22 ms |
+| coarse drawing, up to 40,000 points per frame | `4k` | 1.3 % | 0 | 24 ms |
+
+**Limits:** The map was scrolled by hand and differently in every run, so the rows are only roughly comparable. On this monitor the `4k` preset was capped at 2560×1440; no 4K monitor was checked. After a long jump the ground is sharp everywhere only after just under a second. The jump frame itself still takes about 18 ms in the large settlement, loading a saved game about 140 ms once.
+
+**Level: confirmed for the named runs and conditions.**
+
 ## 4. Evidence needed for the next goals
 
 | Goal | Required before completion is reported |

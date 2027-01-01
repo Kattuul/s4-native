@@ -40,7 +40,10 @@ RENDERER = (
     ("gpu", merken("SDL-GPU")),
     ("software", merken("Software")),
 )
-AUSGABE = (("auto", merken("Wie bisher")), ("3840x2160", merken("4K (3840 × 2160)")))
+AUSGABE = (
+    ("auto", merken("Wie bisher")), ("1920x1080", merken("1080p (1920 × 1080)")),
+    ("2560x1440", merken("WQHD (2560 × 1440)")), ("3840x2160", merken("4K (3840 × 2160)")),
+)
 HD_FAKTOR = (("2", merken("2× (Vorgabe)")), ("3", merken("3× (für 4K)")))
 MONITORE = (("largest", merken("Größter Monitor")), ("primary", merken("Hauptmonitor")))
 # Die Namen der Sprachen bleiben unübersetzt, damit jeder seine findet.
@@ -381,12 +384,18 @@ class Fenster(Adw.ApplicationWindow):
 
         self.original = Karte(tr("_Original"), tr("Unveränderte Spielgrafik"), "original.svg", None)
         self.hd = Karte(tr("_HD"), tr("Doppelte Auflösung"), "hd.svg", self.original)
-        self.vier_drei = Karte(tr("_4:3"), tr("Originalformat"), None, None)
-        self.breitbild = Karte(tr("_Breitbild 16:9"), tr("1280 × 720, hochskaliert"), None, self.vier_drei)
+        erste = Karte(tr("Original _4:3"), tr("Auflösung des Originals, bis 1024 × 768"), None, None)
+        self.stufen = {
+            "original": erste,
+            "1080p": Karte(tr("_1080p"), tr("Breitbild, 1920 × 1080"), None, erste),
+            "wqhd": Karte(tr("_WQHD"), tr("Breitbild, 2560 × 1440"), None, erste),
+            "4k": Karte(tr("4K (_UHD)"), tr("Breitbild, 3840 × 2160"), None, erste),
+        }
+        self.stufenhinweis = text("", "untertitel")
         self._karte_verbinden(self.original, hd=False)
         self._karte_verbinden(self.hd, hd=True)
-        self._karte_verbinden(self.vier_drei, breitbild=False)
-        self._karte_verbinden(self.breitbild, breitbild=True)
+        for name, (breitbild, ausgabe) in kern.STUFEN.items():
+            self._karte_verbinden(self.stufen[name], breitbild=breitbild, ausgabe=ausgabe)
 
         self.maus = self._schalter(
             tr("_Karte mit der Maus bewegen"), tr("Rad scrollt, mittlere Taste zieht"), "maus"
@@ -407,10 +416,12 @@ class Fenster(Adw.ApplicationWindow):
             margin_top=20, margin_bottom=20, margin_start=24, margin_end=24,
         )
         self.paare: list[Gtk.Box] = []
+        aufloesung = self._kartengruppe(tr("Auflösung"), *self.stufen.values())
+        aufloesung.append(self.stufenhinweis)
         for kind in (
             self.absturz, self.fehlt, self.hinweis,
             self._kartengruppe(tr("Grafik"), self.original, self.hd),
-            self._kartengruppe(tr("Bildformat"), self.vier_drei, self.breitbild),
+            aufloesung,
             self.komfort,
         ):
             inhalt.append(kind)
@@ -449,13 +460,16 @@ class Fenster(Adw.ApplicationWindow):
         )
         benennen(gruppe, titel)
         ueberschrift = text(titel, "heading", accessible_role=Gtk.AccessibleRole.HEADING)
-        paar = Gtk.Box(spacing=12, homogeneous=True)
-        for karte in karten:
-            paar.append(karte)
-        self.paare.append(paar)
         gruppe.append(ueberschrift)
-        gruppe.append(paar)
-        paar.karten = karten
+        reihen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for i in range(0, len(karten), 2):
+            paar = Gtk.Box(spacing=12, homogeneous=True)
+            paar.karten = karten[i:i + 2]
+            for karte in paar.karten:
+                paar.append(karte)
+            self.paare.append(paar)
+            reihen.append(paar)
+        gruppe.append(reihen)
         return gruppe
 
     def _schalter(self, titel: str, untertitel: str, feld: str) -> Adw.SwitchRow:
@@ -490,7 +504,7 @@ class Fenster(Adw.ApplicationWindow):
         )
         self.bildrate = auswahl(tr("_Bildrate"), tr("So oft wird das Bild neu gezeichnet"), BILDRATE, "bildrate")
         self.ausgabe = auswahl(
-            tr("_Ausgabegröße"), tr("Fenster-/Vollbildgröße; 4K skaliert das logische 1280×720-Bild"),
+            tr("_Ausgabegröße"), tr("Fenster-/Vollbildgröße; die Auflösungsstufen stellen sie mit ein"),
             AUSGABE, "ausgabe",
         )
         self.renderer = auswahl(
@@ -636,7 +650,22 @@ class Fenster(Adw.ApplicationWindow):
         self._still = True
         e, w, lage = self.e, self._wirksam(), self.lage
         (self.hd if w.hd else self.original).knopf.set_active(True)
-        (self.breitbild if e.breitbild else self.vier_drei).knopf.set_active(True)
+        stufe = kern.stufe(e)
+        if stufe:
+            self.stufen[stufe].knopf.set_active(True)
+        else:
+            for karte in self.stufen.values():
+                karte.knopf.set_active(False)
+        gross = kern.zu_klein(w, self.monitore)
+        self.stufenhinweis.set_visible(not stufe or gross is not None)
+        self.stufenhinweis.set_label(
+            tr("Dein Monitor hat {b} × {h} Bildpunkte und vergrößert 1080p. Schärfer ist WQHD.").format(
+                b=gross.breite, h=gross.hoehe)
+            if gross else
+            tr("Keine Stufe gewählt: Es gilt Breitbild 16:9 mit der Ausgabegröße unter „Erweitert“.")
+            if e.breitbild else
+            tr("Keine Stufe gewählt: Es gilt 4:3 mit der Ausgabegröße unter „Erweitert“.")
+        )
         self.maus.set_active(e.maus)
         self.namen.set_active(e.spielstaende)
         self.tag_nacht.set_active(e.tag_nacht)

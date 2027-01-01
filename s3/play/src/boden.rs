@@ -649,7 +649,7 @@ fn punkt(k: &Karte, fe: &Feld, q: &Kacheln, a: f32, b: f32, l: f32, rein: Option
         Nass { stark: glatt(zack, 0.46, 0.60) * ruhe * (l / 64.0).min(1.0) * see.0, fluss, glanz: see.1, vers: see.2 },
     )
 }
-/// Zeichnet ein Rechteck des Bodens in `s`-facher Größe; `x0`, `y0` = Lage im Spielfeld (Ausgabepunkte, auch negativ), `aus` = Punkte zeilenweise
+/// Zeichnet vom Stück `g` des Bodens den Teil `c` in `s`-facher Größe, nur jeden `st`-ten Punkt je Richtung (dann ist `g` die Größe des groben Gitters); `x` = Lage im Spielfeld (Ausgabepunkte, auch negativ), `aus` = Punkte zeilenweise
 fn stueck(
     k: &Karte,
     fe: &Feld,
@@ -657,17 +657,19 @@ fn stueck(
     s: usize,
     x: (i32, i32),
     g: (usize, usize),
+    c: Recht,
     aus: &mut [u32],
     pot: &[f32],
     u: (i32, i32),
     nass: &mut Vec<u32>,
+    st: i32,
 ) {
     // derselbe Quelltext zweimal übersetzt; ohne FMA, damit beide Wege auf den Punkt gleich bleiben
     #[cfg(target_arch = "x86_64")]
     if is_x86_feature_detected!("avx2") {
-        return unsafe { stueck_avx2(k, fe, q, s, x, g, aus, pot, u, nass) };
+        return unsafe { stueck_avx2(k, fe, q, s, x, g, c, aus, pot, u, nass, st) };
     }
-    stueck_(k, fe, q, s, x, g, aus, pot, u, nass)
+    stueck_(k, fe, q, s, x, g, c, aus, pot, u, nass, st)
 }
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
@@ -678,12 +680,15 @@ unsafe fn stueck_avx2(
     s: usize,
     x: (i32, i32),
     g: (usize, usize),
+    c: Recht,
     aus: &mut [u32],
     pot: &[f32],
     u: (i32, i32),
     nass: &mut Vec<u32>,
+    st: i32,
 ) {
-    stueck_(k, fe, q, s, x, g, aus, pot, u, nass)
+    // zwei Übersetzungen, damit der Schritt 1 nichts kostet
+    if st == 1 { stueck_(k, fe, q, s, x, g, c, aus, pot, u, nass, 1) } else { stueck_(k, fe, q, s, x, g, c, aus, pot, u, nass, st) }
 }
 #[inline(always)]
 fn stueck_(
@@ -691,18 +696,27 @@ fn stueck_(
     fe: &Feld,
     q: &Kacheln,
     s: usize,
-    (x0, y0): (i32, i32),
+    (ox, oy): (i32, i32),
     (w, h): (usize, usize),
+    c: Recht,
     aus: &mut [u32],
     pot: &[f32],
     (wx, wy): (i32, i32),
     nass: &mut Vec<u32>,
+    weite: i32,
 ) {
     let sf = s as f32;
-    let (x1, y1) = (x0 + w as i32, y0 + h as i32);
+    let (x0, y0, x1, y1) = (ox + c[0], oy + c[1], ox + c[2], oy + c[3]);
     let si = s as i32;
-    aus.fill(0xff00_0000);
-    nass.clear();
+    for y in (c[1] / weite) as usize..((c[3] - 1) / weite + 1) as usize {
+        let (von, bis) = ((c[0] / weite) as usize, ((c[2] - 1) / weite + 1) as usize);
+        aus[y * w..][von..bis].fill(0xff00_0000);
+        if !nass.is_empty() {
+            nass[y * w..][von..bis].fill(0)
+        }
+    }
+    // erster Punkt ab `v`, der auf dem Gitter liegt
+    let ab = |v: i32, o: i32| v + (o - v).rem_euclid(weite);
     let a0 = ((y0.div_euclid(si) + k.fein.1).div_euclid(9) + 1).clamp(1, NA as i32 - 1);
     let a1 = ((y1 / si + 256 + k.fein.1).div_euclid(9) + 3).clamp(1, NA as i32 - 1);
     for ar in a0..a1 {
@@ -742,9 +756,9 @@ fn stueck_(
                     }
                     gleich.then(|| stoff(t))
                 });
-                for y in (o as i32).max(y0)..=(u as i32).min(y1 - 1) {
-                    let zeile = &mut aus[(y - y0) as usize * w..][..w];
-                    for x in (l as i32).max(x0)..=(r as i32).min(x1 - 1) {
+                for y in (ab((o as i32).max(y0), oy)..=(u as i32).min(y1 - 1)).step_by(weite as usize) {
+                    let zeile = &mut aus[((y - oy) / weite) as usize * w..][..w];
+                    for x in (ab((l as i32).max(x0), ox)..=(r as i32).min(x1 - 1)).step_by(weite as usize) {
                         let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
                         let g1 = ((px - p[0].0) * (p[2].1 - p[0].1) - (p[2].0 - p[0].0) * (py - p[0].1)) / d;
                         let g2 = ((p[1].0 - p[0].0) * (py - p[0].1) - (px - p[0].0) * (p[1].1 - p[0].1)) / d;
@@ -775,20 +789,101 @@ fn stueck_(
                                     ((y + wy + v) as usize & (WN - 1)) * WN + ((x + wx + u) as usize & (WN - 1))
                                 }
                             } | ((n.glanz * 31.0) as usize) << 19;
-                            nass[(x - x0) as usize + (y - y0) as usize * w] = st << 24 | ort as u32
+                            nass[((x - ox) / weite) as usize + ((y - oy) / weite) as usize * w] = st << 24 | ort as u32
                         }
-                        zeile[(x - x0) as usize] = c[0] | c[1] << 8 | c[2] << 16 | 0xff00_0000;
+                        zeile[((x - ox) / weite) as usize] = c[0] | c[1] << 8 | c[2] << 16 | 0xff00_0000;
                     }
                 }
             }
         }
     }
 }
+/// Füllt den Teil `c` eines Stücks aus dem groben Gitter: Farbe dazwischen linear, Wasser vom nächsten Gitterpunkt
+fn strecke(gitter: &[u32], gn: &[u32], c: Recht, aus: &mut [u32], nass: &mut Vec<u32>) {
+    if !gn.is_empty() && nass.is_empty() {
+        nass.resize(TW * TH, 0)
+    }
+    let g = GROB as u32;
+    for y in c[1] as usize..c[3] as usize {
+        let (j, v) = (y / GROB, (y % GROB) as u32);
+        // erst senkrecht, je zwei Farbkanäle zugleich; Summe der Gewichte GROB²
+        let spalte = |i: usize| {
+            let (a, b) = (gitter[i + j * GW], gitter[i + (j + 1) * GW]);
+            ((a & 0xff00ff) * (g - v) + (b & 0xff00ff) * v, (a >> 8 & 0xff) * (g - v) + (b >> 8 & 0xff) * v)
+        };
+        for x in c[0] as usize..c[2] as usize {
+            let (i, u) = (x / GROB, (x % GROB) as u32);
+            let (p, q) = (spalte(i), spalte(i + 1));
+            let t = 2 * GROB.ilog2();
+            let rb = (p.0 * (g - u) + q.0 * u) >> t & 0xff00ff;
+            let gr = (p.1 * (g - u) + q.1 * u) >> t & 0xff;
+            aus[x + y * TW] = rb | gr << 8 | 0xff00_0000;
+        }
+        if nass.is_empty() {
+            continue;
+        }
+        for x in c[0] as usize..c[2] as usize {
+            let m = gn.get(x / GROB + j * GW).copied().unwrap_or(0);
+            // stehendes Wasser läuft nach Weltlage weiter; im Bach gilt der Weg des Gitterpunkts
+            nass[x + y * TW] = if m == 0 || m & (WN * WN) as u32 != 0 {
+                m
+            } else {
+                let n = WN as u32 - 1;
+                let (sx, sy) = ((m & n) + (x % GROB) as u32, (m / WN as u32 & n) + v);
+                m & !((WN * WN) as u32 - 1) | (sy & n) * WN as u32 | sx & n
+            }
+        }
+    }
+}
+/// Abstand der Punkte beim Vorzeichnen; teilt `TW` und `TH`
+const GROB: usize = 4;
+const GW: usize = TW / GROB + 1;
+const GH: usize = TH / GROB + 1;
+/// So viele Punkte je Bild entstehen bei bewegter Karte sofort scharf. Fehlt mehr, wird alles Fehlende erst grob gezeichnet und nachgezogen.
+const SCHARF: i32 = 60_000;
+/// So viele Punkte je Bild zieht das Spiel höchstens nach; mehr kostet in großen Siedlungen die Bildrate
+const NACH: i32 = 40_000;
 const TW: usize = 64;
 const TH: usize = 48;
-/// Rand um das Sichtbare in Stücken; Stücke je Bild, bis zu denen daran vorgearbeitet wird
+/// So viele Stücke ringsum bleiben gespeichert, für den Weg zurück; so viele Stücke je Bild holen wartende Lichtschritte nach
 const RAND: i32 = 2;
-const VORRAT: usize = 24;
+/// So weit (Spielpunkte) wirkt eine Ecke auf den Boden ringsum
+const WX: i32 = 40;
+const WY: i32 = 36;
+const VORRAT: usize = 12;
+/// Links, oben, rechts, unten in Punkten eines Stücks; rechts und unten ausschließlich
+type Recht = [i32; 4];
+const LEER: Recht = [0; 4];
+fn flaeche(r: Recht) -> i32 {
+    (r[2] - r[0]).max(0) * (r[3] - r[1]).max(0)
+}
+/// Was von `g` ohne `r` als größtes Rechteck bleibt
+fn ohne(g: Recht, r: Recht) -> Recht {
+    if r[0] >= g[2] || r[1] >= g[3] || r[2] <= g[0] || r[3] <= g[1] {
+        return g;
+    }
+    let teile = [[g[0], g[1], r[0], g[3]], [r[2], g[1], g[2], g[3]], [g[0], g[1], g[2], r[1]], [g[0], r[3], g[2], g[3]]];
+    teile.into_iter().filter(|&t| flaeche(t) > 0 && t[0] < t[2]).max_by_key(|&t| flaeche(t)).unwrap_or(LEER)
+}
+fn schnitt(a: Recht, b: Recht) -> Recht {
+    let r = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+    if r[0] < r[2] && r[1] < r[3] { r } else { LEER }
+}
+/// Was `n` über das darin liegende `g` hinaus hat
+fn streifen(n: Recht, g: Recht) -> Vec<Recht> {
+    if flaeche(g) == 0 {
+        return vec![n];
+    }
+    let t = [[n[0], n[1], n[2], g[1]], [n[0], g[3], n[2], n[3]], [n[0], g[1], g[0], g[3]], [g[2], g[1], n[2], g[3]]];
+    t.into_iter().filter(|&t| t[0] < t[2] && t[1] < t[3]).collect()
+}
+/// Kleinstes Rechteck um beide
+fn huelle(a: Recht, b: Recht) -> Recht {
+    if flaeche(a) == 0 {
+        return b;
+    }
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
 /// Der gezeichnete Boden, in Weltlage umlaufend gespeichert: beim Scrollen und bei Änderungen entstehen nur die betroffenen Stücke neu.
 pub struct Boden {
     q: Kacheln,
@@ -796,6 +891,12 @@ pub struct Boden {
     nx: usize,
     ny: usize,
     wer: Vec<Option<(i32, i32)>>,
+    /// Teil jedes Stücks, der gezeichnet ist und gilt
+    gut: Vec<Recht>,
+    /// Teil von `gut`, der nicht nur grob vorgezeichnet ist
+    fein: Vec<Recht>,
+    /// Im Sichtbaren ist noch etwas grob
+    offen: bool,
     bild: Vec<Vec<u32>>,
     alt: Option<Karte>,
     ur: (i32, i32),
@@ -814,6 +915,9 @@ impl Boden {
             nx: 0,
             ny: 0,
             wer: vec![],
+            gut: vec![],
+            fein: vec![],
+            offen: false,
             bild: vec![],
             alt: None,
             ur: (0, 0),
@@ -832,6 +936,8 @@ impl Boden {
         if (nx, ny) != (self.nx, self.ny) {
             (self.nx, self.ny) = (nx, ny);
             self.wer = vec![None; nx * ny];
+            self.gut = vec![LEER; nx * ny];
+            self.fein = vec![LEER; nx * ny];
             self.alter = vec![0; nx * ny];
             self.nass = vec![vec![]; nx * ny];
             self.bild = (0..nx * ny).map(|_| vec![0; TW * TH]).collect();
@@ -842,6 +948,7 @@ impl Boden {
         self.takt += 1;
         let mut alles = self.alt.is_none();
         let mut regt = false;
+        let bewegt = self.alt.as_ref().is_some_and(|v| (v.kam, v.fein) != (k.kam, k.fein));
         if let Some(v) = &self.alt {
             let (da, db) = (k.kam.1 - v.kam.1, k.kam.0 - v.kam.0);
             let mut anders = vec![];
@@ -867,10 +974,18 @@ impl Boden {
             if anders.len() > 12000 {
                 alles = true
             } else {
+                // weiter draußen liegt nichts Gezeichnetes
+                let (rx, ry) = (RAND * TW as i32, RAND * TH as i32);
+                let feld = [self.ur.0 - rx - TW as i32, self.ur.1 - ry - TH as i32, self.ur.0 + w as i32 + rx + TW as i32, self.ur.1 + h as i32 + ry + TH as i32];
                 for (a, b, klein) in anders {
+                    let (x, y) = (16 * (b + k.kam.0) - 8 * (a + k.kam.1), 9 * (a + k.kam.1));
+                    let (x0, x1) = (s * (x - WX), s * (x + WX));
+                    if x1 <= feld[0] || x0 >= feld[2] || s * (y + WY) <= feld[1] || s * (y - WY - 255) >= feld[3] {
+                        continue;
+                    }
                     let (mut lo, mut hi) = (255.0f32, 0.0f32);
-                    for i in a - 5..=a + 5 {
-                        for j in b - 5..=b + 5 {
+                    for j in b - 5..=b + 5 {
+                        for i in a - 5..=a + 5 {
                             for (k, i, j) in [(k, i, j), (v, i + da, j + db)] {
                                 if i >= 0 && j >= 0 && i < NA as i32 && j < k.nb as i32 {
                                     let h = k.e(i as usize, j as usize).h;
@@ -880,14 +995,19 @@ impl Boden {
                             }
                         }
                     }
-                    let (x, y) = (16 * (b + k.kam.0) - 8 * (a + k.kam.1), 9 * (a + k.kam.1));
-                    let (x0, x1, y0, y1) = (s * (x - 36), s * (x + 36), s * (y - 36 - hi as i32), s * (y + 36 - lo as i32));
+                    let (y0, y1) = (s * (y - WY - hi as i32), s * (y + WY - lo as i32));
                     for ty in y0.div_euclid(TH as i32)..=y1.div_euclid(TH as i32) {
                         for tx in x0.div_euclid(TW as i32)..=x1.div_euclid(TW as i32) {
                             let o = ort(tx, ty, nx, ny);
                             if self.wer[o] == Some((tx, ty)) {
+                                let (lx, ly) = (tx * TW as i32, ty * TH as i32);
+                                let rest = ohne(self.gut[o], [x0 - lx, y0 - ly, x1 - lx, y1 - ly]);
+                                if rest == self.gut[o] {
+                                    continue;
+                                }
                                 if !klein {
-                                    self.wer[o] = None
+                                    self.gut[o] = rest;
+                                    self.fein[o] = schnitt(self.fein[o], rest)
                                 } else if self.alter[o] == 0 {
                                     self.alter[o] = self.takt
                                 }
@@ -904,47 +1024,90 @@ impl Boden {
         if alles || regt {
             self.pot = wege(k, &mut self.wege)
         }
-        let mut arbeit = vec![];
         let (ux, uy) = self.ur;
-        let mut bild: Vec<Option<(&mut Vec<u32>, &mut Vec<u32>)>> = self.bild.iter_mut().zip(self.nass.iter_mut()).map(Some).collect();
-        // erst das Sichtbare, dann Ring für Ring der Rand, je Bild nur wenige Stücke: so kostet Scrollen nicht ein einzelnes langes Bild
+        // erst das Sichtbare, und davon nur, was noch fehlt: beim Scrollen ein schmaler Streifen am Rand
         let (l, r, o, u) = (
             ux.div_euclid(TW as i32),
             (ux + w as i32 - 1).div_euclid(TW as i32),
             uy.div_euclid(TH as i32),
             (uy + h as i32 - 1).div_euclid(TH as i32),
         );
-        let mut wartet: Vec<(u32, i32, i32)> = vec![];
-        for ring in 0..=RAND {
-            if ring == 1 {
-                wartet.sort_unstable();
-                for &(_, tx, ty) in wartet.iter().take(VORRAT.saturating_sub(arbeit.len())) {
-                    let i = ort(tx, ty, nx, ny);
-                    self.alter[i] = 0;
-                    arbeit.push(((tx * TW as i32 - ux, ty * TH as i32 - uy), bild[i].take().unwrap()))
+        // (Stück, Lage, bisher gültig, künftig gültig)
+        let mut fehlt: Vec<(usize, Recht, Recht)> = vec![];
+        let mut sicht = vec![];
+        let mut punkte = 0;
+        let mut wartet: Vec<(u32, usize)> = vec![];
+        for ty in o..=u {
+            for tx in l..=r {
+                let i = ort(tx, ty, nx, ny);
+                let (lx, ly) = (tx * TW as i32, ty * TH as i32);
+                let soll = [(ux - lx).max(0), (uy - ly).max(0), (ux + w as i32 - lx).min(TW as i32), (uy + h as i32 - ly).min(TH as i32)];
+                if self.wer[i] != Some((tx, ty)) {
+                    self.wer[i] = Some((tx, ty));
+                    self.gut[i] = LEER;
+                    self.fein[i] = LEER;
+                    self.alter[i] = 0
+                }
+                sicht.push(i);
+                let g = self.gut[i];
+                let n = huelle(g, soll);
+                if n != g {
+                    if flaeche(g) == 0 {
+                        self.alter[i] = 0
+                    }
+                    punkte += flaeche(n) - flaeche(g);
+                    fehlt.push((i, g, n));
+                }
+                if self.alter[i] != 0 {
+                    wartet.push((self.alter[i], i))
                 }
             }
-            for ty in o - ring..=u + ring {
-                for tx in l - ring..=r + ring {
-                    if ring > 0 && (arbeit.len() >= VORRAT || (ty > o - ring && ty < u + ring && tx > l - ring && tx < r + ring)) {
-                        continue;
-                    }
-                    let i = ort(tx, ty, nx, ny);
-                    if self.wer[i] == Some((tx, ty)) {
-                        if self.alter[i] != 0 {
-                            if ring == 0 {
-                                wartet.push((self.alter[i], tx, ty))
-                            } else if bild[i].is_some() {
-                                self.alter[i] = 0;
-                                arbeit.push(((tx * TW as i32 - ux, ty * TH as i32 - uy), bild[i].take().unwrap()))
-                            }
-                        }
-                    } else {
-                        self.wer[i] = Some((tx, ty));
-                        self.alter[i] = 0;
-                        arbeit.push(((tx * TW as i32 - ux, ty * TH as i32 - uy), bild[i].take().unwrap()))
-                    }
-                }
+        }
+        // Zu viel für ein Bild: erst grob. Nur bei bewegter Karte, sonst würde Scharfes unter dem Zeiger kurz weich
+        let grob = bewegt && punkte > SCHARF;
+        let mut teile: Vec<Vec<(Recht, bool)>> = vec![vec![]; nx * ny];
+        for &(i, g, n) in &fehlt {
+            teile[i].extend(streifen(n, g).into_iter().map(|t| (t, grob)));
+            self.gut[i] = n;
+            if !grob && self.fein[i] == g {
+                self.fein[i] = n
+            }
+        }
+        let mut platz = NACH - if grob { punkte / GROB as i32 } else { punkte };
+        // dann Grobes scharf nachziehen, die Bildmitte zuerst
+        self.offen = false;
+        let mitte = (ux + w as i32 / 2, uy + h as i32 / 2);
+        let mut weich: Vec<(i32, usize)> = vec![];
+        for &i in &sicht {
+            if self.fein[i] != self.gut[i] {
+                let (tx, ty) = self.wer[i].unwrap();
+                let (x, y) = (tx * TW as i32 + TW as i32 / 2 - mitte.0, ty * TH as i32 + TH as i32 / 2 - mitte.1);
+                weich.push((x * x + y * y, i))
+            }
+        }
+        weich.sort_unstable();
+        for (_, i) in weich {
+            if platz <= 0 || (grob && !teile[i].is_empty()) {
+                self.offen = true;
+                continue;
+            }
+            platz -= flaeche(self.gut[i]) - flaeche(self.fein[i]);
+            teile[i] = streifen(self.gut[i], self.fein[i]).into_iter().map(|t| (t, false)).collect();
+            self.fein[i] = self.gut[i]
+        }
+        // dann je Bild wenige ganze Stücke, die auf einen kleinen Lichtschritt warten. Voraus entsteht nichts: am Rand kennt
+        // das Spiel die Ecken erst, wenn sie ins Bild kommen, und ein Streifen kostet kaum etwas
+        wartet.sort_unstable();
+        let platz = if self.offen { 0 } else { VORRAT.saturating_sub(punkte as usize / (TW * TH)) };
+        for &(_, i) in wartet.iter().take(platz) {
+            self.alter[i] = 0;
+            teile[i] = vec![(self.gut[i], false)];
+            self.fein[i] = self.gut[i]
+        }
+        let mut arbeit = vec![];
+        for (i, ((t, b), n)) in teile.into_iter().zip(&mut self.bild).zip(&mut self.nass).enumerate() {
+            if let (false, Some((tx, ty))) = (t.is_empty(), self.wer[i]) {
+                arbeit.push(((tx * TW as i32 - ux, ty * TH as i32 - uy), t, b, n))
             }
         }
         let q = &self.q;
@@ -958,8 +1121,19 @@ impl Boden {
         let n = threads.min(arbeit.len());
         let liste = std::sync::Mutex::new(arbeit);
         let tun = || loop {
-            let Some((x, (b, n))) = liste.lock().unwrap().pop() else { break };
-            stueck(k, fe, q, s as usize, x, (TW, TH), b, pot, (ux, uy), n)
+            let Some((x, t, b, n)) = liste.lock().unwrap().pop() else { break };
+            if t.iter().any(|t| t.1) {
+                let (mut g, mut gn) = ([0; GW * GH], vec![]);
+                let c = [0, 0, TW as i32 + 1, TH as i32 + 1];
+                stueck(k, fe, q, s as usize, x, (GW, GH), c, &mut g, pot, (ux, uy), &mut gn, GROB as i32);
+                for (c, _) in t {
+                    strecke(&g, &gn, c, b, n)
+                }
+                continue;
+            }
+            for (c, _) in t {
+                stueck(k, fe, q, s as usize, x, (TW, TH), c, b, pot, (ux, uy), n, 1)
+            }
         };
         if n <= 1 {
             tun()
@@ -1271,6 +1445,9 @@ pub(crate) mod tests {
         for (kam, fein) in [((40, 60), (0, 0)), ((40, 60), (9, 4)), ((42, 61), (3, 0)), ((41, 66), (0, 8)), ((70, 20), (1, 1))] {
             let k = karte(kam, fein, art);
             b.stelle(&k, B, H, 3);
+            while b.offen {
+                b.stelle(&k, B, H, 3)
+            }
             let mut neu = Boden::neu(&kacheln, 2).unwrap();
             neu.stelle(&k, B, H, 1);
             let (alt, neu) = (bild(&b), bild(&neu));
@@ -1278,6 +1455,76 @@ pub(crate) mod tests {
             let anders = alt.iter().zip(&neu).filter(|(p, q)| p != q).count();
             assert!(anders < B * H / 1000 && alt.iter().zip(&neu).all(|(&p, &q)| ab(p, q) <= 1), "{kam:?} {fein:?}: {anders}");
         }
+    }
+
+    /// Ändert sich eine Ecke (Bau, Fällen, Erkunden), entsteht nur ihre Umgebung neu; übrig bleiben darf nichts Altes.
+    #[test]
+    fn geaenderte_ecken_ergeben_dasselbe_wie_neu_zeichnen() {
+        let kacheln = kacheln(2);
+        let mut b = Boden::neu(&kacheln, 2).unwrap();
+        let (mut kam, mut fein) = ((40, 60), (5, 3));
+        let mut k = karte(kam, fein, bunt);
+        b.stelle(&k, B, H, 3);
+        let mut z = 1u32;
+        let mut zufall = |n: u32| {
+            z = z.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (z >> 8) % n
+        };
+        let mut neue: Vec<((i32, i32), Ecke)> = vec![];
+        for runde in 0..60 {
+            if runde % 3 == 2 {
+                fein = (zufall(16) as i32, zufall(9) as i32);
+                kam = (kam.0 + zufall(5) as i32 - 2, kam.1 + zufall(5) as i32 - 2)
+            }
+            for _ in 0..zufall(4) {
+                let t = [0x10u8, 0x30, 0x60, 7, 0x1c, 0x20][zufall(6) as usize];
+                let (i, j) = (zufall(50) as i32, zufall(50) as i32);
+                neue.push(((i + kam.1, j + kam.0), Ecke { h: zufall(40) as f32, t, l: 20.0 + zufall(60) as f32 }))
+            }
+            k = karte(kam, fein, bunt);
+            for &((i, j), e) in &neue {
+                let (i, j) = (i - kam.1, j - kam.0);
+                if i >= 0 && j >= 0 && i < NA as i32 && j < NB as i32 {
+                    k.e[i as usize + j as usize * NA] = e
+                }
+            }
+            // kleine Lichtschritte dürfen warten: stillstehen, bis alles nachgezogen ist
+            for _ in 0..12 {
+                b.stelle(&k, B, H, 3)
+            }
+            let mut neu = Boden::neu(&kacheln, 2).unwrap();
+            neu.stelle(&k, B, H, 3);
+            let (alt, neu) = (bild(&b), bild(&neu));
+            let ab = |p: u32, q: u32| (0..3).map(|c| (p >> (8 * c) & 255).abs_diff(q >> (8 * c) & 255)).max().unwrap();
+            let n: Vec<_> = (0..B * H).filter(|&i| ab(alt[i], neu[i]) > 1).map(|i| (i % B, i / B)).collect();
+            assert!(n.is_empty(), "Runde {runde}: {} Punkte, {:?}", n.len(), &n[..n.len().min(5)]);
+        }
+    }
+
+    /// Ein Kartensprung zeichnet erst grob: lückenlos, nah am scharfen Bild und nach wenigen Bildern ganz scharf. Ohne Bewegung bleibt alles sofort scharf.
+    #[test]
+    fn nach_einem_sprung_wird_grob_gezeichnet_und_nachgezogen() {
+        let kacheln = kacheln(2);
+        let mut b = Boden::neu(&kacheln, 2).unwrap();
+        b.stelle(&karte((40, 60), (0, 0), bunt), B, H, 3);
+        assert!(!b.offen);
+        let k = karte((90, 20), (3, 2), bunt);
+        b.stelle(&k, B, H, 3);
+        assert!(b.offen);
+        let grob = bild(&b);
+        assert!(grob.iter().all(|&p| p >> 24 == 255 && p & 0xff_ffff != 0));
+        let mut n = 0;
+        while b.offen {
+            b.stelle(&k, B, H, 3);
+            n += 1;
+            assert!(n <= (B * H) as i32 / NACH + 2);
+        }
+        let mut neu = Boden::neu(&kacheln, 2).unwrap();
+        neu.stelle(&k, B, H, 3);
+        let (fertig, neu) = (bild(&b), bild(&neu));
+        assert!(fertig == neu);
+        let ab: u64 = grob.iter().zip(&neu).map(|(p, q)| (0..3).map(|c| (p >> (8 * c) & 255).abs_diff(q >> (8 * c) & 255) as u64).sum::<u64>()).sum();
+        assert!(ab / (B * H * 3) as u64 <= 12, "{}", ab / (B * H * 3) as u64);
     }
 
     #[cfg(target_arch = "x86_64")]
@@ -1292,8 +1539,8 @@ pub(crate) mod tests {
             let (fe, pot) = (Feld::aus(&k), wege(&k, &mut Default::default()));
             let (mut a, mut b) = (vec![0; B * H], vec![0; B * H]);
             let (mut na, mut nb) = (vec![], vec![]);
-            stueck_(&k, &fe, &q, s, (0, 0), (B, H), &mut a, &pot, (0, 0), &mut na);
-            unsafe { stueck_avx2(&k, &fe, &q, s, (0, 0), (B, H), &mut b, &pot, (0, 0), &mut nb) };
+            stueck_(&k, &fe, &q, s, (0, 0), (B, H), [0, 0, B as i32, H as i32], &mut a, &pot, (0, 0), &mut na, 1);
+            unsafe { stueck_avx2(&k, &fe, &q, s, (0, 0), (B, H), [0, 0, B as i32, H as i32], &mut b, &pot, (0, 0), &mut nb, 1) };
             assert!(a == b && na == nb && !na.is_empty());
         }
     }

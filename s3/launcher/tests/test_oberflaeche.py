@@ -134,7 +134,7 @@ class Oberflaeche(unittest.TestCase):
     def test_erster_start_ist_original(self):
         f = self.oeffnen()
         self.assertTrue(f.original.knopf.get_active())
-        self.assertTrue(f.vier_drei.knopf.get_active())
+        self.assertTrue(f.stufen["original"].knopf.get_active())
         self.assertTrue(f.vollbild.get_active())
         self.assertFalse(f.maus.get_active() or f.namen.get_active() or f.tag_nacht.get_active())
         self.assertEqual(f.status.get_label(), "Spiel und HD-Pakete gefunden")
@@ -148,14 +148,16 @@ class Oberflaeche(unittest.TestCase):
         f.filter.set_selected(2)
         f.skalierung.set_selected(1)
         f.hd.knopf.set_active(True)
-        f.breitbild.knopf.set_active(True)
+        f.stufen["wqhd"].knopf.set_active(True)
         f.maus.set_active(True)
         f.namen.set_active(True)
         f.tag_nacht.set_active(True)
         f.vollbild.set_active(False)
         e = self.gespeichert()
         self.assertEqual(
-            e, kern.Einstellungen(True, True, True, True, "largest", False, "auto", "hq2x", "linear", tag_nacht=True)
+            e, kern.Einstellungen(
+                True, True, True, True, "largest", False, "auto", "hq2x", "linear", tag_nacht=True, ausgabe="2560x1440"
+            )
         )
         self.assertFalse(f.filter.get_sensitive())
         self.assertEqual(f.filter.get_selected(), 0)
@@ -169,7 +171,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("--scale integer", f.befehl_zeile.get_subtitle())
         f._zuruecksetzen()
         self.assertEqual(self.gespeichert(), kern.ORIGINAL)
-        self.assertTrue(f.vier_drei.knopf.get_active())
+        self.assertTrue(f.stufen["original"].knopf.get_active())
 
     def test_renderer_zeile(self):
         f = self.oeffnen()
@@ -188,7 +190,7 @@ class Oberflaeche(unittest.TestCase):
 
     def _punkte_pruefen(self, f, hd, breit, wann):
         """Anzeige, Zustand und Rahmen jeder Karte müssen zusammenpassen."""
-        for karte, soll in ((f.original, not hd), (f.hd, hd), (f.vier_drei, not breit), (f.breitbild, breit)):
+        for karte, soll in ((f.original, not hd), (f.hd, hd), (f.stufen["original"], not breit), (f.stufen["wqhd"], breit)):
             kreis = karte.knopf.get_first_child()
             ist = (
                 karte.knopf.get_active(), karte.has_css_class("gewaehlt"),
@@ -201,20 +203,57 @@ class Oberflaeche(unittest.TestCase):
         self._punkte_pruefen(f, False, False, "beim Öffnen")
         for hd, breit in ((True, True), (False, False), (True, False), (False, True), (False, False)):
             (f.hd if hd else f.original).knopf.set_active(True)
-            (f.breitbild if breit else f.vier_drei).knopf.set_active(True)
+            (f.stufen["wqhd"] if breit else f.stufen["original"]).knopf.set_active(True)
             self._punkte_pruefen(f, hd, breit, f"nach Wechsel {hd} {breit}")
             self.assertEqual((self.gespeichert().hd, self.gespeichert().breitbild), (hd, breit))
         f.hd.knopf.set_active(True)
-        f.breitbild.knopf.set_active(True)
+        f.stufen["wqhd"].knopf.set_active(True)
         f._zuruecksetzen()
         self._punkte_pruefen(f, False, False, "nach Zurücksetzen")
+
+    def test_aufloesungsstufen(self):
+        f = self.oeffnen()
+        f._monitore_da([])
+        self.assertFalse(f.stufenhinweis.get_visible())
+        for name in ("1080p", "4k", "wqhd", "original", "4k"):
+            f.stufen[name].knopf.set_active(True)
+            e = self.gespeichert()
+            self.assertEqual((e.breitbild, e.ausgabe), kern.STUFEN[name])
+            self.assertEqual([n for n, k in f.stufen.items() if k.has_css_class("gewaehlt")], [name])
+            self.assertEqual(f.ausgabe.get_selected(), kern.AUSGABE.index(e.ausgabe))
+            self.assertFalse(f.stufenhinweis.get_visible())
+        # Abweichende Kombination unter „Erweitert“: keine Stufe gewählt, mit Hinweis.
+        f.ausgabe.set_selected(0)
+        self.assertEqual([n for n, k in f.stufen.items() if k.knopf.get_active()], [])
+        self.assertIn("Breitbild", f.stufenhinweis.get_label())
+        self.assertTrue(f.stufenhinweis.get_visible())
+        f.stufen["1080p"].knopf.set_active(True)
+        self.assertEqual(self.gespeichert().ausgabe, "1920x1080")
+        self.assertFalse(f.stufenhinweis.get_visible())
+        # 1080p auf einem größeren Monitor: Hinweis auf WQHD, der mit der Stufe wieder verschwindet.
+        f._monitore_da([kern.Monitor(0, "Testmonitor", 2560, 1440, True)])
+        self.assertTrue(f.stufenhinweis.get_visible())
+        self.assertIn("2560 × 1440", f.stufenhinweis.get_label())
+        self.foto("hinweis-1080p")
+        f.stufen["wqhd"].knopf.set_active(True)
+        self.assertFalse(f.stufenhinweis.get_visible())
+
+    def test_aeltere_breitbild_einstellung_bleibt(self):
+        self.p.einstellungen.parent.mkdir(parents=True, exist_ok=True)
+        self.p.einstellungen.write_text("[launcher]\nbreitbild = ja\n")
+        vorher = self.p.einstellungen.read_bytes()
+        f = self.oeffnen()
+        self.assertTrue(f.stufenhinweis.get_visible())
+        self.assertIn("--resolution 1280x720", f.befehl_zeile.get_subtitle())
+        self.assertNotIn("--output", f.befehl_zeile.get_subtitle())
+        self.assertEqual(self.p.einstellungen.read_bytes(), vorher)
 
     def test_auswahlpunkt_mit_der_maus(self):
         f = self.oeffnen()
         lauf_schleife(dauer=0.6)
         for ziel, hd, breit in (
-            (f.hd, True, False), (f.original, False, False), (f.breitbild.knopf, False, True),
-            (f.vier_drei.knopf.get_first_child(), False, False), (f.vier_drei, False, False),
+            (f.hd, True, False), (f.original, False, False), (f.stufen["wqhd"].knopf, False, True),
+            (f.stufen["original"].knopf.get_first_child(), False, False), (f.stufen["original"], False, False),
         ):
             ok, p = ziel.compute_point(f, Graphene.Point().init(ziel.get_width() / 2, ziel.get_height() / 2))
             self.assertTrue(ok)
@@ -237,7 +276,7 @@ class Oberflaeche(unittest.TestCase):
             lauf_schleife(dauer=0.6)
             if FOTOS:
                 self._zeichnen(f"{FOTOS}/punkte-{name}.png")
-            for karte, gewaehlt in ((f.original, True), (f.hd, False), (f.vier_drei, True), (f.breitbild, False)):
+            for karte, gewaehlt in ((f.original, True), (f.hd, False), (f.stufen["original"], True), (f.stufen["wqhd"], False)):
                 datei = self.t / "kreis.png"
                 self._zeichnen(datei, karte.knopf.get_first_child())
                 bild = GdkPixbuf.Pixbuf.new_from_file(str(datei))
