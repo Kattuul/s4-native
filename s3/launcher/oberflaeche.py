@@ -23,7 +23,9 @@ KENNUNG = "io.github.kattuul.S3Launcher"
 NAME = "Terra Renovata"
 BAUBEFEHL = "cargo build --release -p s3-play"
 
-FILTER = (("none", merken("Aus")), ("scale2x", merken("Scale2x")), ("hq2x", merken("HQ2x")))
+FILTER = (
+    ("none", merken("Aus")), ("scale2x", merken("Leicht (Scale2x)")), ("hq2x", merken("Stark (HQ2x)")),
+)
 SKALIERUNG = (
     ("pixelart", merken("Pixelgrafik")),
     ("linear", merken("Weich")),
@@ -32,20 +34,26 @@ SKALIERUNG = (
 )
 BODEN = (("soft", merken("Weich")), ("hard", merken("Hart")), ("eigen", merken("Neu gestaltet")))
 BODEN_FEHLT = (*BODEN[:2], ("eigen", merken("Neu (fehlt)")))
+VOELKER = (
+    ("alle", merken("Alle Völker")), ("roemer", merken("Römer")), ("aegypter", merken("Ägypter")),
+    ("asiaten", merken("Asiaten")), ("amazonen", merken("Amazonen")),
+)
 BILDRATE = (("auto", merken("Wie der Monitor")), ("60", merken("60 Hz wie bisher")))
+BILDRATE_HZ = merken("Wie der Monitor ({hz} Hz)")
 RENDERER = (
-    ("auto", merken("Wie bisher")),
+    ("auto", merken("Automatisch")),
     ("opengl", merken("OpenGL")),
     ("vulkan", merken("Vulkan")),
     ("gpu", merken("SDL-GPU")),
     ("software", merken("Software")),
 )
 AUSGABE = (
-    ("auto", merken("Wie bisher")), ("1920x1080", merken("1080p (1920 × 1080)")),
+    ("auto", merken("Automatisch")), ("1920x1080", merken("Full HD (1920 × 1080)")),
     ("2560x1440", merken("WQHD (2560 × 1440)")), ("3840x2160", merken("4K (3840 × 2160)")),
 )
-HD_FAKTOR = (("2", merken("2× (Vorgabe)")), ("3", merken("3× (für 4K)")))
-MONITORE = (("largest", merken("Größter Monitor")), ("primary", merken("Hauptmonitor")))
+HD_FAKTOR = (("2", merken("2× (für WQHD)")), ("3", merken("3× (für 4K)")))
+PROJEKT = "https://github.com/Kattuul/terra-renovata"
+MONITORE = (("largest", merken("Größter Monitor")), ("primary", merken("Immer der Hauptmonitor")))
 # Die Namen der Sprachen bleiben unübersetzt, damit jeder seine findet.
 SPRACHE = (("auto", merken("Wie das System")), ("de", merken("Deutsch")), ("en", merken("English")))
 
@@ -82,17 +90,18 @@ def text(inhalt: str = "", *klassen: str, **eigenschaften) -> Gtk.Label:
 
 
 class Bild(Gtk.Widget):
-    """Dekoratives SVG, füllt seine Fläche ohne Verzerrung."""
+    """Dekoratives SVG ohne Verzerrung: füllt seine Fläche oder passt ganz hinein."""
 
     __gtype_name__ = "S3Bild"
 
-    def __init__(self, breite: int, hoehe: int, **eigenschaften):
+    def __init__(self, breite: int, hoehe: int, ganz: bool = False, **eigenschaften):
         super().__init__(
             accessible_role=Gtk.AccessibleRole.PRESENTATION,
             overflow=Gtk.Overflow.HIDDEN,
             **eigenschaften,
         )
         self.masse = (breite, hoehe)
+        self.ganz = ganz
         self.textur: Gdk.Texture | None = None
 
     def laden(self, name: str, pixelbreite: int) -> None:
@@ -115,7 +124,7 @@ class Bild(Gtk.Widget):
 
     def rahmen(self, b: float, h: float) -> tuple[float, float, float, float]:
         tb, th = self.textur.get_width(), self.textur.get_height()
-        faktor = max(b / tb, h / th)
+        faktor = (min if self.ganz else max)(b / tb, h / th)
         return (b - tb * faktor) / 2, (h - th * faktor) / 2, tb * faktor, th * faktor
 
     def do_snapshot(self, snapshot):
@@ -140,50 +149,75 @@ class Kopfbild(Bild):
 
 
 class Karte(Gtk.Box):
-    """Auswahlkarte: Radioknopf mit Titel, Untertitel und Bild."""
+    """Auswahlkarte: Bild, Radioknopf mit Titel, Untertitel und eine Marke wie „Empfohlen“.
+
+    Große Karten zeigen die Marke neben dem Titel, kleine unter dem Untertitel.
+    """
 
     __gtype_name__ = "S3Karte"
 
-    def __init__(self, titel: str, untertitel: str, bild: str | None, gruppe: "Karte | None"):
+    def __init__(self, titel: str, untertitel: str, bild: str, gruppe: "Karte | None", klein: bool = False,
+                 pixelbreite: int = 1120):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, overflow=Gtk.Overflow.HIDDEN, hexpand=True)
         self.add_css_class("card")
         self.add_css_class("karte")
         self.name = titel.replace("_", "")
-        self.bild = None
-        if bild:
-            self.bild = Bild(160, 213)
-            self.bild.laden(bild, 1120)
-            self.append(self.bild)
+        self.klein = klein
+        self.bild = Bild(0, 0, ganz=klein)
+        self.bild.laden(bild, 288 if klein else pixelbreite)
+        self.append(self.bild)
         inhalt = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER, spacing=2,
-            margin_top=10, margin_bottom=12, margin_start=12, margin_end=12,
+            orientation=Gtk.Orientation.VERTICAL, hexpand=True, spacing=2,
+            margin_top=8, margin_bottom=10, margin_start=10, margin_end=10,
         )
-        self.knopf = Gtk.CheckButton()
+        self.inhalt = inhalt
+        self.knopf = Gtk.CheckButton(hexpand=True)
         beschriftung = text(titel, use_underline=True, margin_start=6)
         beschriftung.set_mnemonic_widget(self.knopf)
         self.knopf.set_child(beschriftung)
         if gruppe:
             self.knopf.set_group(gruppe.knopf)
         self.untertitel = text("", "untertitel", margin_start=4)
-        inhalt.append(self.knopf)
-        inhalt.append(self.untertitel)
+        self.marke = text("", "passt" if klein else "pille", visible=False)
+        if klein:
+            self.untertitel.add_css_class("caption")
+            self.marke.add_css_class("caption")
+            self.marke.set_margin_start(4)
+            kinder = (self.knopf, self.untertitel, self.marke)
+        else:
+            self.marke.set_valign(Gtk.Align.CENTER)
+            kopfreihe = Adw.WrapBox(child_spacing=8, justify=Adw.JustifyMode.SPREAD)
+            kopfreihe.append(self.knopf)
+            kopfreihe.append(self.marke)
+            kinder = (kopfreihe, self.untertitel)
+        for kind in kinder:
+            inhalt.append(kind)
         self.append(inhalt)
         self.beschreiben(untertitel)
+        self.ausrichten(False)
         self.knopf.connect("toggled", self._gewaehlt)
         klick = Gtk.GestureClick()
         klick.connect("released", self._geklickt)
         self.add_controller(klick)
 
-    def beschreiben(self, untertitel: str) -> None:
+    def beschreiben(self, untertitel: str, marke: str = "") -> None:
         self.untertitel.set_label(untertitel)
-        benennen(self.knopf, self.name, untertitel)
+        self.untertitel.set_visible(bool(untertitel))
+        self.marke.set_label(marke)
+        self.marke.set_visible(bool(marke))
+        benennen(self.knopf, self.name, f"{untertitel}. {marke}" if marke else untertitel)
 
     def ausrichten(self, schmal: bool) -> None:
-        if self.bild:
-            self.set_orientation(
-                Gtk.Orientation.HORIZONTAL if schmal else Gtk.Orientation.VERTICAL
-            )
-            self.bild.groesse(*((144, 96) if schmal else (160, 213)))
+        """schmal: Bild links neben dem Text statt darüber."""
+        self.set_orientation(Gtk.Orientation.HORIZONTAL if schmal else Gtk.Orientation.VERTICAL)
+        self.inhalt.set_valign(Gtk.Align.CENTER if schmal else Gtk.Align.START)
+        if self.klein:
+            self.bild.groesse(*((72, 44) if schmal else (72, 48)))
+            self.bild.set_margin_top(8 if schmal else 12)
+            self.bild.set_margin_bottom(8 if schmal else 0)
+            self.bild.set_margin_start(14 if schmal else 0)
+        else:
+            self.bild.groesse(*((144, 96) if schmal else (160, 108)))
 
     def _gewaehlt(self, knopf):
         if knopf.get_active():
@@ -195,6 +229,19 @@ class Karte(Gtk.Box):
         if self.knopf.is_sensitive():
             self.knopf.grab_focus()
             self.knopf.set_active(True)
+
+
+class Volkskarte(Karte):
+    """Auswahlkarte nur mit Bild und Namen, für die Reihe der Völker."""
+
+    __gtype_name__ = "S3Volkskarte"
+
+    def __init__(self, name: str, volk: str, gruppe: "Karte | None"):
+        bild = "alle/voelker.svg" if volk == "alle" else f"{volk}/hd.svg"
+        super().__init__(name, "", bild, gruppe, pixelbreite=560)
+
+    def ausrichten(self, schmal: bool) -> None:
+        self.bild.groesse(122, 76)
 
 
 class Meldung(Gtk.Box):
@@ -246,6 +293,16 @@ class Meldung(Gtk.Box):
         self.set_visible(False)
 
 
+def geraetedaten() -> list[tuple[str, int, int, int, str]]:
+    """Name, Lage, Bildrate (Millihertz) und Modell (EDID) der Monitore laut GTK."""
+    geraete = []
+    for m in Gdk.Display.get_default().get_monitors():
+        lage = m.get_geometry()
+        name, modell = m.get_description() or "", m.get_model() or ""
+        geraete.append((name, lage.x, lage.y, m.get_refresh_rate(), modell.strip()))
+    return geraete
+
+
 class Auswahlzeile(Adw.ComboRow):
     """ComboRow über Paare aus gespeichertem Wert und Beschriftung."""
 
@@ -254,13 +311,20 @@ class Auswahlzeile(Adw.ComboRow):
     def __init__(self, titel: str, untertitel: str, eintraege, geaendert):
         super().__init__(title=titel, subtitle=untertitel, use_underline=True)
         self.eintraege = ()
-        self._still = False
+        self._still = self._meldet = False
+        self._offen = None
         self._geaendert = geaendert
         untertitel_ansagen(self)
         self.setzen(eintraege, eintraege[0][0])
         self.connect("notify::selected", self._gewaehlt)
 
     def setzen(self, eintraege, wert: str) -> None:
+        if self._meldet and tuple(eintraege) != self.eintraege:
+            # libadwaita stürzt ab, wenn die Liste wechselt, während es noch die Auswahl meldet.
+            self._offen = (eintraege, wert)
+            GLib.idle_add(self._nachholen)
+            return
+        self._offen = None
         self._still = True
         if tuple(eintraege) != self.eintraege:
             self.eintraege = tuple(eintraege)
@@ -272,14 +336,23 @@ class Auswahlzeile(Adw.ComboRow):
     def _gewaehlt(self, *_):
         stelle = self.get_selected()
         if not self._still and stelle < len(self.eintraege):
-            self._geaendert(self.eintraege[stelle][0])
+            self._meldet = True
+            try:
+                self._geaendert(self.eintraege[stelle][0])
+            finally:
+                self._meldet = False
+
+    def _nachholen(self) -> bool:
+        if self._offen:
+            self.setzen(*self._offen)
+        return GLib.SOURCE_REMOVE
 
 
 class Fenster(Adw.ApplicationWindow):
     __gtype_name__ = "S3LauncherFenster"
 
     def __init__(self, app: Adw.Application, pfade: kern.Pfade):
-        super().__init__(application=app, title=NAME, default_width=760, default_height=920)
+        super().__init__(application=app, title=NAME, default_width=760, default_height=880)
         self.app, self.p = app, pfade
         einstellen(kern.laden(pfade.einstellungen)[0].sprache)
         # Noch einmal, jetzt mit Hinweisen in der gewählten Sprache.
@@ -301,11 +374,19 @@ class Fenster(Adw.ApplicationWindow):
         self._aufbauen()
 
         self.stil = Adw.StyleManager.get_default()
+        self.ansicht_gezeigt = ""
         self.stil.connect("notify::dark", self._farben)
         self.stil.connect("notify::high-contrast", self._farben)
+        # GTK blendet den Fokus nach einigen Sekunden aus; hier bleibt er bis zum nächsten Klick sichtbar.
+        self.set_focus_visible(False)
+        self.connect("notify::focus-visible", self._tastatur_benutzt)
+        self.mausklick = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        self.mausklick.connect("pressed", self._maus_benutzt)
+        self.add_controller(self.mausklick)
         self.get_settings().connect("notify::gtk-xft-dpi", self._textgroesse)
         self._farben()
         self._umbrueche()
+        self._anordnen()
         self._textgroesse()
         self.connect("notify::is-active", self._aktiviert)
         self.connect("close-request", self._schliessen)
@@ -354,14 +435,14 @@ class Fenster(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _startseite(self) -> Adw.NavigationPage:
-        self.kopfbild = Kopfbild(0, 150)
+        self.kopfbild = Kopfbild(0, 132)
         self.kopftitel = Gtk.Label(
             label=NAME, xalign=0, ellipsize=Pango.EllipsizeMode.END,
             accessible_role=Gtk.AccessibleRole.HEADING,
         )
         self.kopftitel.add_css_class("kopftitel")
         self.kopfzusatz = Gtk.Label(
-            label=tr("– für Die Siedler III"), xalign=0, ellipsize=Pango.EllipsizeMode.END,
+            label=tr("für Die Siedler III"), xalign=0, ellipsize=Pango.EllipsizeMode.END,
         )
         self.kopfzusatz.add_css_class("kopfzusatz")
         self.kopftext = Gtk.Box(
@@ -382,16 +463,27 @@ class Fenster(Adw.ApplicationWindow):
         self.fehlt = Meldung("alarm", "dialog-warning-symbolic")
         self.hinweis = Meldung("hinweis", "dialog-information-symbolic")
 
-        self.original = Karte(tr("_Original"), tr("Unveränderte Spielgrafik"), "original.svg", None)
-        self.hd = Karte(tr("_HD"), tr("Doppelte Auflösung"), "hd.svg", self.original)
-        erste = Karte(tr("Original _4:3"), tr("Auflösung des Originals, bis 1024 × 768"), None, None)
+        self.volk = "alle"
+        self.original = Karte(
+            tr("_Original"), tr("Die unveränderte Grafik von früher, mit sichtbaren Pixeln"), "alle/original.svg", None,
+        )
+        self.hd = Karte(
+            tr("_Modernisiert"), tr("Schärfer und mit mehr Details (HD)"), "alle/hd.svg", self.original
+        )
+        erste = Karte(
+            tr("K_lassisch"), tr("Fast quadratisches Bild wie auf alten Monitoren (4:3)"),
+            "alle/bild-klassisch.svg", None, klein=True,
+        )
         self.stufen = {
             "original": erste,
-            "1080p": Karte(tr("_1080p"), tr("Breitbild, 1920 × 1080"), None, erste),
-            "wqhd": Karte(tr("_WQHD"), tr("Breitbild, 2560 × 1440"), None, erste),
-            "4k": Karte(tr("4K (_UHD)"), tr("Breitbild, 3840 × 2160"), None, erste),
+            "1080p": Karte(tr("_Full HD"), "1920 × 1080", "alle/bild-fullhd.svg", erste, klein=True),
+            "wqhd": Karte(tr("_WQHD"), "2560 × 1440", "alle/bild-wqhd.svg", erste, klein=True),
+            "4k": Karte(tr("_4K"), "3840 × 2160", "alle/bild-4k.svg", erste, klein=True),
         }
-        self.stufenhinweis = text("", "untertitel")
+        self.stufenhinweis = text("", "tipp")
+        jederzeit = text(
+            tr("Du kannst das jederzeit ändern, deine Spielstände bleiben erhalten."), "untertitel"
+        )
         self._karte_verbinden(self.original, hd=False)
         self._karte_verbinden(self.hd, hd=True)
         for name, (breitbild, ausgabe) in kern.STUFEN.items():
@@ -403,24 +495,22 @@ class Fenster(Adw.ApplicationWindow):
         self.namen = self._schalter(
             tr("Spielstände be_nennen"), tr("Fragt vor dem Überschreiben nach"), "spielstaende"
         )
-        self.tag_nacht = self._schalter(
-            tr("_Tag und Nacht (experimentell)"), tr("Nachts wird die Karte dunkler und bläulich"), "tag_nacht"
-        )
         self.komfort = Adw.PreferencesGroup(title=tr("Komfort"))
         self.komfort.add(self.maus)
         self.komfort.add(self.namen)
-        self.komfort.add(self.tag_nacht)
 
         inhalt = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL, spacing=20,
-            margin_top=20, margin_bottom=20, margin_start=24, margin_end=24,
+            orientation=Gtk.Orientation.VERTICAL, spacing=14,
+            margin_top=12, margin_bottom=14, margin_start=24, margin_end=24,
         )
         self.paare: list[Gtk.Box] = []
-        aufloesung = self._kartengruppe(tr("Auflösung"), *self.stufen.values())
+        self.reihen: list[Gtk.Box] = []
+        aufloesung = self._kartengruppe(tr("Wie groß soll das Bild sein?"), *self.stufen.values())
         aufloesung.append(self.stufenhinweis)
+        aufloesung.append(jederzeit)
         for kind in (
             self.absturz, self.fehlt, self.hinweis,
-            self._kartengruppe(tr("Grafik"), self.original, self.hd),
+            self._kartengruppe(tr("Wie soll das Spiel aussehen?"), self.original, self.hd),
             aufloesung,
             self.komfort,
         ):
@@ -431,21 +521,38 @@ class Fenster(Adw.ApplicationWindow):
         )
 
         erweitert = Gtk.Button(label=tr("_Erweitert"), use_underline=True, valign=Gtk.Align.CENTER)
+        erweitert.add_css_class("nebenknopf")
         erweitert.connect("clicked", lambda _k: self.ansicht.push_by_tag("erweitert"))
+        self.hell_dunkel = Gtk.Switch(
+            valign=Gtk.Align.CENTER, halign=Gtk.Align.START,
+            tooltip_text=tr("Dunkle Ansicht"),
+        )
+        self.hell_dunkel.add_css_class("tagnacht")
+        benennen(self.hell_dunkel, tr("Dunkle Ansicht"))
+        self.hell_dunkel.connect("notify::active", self._ansicht_gewaehlt)
         self.status = Gtk.Label(
             hexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
             justify=Gtk.Justification.CENTER, accessible_role=Gtk.AccessibleRole.STATUS,
         )
-        self.startknopf = Gtk.Button(label=tr("Spiel _starten"), use_underline=True, valign=Gtk.Align.CENTER)
+        self.startknopf = Gtk.Button(
+            child=Adw.ButtonContent(
+                icon_name="media-playback-start-symbolic", label=tr("Spiel _starten"), use_underline=True
+            ),
+            valign=Gtk.Align.CENTER,
+        )
         self.startknopf.add_css_class("suggested-action")
+        self.startknopf.add_css_class("startknopf")
         self.startknopf.connect("clicked", lambda _k: self.starten())
         self.fusszeile = Gtk.Box(spacing=12)
         self.fusszeile.append(erweitert)
+        self.fusszeile.append(self.hell_dunkel)
         self.fusszeile.append(self.status)
         self.fusszeile.append(self.startknopf)
         self.erweitertknopf = erweitert
         self.fuss = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.fuss.add_css_class("fuss")
+        self.fusszeile_oben = Gtk.Box(spacing=12, visible=False)
+        self.fuss.append(self.fusszeile_oben)
         self.fuss.append(self.fusszeile)
 
         seite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -461,7 +568,8 @@ class Fenster(Adw.ApplicationWindow):
         benennen(gruppe, titel)
         ueberschrift = text(titel, "heading", accessible_role=Gtk.AccessibleRole.HEADING)
         gruppe.append(ueberschrift)
-        reihen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        reihen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, homogeneous=True)
+        self.reihen.append(reihen)
         for i in range(0, len(karten), 2):
             paar = Gtk.Box(spacing=12, homogeneous=True)
             paar.karten = karten[i:i + 2]
@@ -504,30 +612,31 @@ class Fenster(Adw.ApplicationWindow):
         )
         self.bildrate = auswahl(tr("_Bildrate"), tr("So oft wird das Bild neu gezeichnet"), BILDRATE, "bildrate")
         self.ausgabe = auswahl(
-            tr("_Ausgabegröße"), tr("Fenster-/Vollbildgröße; die Auflösungsstufen stellen sie mit ein"),
+            tr("_Ausgabegröße"), tr("Folgt der Bildgröße auf der Startseite, nur für Sonderfälle ändern"),
             AUSGABE, "ausgabe",
         )
         self.renderer = auswahl(
-            tr("R_enderer"), tr("Welches SDL-Backend das Bild auf den Monitor bringt"), RENDERER, "renderer"
+            tr("Grafik_schnittstelle"), tr("Nur ändern, wenn das Bild fehlerhaft ist"), RENDERER, "renderer"
         )
-        self.filter = auswahl(tr("_Kantenfilter"), tr("Glättet die Kanten der Originalgrafik"), FILTER, "filter")
+        self.filter = auswahl(
+            tr("_Kanten glätten"), tr("Macht die Treppenstufen der Originalgrafik weicher"), FILTER, "filter"
+        )
         self.skalierung = auswahl(
-            tr("_Skalierung"), tr("So wird das Bild auf Monitorgröße gebracht"), SKALIERUNG, "skalierung"
+            tr("Ver_größerung"), tr("So wird das Bild auf Monitorgröße gebracht"), SKALIERUNG, "skalierung"
         )
         self.boden = auswahl(tr("HD-B_oden"), "", BODEN, "hd_boden")
         self.hd_faktor = auswahl(
-            tr("HD-Fak_tor"), tr("Um wie viel HD das Bild zusammensetzt; 3× für native 4K-Details"),
-            HD_FAKTOR, "hd_faktor",
+            tr("HD-De_tailstufe"), "", HD_FAKTOR, "hd_faktor",
         )
         self.pakete = Auswahlzeile(
-            tr("_Grafikpakete"), tr("Aussehen von Bäumen, Waren, Tieren und Gebäuden mit HD"),
-            (("", tr("Keine gefunden")),), lambda wert: self.hd_ordner_setzen(Path(wert)),
+            tr("HD-_Pakete"), "", (("", tr("Keine gefunden")),), lambda wert: self.hd_ordner_setzen(Path(wert)),
         )
-        self.hd_zeile = knopfzeile(
-            tr("HD-Pakete"), "", tr("Ordner _wählen"), self._hd_waehlen, tr("Ordner mit HD-Paketen wählen")
-        )
+        self.hd_knopf = Gtk.Button(label=tr("Ordner _wählen"), use_underline=True, valign=Gtk.Align.CENTER)
+        self.hd_knopf.connect("clicked", lambda _k: self._hd_waehlen())
+        self.pakete.add_suffix(self.hd_knopf)
+        benennen(self.hd_knopf, tr("Ordner mit HD-Paketen wählen"))
         self.befehl_zeile = knopfzeile(
-            tr("Startbefehl"), "", tr("Ko_pieren"), self._befehl_kopieren, tr("Startbefehl kopieren")
+            tr("Befehl"), "", tr("Kop_ieren"), self._befehl_kopieren, tr("Startbefehl kopieren")
         )
         self.spiel_zeile = knopfzeile(
             tr("Spieldateien"), "", tr("Ordner wä_hlen"), self._spiel_waehlen, tr("Spielordner wählen")
@@ -537,9 +646,31 @@ class Fenster(Adw.ApplicationWindow):
             tr("Protokoll öffnen"),
         )
         zurueck = knopfzeile(
-            tr("Alles auf Original zurücksetzen"), tr("Spielstände bleiben erhalten"), tr("_Zurücksetzen"),
-            self._zuruecksetzen, tr("Alles auf Original zurücksetzen"),
+            tr("Alles zurücksetzen"), tr("Spielstände, Ordner und Sprache bleiben erhalten"), tr("_Zurücksetzen"),
+            self._zuruecksetzen, tr("Alles zurücksetzen"),
         )
+
+        lizenz = knopfzeile(
+            tr("Lizenz"), tr("MIT-Lizenz, © 2026 rengare und Kattuul. Sie gilt nicht für das Spiel."), tr("Lesen"),
+            lambda: self._netz_oeffnen(f"{PROJEKT}/blob/main/LICENSE"), tr("Lizenz im Browser lesen"),
+        )
+        rechtliches = knopfzeile(
+            tr("Rechtliche Hinweise"), tr("Auch zu Bestandteilen anderer Projekte und deren Lizenzen"), tr("Lesen"),
+            lambda: self._netz_oeffnen(f"{PROJEKT}/blob/main/{tr('docs/LEGAL.md')}"),
+            tr("Rechtliche Hinweise im Browser lesen"),
+        )
+        self.projekt_zeile = knopfzeile(
+            tr("Repository"), PROJEKT, tr("Öffnen"), lambda: self._netz_oeffnen(PROJEKT),
+            tr("Repository im Browser öffnen"),
+        )
+        self.projekt_zeile.set_subtitle_selectable(True)
+
+        fachleute = Adw.ExpanderRow(
+            title=tr("Startbefehl"), subtitle=tr("Für Fachleute: startet das Spiel ohne den Launcher")
+        )
+        untertitel_ansagen(fachleute)
+        fachleute.update_property([Gtk.AccessibleProperty.LABEL], [fachleute.get_title()])
+        fachleute.add_row(self.befehl_zeile)
 
         # Nennt beide Sprachen, damit die Zeile auch in der falschen zu finden ist.
         self.sprache = Auswahlzeile(
@@ -547,23 +678,70 @@ class Fenster(Adw.ApplicationWindow):
             uebersetzt(SPRACHE), self._sprache_waehlen,
         )
 
-        seite = Adw.PreferencesPage()
+        self.volkkarten: dict[str, Karte] = {}
+        voelker = Adw.WrapBox(
+            child_spacing=12, line_spacing=12, justify=Adw.JustifyMode.FILL, line_homogeneous=True,
+            accessible_role=Gtk.AccessibleRole.RADIO_GROUP,
+        )
+        benennen(voelker, tr("Lieblingsvolk"))
+        for volk, name in uebersetzt(VOELKER):
+            karte = Volkskarte(name, volk, self.volkkarten.get("alle"))
+            self._karte_verbinden(karte, volk=volk)
+            self.volkkarten[volk] = karte
+            voelker.append(karte)
+
+        self.tag_nacht = self._schalter(
+            tr("Tag und _Nacht"), tr("Nachts wird die Karte dunkler und bläulich. Ein Tag dauert etwa 8 Minuten."),
+            "tag_nacht",
+        )
+        vorschau = Bild(72, 48, valign=Gtk.Align.CENTER, margin_top=8, margin_bottom=8)
+        vorschau.add_css_class("vorschau")
+        vorschau.laden("tag-nacht.svg", 288)
+        self.tag_nacht.add_prefix(vorschau)
+        self.experimentell = Adw.PreferencesGroup(title=tr("Experimentell"))
+
+        # Gleich breit wie die Startseite; Adw.PreferencesPage wäre auf 600 Pixel begrenzt.
+        seite = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, spacing=24,
+            margin_top=12, margin_bottom=24, margin_start=24, margin_end=24,
+        )
         self.grafik_gruppe = Adw.PreferencesGroup(title=tr("Grafik"))
         for gruppe, zeilen in (
-            (Adw.PreferencesGroup(title=tr("Bildschirm")), (self.monitor, self.vollbild, self.bildrate, self.ausgabe, self.renderer)),
+            (
+                Adw.PreferencesGroup(
+                    title=tr("Lieblingsvolk"),
+                    description=tr("Bestimmt Bilder und Farben im Launcher, nicht dein Volk im Spiel."),
+                ),
+                (voelker,),
+            ),
+            (Adw.PreferencesGroup(title=tr("Bildschirm")), (self.monitor, self.vollbild, self.bildrate, self.ausgabe)),
             (self.grafik_gruppe, (
-                self.filter, self.skalierung, self.boden, self.hd_faktor, self.pakete, self.hd_zeile,
+                self.filter, self.skalierung, self.boden, self.pakete, self.hd_faktor,
             )),
             (Adw.PreferencesGroup(title=tr("Sprache")), (self.sprache,)),
+            (self.experimentell, (self.tag_nacht,)),
             (
                 Adw.PreferencesGroup(title=tr("Hilfe bei Problemen")),
-                (self.befehl_zeile, self.protokoll_zeile, self.spiel_zeile, zurueck),
+                (self.renderer, self.spiel_zeile, self.protokoll_zeile, fachleute, zurueck),
+            ),
+            (
+                Adw.PreferencesGroup(
+                    title=tr("Über Terra Renovata"),
+                    description=tr(
+                        "Inoffizielles Projekt ohne Verbindung zu Ubisoft oder Blue Byte. "
+                        "„Die Siedler“ ist eine Marke der Rechteinhaber."
+                    ),
+                ),
+                (lizenz, rechtliches, self.projekt_zeile),
             ),
         ):
             for zeile in zeilen:
                 gruppe.add(zeile)
-            seite.add(gruppe)
-        rahmen = Adw.ToolbarView(content=seite)
+            seite.append(gruppe)
+        rahmen = Adw.ToolbarView(content=Gtk.ScrolledWindow(
+            hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True,
+            child=Adw.Clamp(child=seite, maximum_size=760, tightening_threshold=760),
+        ))
         rahmen.add_top_bar(Adw.HeaderBar())
         return Adw.NavigationPage(title=tr("Erweitert"), tag="erweitert", child=rahmen)
 
@@ -571,17 +749,63 @@ class Fenster(Adw.ApplicationWindow):
 
     def _farben(self, *_):
         dunkel = self.stil.get_dark()
-        self.kopfbild.laden("kopf-dunkel.svg" if dunkel else "kopf-hell.svg", 2 * Kopfbild.BREITE)
+        self.kopfbild.laden(f"{self.volk}/kopf-{'dunkel' if dunkel else 'hell'}.svg", 2 * Kopfbild.BREITE)
         self.kopf.set_css_classes(["kopf", "dunkel" if dunkel else "hell"])
+        self.hell_dunkel.set_active(dunkel)
+        for klasse, an in (("dunkel", dunkel), ("hell", not dunkel)):
+            (self.add_css_class if an else self.remove_css_class)(klasse)
         (self.add_css_class if self.stil.get_high_contrast() else self.remove_css_class)("kontrast")
+
+    def _tastatur_benutzt(self, *_):
+        if self.get_focus_visible():
+            self.add_css_class("tastatur")
+
+    def _maus_benutzt(self, *_):
+        self.set_focus_visible(False)
+        self.remove_css_class("tastatur")
+
+    def _ansicht_gewaehlt(self, schalter, _eigenschaft):
+        dunkel = schalter.get_active()
+        if dunkel == self.stil.get_dark():
+            return
+        # Passt die Wahl zum System, folgt der Launcher ihm wieder.
+        self.stil.set_color_scheme(Adw.ColorScheme.DEFAULT)
+        if self.stil.get_dark() == dunkel:
+            ansicht = "system"
+        else:
+            ansicht = "dunkel" if dunkel else "hell"
+        self._ansicht_zeigen(ansicht)
+        self._umgestellt(ansicht=ansicht)
+
+    def _ansicht_zeigen(self, ansicht: str) -> None:
+        self.ansicht_gezeigt = ansicht
+        self.stil.set_color_scheme({
+            "system": Adw.ColorScheme.DEFAULT,
+            "hell": Adw.ColorScheme.FORCE_LIGHT,
+            "dunkel": Adw.ColorScheme.FORCE_DARK,
+        }[ansicht])
+
+    def _volk_zeigen(self, volk: str) -> None:
+        if volk == self.volk:
+            return
+        self.remove_css_class(self.volk)
+        self.volk = volk
+        self.add_css_class(volk)
+        self.original.bild.laden(f"{volk}/original.svg", 1120)
+        self.hd.bild.laden(f"{volk}/hd.svg", 1120)
+        for stufe, name in (("original", "klassisch"), ("1080p", "fullhd"), ("wqhd", "wqhd"), ("4k", "4k")):
+            self.stufen[stufe].bild.laden(f"{volk}/bild-{name}.svg", 288)
+        self._farben()
 
     def _umbrueche(self):
         # Es gilt immer nur ein Umbruch, der zuletzt passende.
         self.umbruch = {}
         for bedingung, lage in (
-            ("max-height: 640px", (False, True)),
-            ("max-width: 560sp", (True, False)),
-            ("max-width: 560sp and max-height: 640px", (True, True)),
+            ("max-height: 640px", (4, True)),
+            ("max-width: 620sp", (2, False)),
+            ("max-width: 620sp and max-height: 640px", (2, True)),
+            ("max-width: 560sp", (1, False)),
+            ("max-width: 560sp and max-height: 640px", (1, True)),
         ):
             b = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(bedingung))
             self.umbruch[b] = lage
@@ -589,28 +813,37 @@ class Fenster(Adw.ApplicationWindow):
         self.connect("notify::current-breakpoint", self._anordnen)
 
     def _anordnen(self, *_):
-        schmal, niedrig = self.umbruch.get(self.get_current_breakpoint(), (False, False))
+        """Karten je Reihe: 4 im breiten Fenster, sonst 2 oder 1."""
+        spalten, niedrig = self.umbruch.get(self.get_current_breakpoint(), (4, False))
+        schmal = spalten == 1
+        for reihen in self.reihen:
+            reihen.set_orientation(
+                Gtk.Orientation.HORIZONTAL if spalten == 4 else Gtk.Orientation.VERTICAL
+            )
         for paar in self.paare:
             paar.set_orientation(
                 Gtk.Orientation.VERTICAL if schmal else Gtk.Orientation.HORIZONTAL
             )
             for karte in paar.karten:
                 karte.ausrichten(schmal)
-        self.kopfbild.groesse(0, 96 if niedrig else 150)
+        self.kopfbild.groesse(0, 96 if niedrig else 132)
         self.kopftext.set_margin_top(14 if niedrig else 0)
         # Hebt den Zusatz über den dunkleren Hügel im Kopfbild.
-        self.kopftext.set_margin_bottom(0 if niedrig else 24)
+        self.kopftext.set_margin_bottom(0 if niedrig else 4 if schmal else 24)
         (self.kopftext.add_css_class if schmal else self.kopftext.remove_css_class)("schmal")
         self.kopfzusatz.set_visible(not niedrig)
+        # Im schmalen Fenster stehen Schalter und Status über den Knöpfen.
         if schmal and self.status.get_parent() is self.fusszeile:
-            self.fusszeile.remove(self.status)
-            self.fuss.prepend(self.status)
-            self.erweitertknopf.set_hexpand(True)
-            self.erweitertknopf.set_halign(Gtk.Align.START)
-        elif not schmal and self.status.get_parent() is self.fuss:
-            self.fuss.remove(self.status)
-            self.fusszeile.insert_child_after(self.status, self.erweitertknopf)
-            self.erweitertknopf.set_hexpand(False)
+            for kind in (self.hell_dunkel, self.status):
+                self.fusszeile.remove(kind)
+                self.fusszeile_oben.append(kind)
+        elif not schmal and self.status.get_parent() is self.fusszeile_oben:
+            for kind in (self.status, self.hell_dunkel):
+                self.fusszeile_oben.remove(kind)
+                self.fusszeile.insert_child_after(kind, self.erweitertknopf)
+        self.fusszeile_oben.set_visible(schmal)
+        self.erweitertknopf.set_hexpand(schmal)
+        self.erweitertknopf.set_halign(Gtk.Align.START)
 
     def _textgroesse(self, *_):
         dpi = self.get_settings().get_property("gtk-xft-dpi")
@@ -656,38 +889,59 @@ class Fenster(Adw.ApplicationWindow):
         else:
             for karte in self.stufen.values():
                 karte.knopf.set_active(False)
-        gross = kern.zu_klein(w, self.monitore)
-        self.stufenhinweis.set_visible(not stufe or gross is not None)
-        self.stufenhinweis.set_label(
-            tr("Dein Monitor hat {b} × {h} Bildpunkte und vergrößert 1080p. Schärfer ist WQHD.").format(
-                b=gross.breite, h=gross.hoehe)
-            if gross else
-            tr("Keine Stufe gewählt: Es gilt Breitbild 16:9 mit der Ausgabegröße unter „Erweitert“.")
-            if e.breitbild else
-            tr("Keine Stufe gewählt: Es gilt 4:3 mit der Ausgabegröße unter „Erweitert“.")
-        )
+        tipp = self._stufentipp(w)
+        self.stufenhinweis.set_visible(bool(tipp))
+        self.stufenhinweis.set_label(tipp)
+        passend = kern.passende_stufe(w, self.monitore)
+        for name, karte in self.stufen.items():
+            karte.beschreiben(
+                karte.untertitel.get_label(), tr("Passt zu deinem Monitor") if name == passend else ""
+            )
         self.maus.set_active(e.maus)
         self.namen.set_active(e.spielstaende)
         self.tag_nacht.set_active(e.tag_nacht)
         self.vollbild.set_active(e.vollbild)
         moeglich = self._hd_moeglich()
         self.hd.knopf.set_sensitive(moeglich)
-        self.hd.beschreiben(tr("Doppelte Auflösung") if moeglich else tr("Pakete fehlen, siehe Erweitert"))
+        if moeglich:
+            self.hd.beschreiben(tr("Schärfer und mit mehr Details (HD)"), tr("Empfohlen"))
+        else:
+            self.hd.beschreiben(tr("Dafür fehlen die HD-Pakete. Wähle ihren Ordner unter „Erweitert“."))
 
-        eintraege = uebersetzt(MONITORE) + [(m.auswahl, m.text) for m in self.monitore]
+        spielmonitor = kern.spielmonitor(w.monitor, self.monitore)
+        angeschlossen = w.monitor == e.monitor
+        # Der Monitor, den die Einstellung meint („largest“ ist die Vorgabe), steht mit seinem
+        # Namen da und behält ihren Wert. „Größter Monitor“ heißt es nur ohne Monitorliste.
+        eintraege = [
+            (e.monitor if m is spielmonitor and angeschlossen and e.monitor != "primary" else m.auswahl, m.anzeigename)
+            for m in self.monitore
+        ]
+        eintraege += uebersetzt(MONITORE[1:] if self.monitore else MONITORE)
         if e.monitor not in [x for x, _ in eintraege]:
-            angeschlossen = kern.monitor_angeschlossen(e.monitor, self.monitore)
             zusatz = "" if angeschlossen else " " + tr("(nicht angeschlossen)")
             eintraege.append((e.monitor, f"{e.monitor}{zusatz}"))
         self.monitor.setzen(eintraege, e.monitor)
-        if w.monitor != e.monitor:
-            self.monitor.set_subtitle(tr("Nicht angeschlossen, es gilt der größte Monitor"))
+        if not angeschlossen:
+            self.monitor.set_subtitle(
+                tr("Nicht angeschlossen, das Spiel erscheint auf {name}").format(name=spielmonitor.anzeigename)
+            )
+        elif spielmonitor:
+            self.monitor.set_subtitle(
+                tr("Hier erscheint das Spiel, {b} × {h} Bildpunkte").format(b=spielmonitor.breite, h=spielmonitor.hoehe)
+            )
         else:
             self.monitor.set_subtitle(tr("Hier erscheint das Spiel"))
         self.sprache.setzen(uebersetzt(SPRACHE), e.sprache)
         # Während des Spiels bliebe eine Umstellung für das Spiel ohne Wirkung.
         self.sprache.set_sensitive(not (self.lauf or self.startet))
-        self.bildrate.setzen(uebersetzt(BILDRATE), e.bildrate)
+        raten = uebersetzt(BILDRATE)
+        if spielmonitor and spielmonitor.hz:
+            raten[0] = ("auto", tr(BILDRATE_HZ).format(hz=spielmonitor.hz))
+        self.bildrate.setzen(raten, e.bildrate)
+        self.volkkarten[e.volk].knopf.set_active(True)
+        self._volk_zeigen(e.volk)
+        if e.ansicht != self.ansicht_gezeigt:
+            self._ansicht_zeigen(e.ansicht)
         self.ausgabe.setzen(uebersetzt(AUSGABE), e.ausgabe)
         self.renderer.setzen(uebersetzt(RENDERER), e.renderer)
         self.filter.setzen(uebersetzt(FILTER), w.filter)
@@ -695,8 +949,18 @@ class Fenster(Adw.ApplicationWindow):
         self.skalierung.setzen(uebersetzt(SKALIERUNG[:3] if w.hd else SKALIERUNG), w.skalierung)
         self.boden.setzen(uebersetzt(BODEN if self._boden_da() else BODEN_FEHLT), e.hd_boden)
         self.boden.set_sensitive(w.hd)
-        self.hd_faktor.setzen(uebersetzt(HD_FAKTOR), e.hd_faktor)
-        self.hd_faktor.set_sensitive(w.hd)
+        vorhanden = self._faktoren()
+        faktoren = [x for x in HD_FAKTOR if x[0] in vorhanden or x[0] == e.hd_faktor]
+        self.hd_faktor.setzen(uebersetzt(faktoren), e.hd_faktor)
+        self.hd_faktor.set_sensitive(w.hd and len(faktoren) > 1)
+        if e.hd_faktor not in vorhanden:
+            self.hd_faktor.set_subtitle(
+                tr("Deine Pakete haben eine andere Detailstufe. Es erscheint die vergrößerte Originalgrafik.")
+            )
+        elif len(faktoren) > 1:
+            self.hd_faktor.set_subtitle(tr("3× zeigt auf einem 4K-Monitor mehr Details"))
+        else:
+            self.hd_faktor.set_subtitle(tr("Deine Pakete enthalten nur diese Stufe"))
         if w.hd_boden != e.hd_boden:
             self.boden.set_subtitle(
                 tr(
@@ -709,16 +973,18 @@ class Fenster(Adw.ApplicationWindow):
         self.pakete.setzen(
             self._paketliste(), str(lage.hd.ordner) if lage and lage.hd else ""
         )
-        self.pakete.set_sensitive(lage is not None and lage.hd is not None)
         if w.hd:
-            grund = tr("Mit HD bleibt der Kantenfilter aus und „Ganzzahlig“ entfällt: Beides passt nur zur Originalgrafik.")
+            grund = tr("„Kanten glätten“ und „Ganzzahlig“ gibt es nur mit der Grafik „Original“.")
         elif w.skalierung == "integer":
-            grund = tr("Bei ganzzahliger Skalierung bleibt der Kantenfilter aus. HD-Boden wirkt nur mit HD-Grafik.")
+            grund = tr(
+                "Bei ganzzahliger Vergrößerung werden keine Kanten geglättet. "
+                "HD-Einstellungen wirken nur mit „Modernisiert“."
+            )
         else:
-            grund = tr("HD-Boden wirkt nur mit HD-Grafik.")
+            grund = tr("HD-Einstellungen wirken nur mit „Modernisiert“.")
         self.grafik_gruppe.set_description(grund)
 
-        self.hd_zeile.set_subtitle(self._hd_text())
+        self.pakete.set_subtitle(self._hd_text())
         self.spiel_zeile.set_subtitle(self._spiel_text())
         self.befehl_zeile.set_subtitle(self._befehl())
         unbekannt = lage is not None and lage.spiel is not None and not lage.exe_bekannt
@@ -726,8 +992,44 @@ class Fenster(Adw.ApplicationWindow):
             tr("Diese S3.EXE ist eine unbekannte Fassung. HD und Komfort können wirkungslos bleiben.")
             if unbekannt else None
         )
+        versuch = tr("Noch nicht fertig erprobt. Du kannst es jederzeit wieder ausschalten.")
+        if unbekannt:
+            versuch += " " + tr("Mit dieser unbekannten S3.EXE kann es wirkungslos bleiben.")
+        self.experimentell.set_description(versuch)
         self._stand()
         self._still = False
+
+    def _faktoren(self) -> tuple[str, ...]:
+        """HD-Detailstufen der gefundenen Pakete; ohne Pakete gilt die gespeicherte Wahl als passend."""
+        hd = self.lage.hd if self.lage else None
+        return tuple(map(str, hd.faktoren)) if hd else (self.e.hd_faktor,)
+
+    def _stufentipp(self, w: kern.Einstellungen) -> str:
+        """Was zur gewählten Bildgröße zu wissen ist, sonst leer."""
+        stufe = kern.stufe(w)
+        if not stufe:
+            return (
+                tr("Die Bildgröße ist unter „Erweitert“ eingestellt, im Breitbild (16:9).") if w.breitbild else
+                tr("Die Bildgröße ist unter „Erweitert“ eingestellt, im klassischen Format (4:3).")
+            )
+        if m := kern.zu_gross(w, self.monitore):
+            return tr(
+                "Dein Monitor zeigt nur {b} × {h} Bildpunkte. {stufe} bringt dort keinen Vorteil.",
+                b=m.breite, h=m.hoehe, stufe=self.stufen[stufe].name,
+            )
+        if m := kern.zu_klein(w, self.monitore):
+            return tr(
+                "Dein Monitor hat {b} × {h} Bildpunkte und vergrößert Full HD. Schärfer ist WQHD.",
+                b=m.breite, h=m.hoehe,
+            )
+        if stufe == "4k" and w.hd and w.hd_faktor == "2":
+            if "3" in self._faktoren():
+                return tr("Mehr Details in 4K: Stelle unter „Erweitert“ die HD-Detailstufe auf 3×.")
+            return tr(
+                "Die HD-Grafik wird für WQHD berechnet und auf 4K vergrößert. "
+                "Echte 4K-Details brauchen HD-Pakete der Stufe 3×."
+            )
+        return ""
 
     def _hd_text(self) -> str:
         if self.lage is None:
@@ -736,7 +1038,7 @@ class Fenster(Adw.ApplicationWindow):
         verloren = self.e.hd_ordner and (hd is None or hd.ordner != Path(self.e.hd_ordner))
         vorweg = tr("Im gewählten Ordner liegen keine Pakete mehr.") + "\n" if verloren else ""
         if hd is None:
-            return vorweg + tr("Nicht gefunden. HD ist gesperrt, bis du einen Ordner mit Paketen (.s3hd) wählst.")
+            return vorweg + tr("Wähle den Ordner mit den HD-Paketen (.s3hd), um „Modernisiert“ freizuschalten.")
         return f"{vorweg}{kern.anzeige(hd.ordner)}\n{hd.text}"
 
     def _spiel_text(self) -> str:
@@ -757,14 +1059,16 @@ class Fenster(Adw.ApplicationWindow):
             status = tr("Spieldateien fehlen")
         elif self.laeuft_fremd:
             status = tr("Das Spiel läuft bereits")
-        elif lage.hd is None:
-            status = tr("Spiel gefunden, HD-Pakete fehlen")
+        elif self.e.hd and lage.hd is None:
+            status = tr("Bereit, aber ohne HD-Grafik")
         elif self.e.hd and self.e.hd_boden == "eigen" and lage.boden is None:
-            status = tr("Neuer HD-Boden fehlt, es gilt der weiche")
-        elif lage.hd.vollstaendig:
-            status = tr("Spiel und HD-Pakete gefunden")
+            status = tr("Bereit, aber der neue HD-Boden fehlt")
+        elif self.e.hd and self.e.hd_faktor not in self._faktoren():
+            status = tr("Bereit, aber die HD-Detailstufe passt nicht")
+        elif self.e.hd and not lage.hd.vollstaendig:
+            status = tr("Bereit, aber die HD-Pakete sind unvollständig")
         else:
-            status = tr("Spiel gefunden, HD-Pakete unvollständig")
+            status = ""
         self.status.set_label(status)
         frei = not (self.lauf or self.startet or self.laeuft_fremd)
         self.startknopf.set_sensitive(frei and lage is not None and lage.startbereit)
@@ -789,7 +1093,7 @@ class Fenster(Adw.ApplicationWindow):
                     befehl=BAUBEFEHL,
                 ),
                 [
-                    (tr("Baubefehl _kopieren"), lambda: self._kopieren(BAUBEFEHL, tr("Baubefehl kopiert"))),
+                    (tr("Baubefehl kop_ieren"), lambda: self._kopieren(BAUBEFEHL, tr("Baubefehl kopiert"))),
                     (tr("Erneut _prüfen"), self.pruefen),
                 ],
             )
@@ -797,7 +1101,7 @@ class Fenster(Adw.ApplicationWindow):
             self.fehlt.zeigen(
                 tr("Spieldateien nicht gefunden"),
                 tr("Wähle den Ordner, in dem dein Spiel installiert ist. Darin liegt die Datei S3.EXE."),
-                [(tr("Spielordner _wählen"), self._spiel_waehlen), (tr("Erneut _prüfen"), self.pruefen)],
+                [(tr("Spielordner wä_hlen"), self._spiel_waehlen), (tr("Erneut _prüfen"), self.pruefen)],
             )
 
     def melden(self, inhalt: str) -> Adw.Toast:
@@ -837,7 +1141,7 @@ class Fenster(Adw.ApplicationWindow):
                 sprache=vorher.sprache,
             )
         )
-        toast = self.melden(tr("Alles auf Original zurückgesetzt"))
+        toast = self.melden(tr("Alles zurückgesetzt"))
         toast.set_button_label(tr("_Rückgängig"))
         toast.connect("button-clicked", lambda _t: self._uebernehmen(replace(vorher, sprache=self.e.sprache)))
 
@@ -870,6 +1174,16 @@ class Fenster(Adw.ApplicationWindow):
 
         datei = Gio.File.new_for_path(str(self.p.protokoll))
         Gtk.FileLauncher.new(datei).launch(self, None, fertig)
+
+    def _netz_oeffnen(self, adresse: str) -> None:
+        def fertig(quelle, ergebnis):
+            try:
+                quelle.launch_finish(ergebnis)
+            except GLib.Error as fehler:
+                if not fehler.matches(Gtk.DialogError.quark(), Gtk.DialogError.DISMISSED):
+                    self.melden(tr("Die Seite ließ sich nicht öffnen"))
+
+        Gtk.UriLauncher.new(adresse).launch(self, None, fertig)
 
     def _ordner_waehlen(self, titel: str, beginn: Path | None, aufruf) -> None:
         dialog = Gtk.FileDialog(title=titel, modal=True)
@@ -954,6 +1268,7 @@ class Fenster(Adw.ApplicationWindow):
 
     def _monitore_da(self, monitore: list[kern.Monitor]) -> bool:
         self.monitore_bekannt = True
+        monitore = kern.geraetedaten_zuordnen(monitore, geraetedaten())
         if monitore != self.monitore:
             self.monitore = monitore
             self._zeigen()
@@ -1010,7 +1325,7 @@ class Fenster(Adw.ApplicationWindow):
             self._alarm(
                 tr("Das Spiel ließ sich nicht starten"),
                 fehler.strerror or str(fehler),
-                [(tr("_Protokoll öffnen"), self._protokoll_oeffnen)],
+                [(tr("Pro_tokoll öffnen"), self._protokoll_oeffnen)],
             )
         self._stand()
         self.pruefen()
@@ -1037,9 +1352,9 @@ class Fenster(Adw.ApplicationWindow):
         self.ansicht.pop_to_tag("start")
         self.set_visible(True)
         self.present()
-        knoepfe = [(tr("_Protokoll öffnen"), self._protokoll_oeffnen)]
+        knoepfe = [(tr("Pro_tokoll öffnen"), self._protokoll_oeffnen)]
         if lauf.hd:
-            knoepfe.insert(0, (tr("_Mit Original-Grafik starten"), lambda: self.starten(original=True)))
+            knoepfe.insert(0, (tr("Mit Original_grafik starten"), lambda: self.starten(original=True)))
         self._alarm(
             tr("Das Spiel wurde unerwartet beendet"),
             tr("Das Protokoll zeigt, was zuletzt passiert ist."),

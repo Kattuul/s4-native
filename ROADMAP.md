@@ -223,6 +223,14 @@ Noch nicht eingeplant; Umfang und Reihenfolge sind offen.
 
 **Noch zu prüfen:** ein Screenreader.
 
+### Launcher nach Völkern gestalten
+
+**Wunsch:** Der Launcher soll für Laien verständlich sein und sich in Bildern und Farben an den Völkern des Spiels orientieren.
+
+**Stand (01.01.2027):** Umgesetzt: Startseite mit zwei Fragen (Aussehen, Bildgröße), Lieblingsvolk, helle und dunkle Ansicht, Monitor mit Modellname und Bildrate. Die Gestaltung ändert nichts an den Optionen für `s3play`. Automatisiert mit einer Attrappe anstelle des Spiels getestet, das echte Spiel von Hand in WQHD. Belege: `S3-LAUNCHER`.
+
+**Noch zu prüfen:** ein Screenreader, das Öffnen der Links im Browser und große Systemschrift mit dem Schalter für hell und dunkel.
+
 ## Querschnitt und Abschlusskriterium
 
 - Vor Implementierungsbeginn den jeweiligen Ist-Zustand und offene Fragen in `EVIDENZREGISTER.md` festhalten.

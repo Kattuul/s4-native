@@ -13,11 +13,14 @@ if [ "${1:-}" != innen ]; then
     exec xvfb-run -d -s "-screen 0 1280x1000x24" bash "$HIER/bedientest.sh" innen
 fi
 export S3_LANG="${S3_LANG:-de}"
-# Buchstaben mit Alt für Erweitert, WQHD, Maus, Slotnamen, Tag und Nacht, HD-Boden.
+# Buchstaben mit Alt für Original, Modernisiert, Klassisch, Erweitert, WQHD, Maus, Slotnamen, HD-Boden, Tag und Nacht;
+# dann die angesagten Namen.
 if [ "$S3_LANG" = en ]; then
-    ERWEITERT=a BREIT=w MAUS=m NAMEN=n NACHT=d BODEN=o
+    ORIGINAL=o NEU=r KLASSISCH=i ERWEITERT=a BREIT=w MAUS=m NAMEN=n NACHT=y BODEN=o
+    N_ORIGINAL="Original" N_NEU="Modernized" N_KLASSISCH="Classic"
 else
-    ERWEITERT=e BREIT=w MAUS=k NAMEN=n NACHT=t BODEN=o
+    ORIGINAL=o NEU=m KLASSISCH=l ERWEITERT=e BREIT=w MAUS=k NAMEN=n NACHT=n BODEN=o
+    N_ORIGINAL="Original" N_NEU="Modernisiert" N_KLASSISCH="Klassisch"
 fi
 FEHLER=0
 fehler() { echo "FEHLER: $1"; FEHLER=$((FEHLER + 1)); }
@@ -47,15 +50,15 @@ gewaehlt() {
     local ist; ist="$(python3 -W ignore "$HIER/namen.py" "$PID" auswahl)" || true
     if [ "$ist" = "$1" ]; then echo "Auswahl angesagt: $ist"; else fehler "angesagt '$ist' statt '$1'"; fi
 }
-gewaehlt "Original, Original 4:3"
-taste alt+h; taste "alt+$BREIT"; gewaehlt "HD, WQHD"
-taste alt+o; taste alt+4; gewaehlt "Original, Original 4:3"
+gewaehlt "$N_ORIGINAL, $N_KLASSISCH"
+taste "alt+$NEU"; taste "alt+$BREIT"; gewaehlt "$N_NEU, WQHD"
+taste "alt+$ORIGINAL"; taste "alt+$KLASSISCH"; gewaehlt "$N_ORIGINAL, $N_KLASSISCH"
 # Alt+Buchstabe verschiebt den Fokus nicht, er steht noch auf „Original“.
-taste Right; taste space; gewaehlt "HD, Original 4:3"
-taste Left; taste space; gewaehlt "Original, Original 4:3"
-taste alt+h; taste "alt+$BREIT"; taste "alt+$MAUS"; taste "alt+$NAMEN"; taste "alt+$NACHT"
-# Boden unter „Erweitert“ umstellen: Liste öffnen, zum letzten Eintrag, bestätigen.
-taste "alt+$ERWEITERT"; sleep 0.5; taste "alt+$BODEN"; sleep 0.3; taste End; taste Return; taste Escape; sleep 0.5
+taste Right; taste space; gewaehlt "$N_NEU, $N_KLASSISCH"
+taste Left; taste space; gewaehlt "$N_ORIGINAL, $N_KLASSISCH"
+taste "alt+$NEU"; taste "alt+$BREIT"; taste "alt+$MAUS"; taste "alt+$NAMEN"
+# Unter „Erweitert“ Tag und Nacht einschalten, dann den Boden umstellen: Liste öffnen, zum letzten Eintrag, bestätigen.
+taste "alt+$ERWEITERT"; sleep 0.5; taste "alt+$NACHT"; taste "alt+$BODEN"; sleep 0.3; taste End; taste Return; taste Escape; sleep 0.5
 cat "$T/.config/s3-native/s3-launcher.conf" || fehler "keine Einstellungen gespeichert"
 taste alt+s
 sleep 0.2

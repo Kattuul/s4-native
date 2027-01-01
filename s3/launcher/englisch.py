@@ -6,35 +6,42 @@ tests/test_kern.py prüft, dass nichts fehlt und nichts übrig ist.
 
 TEXTE = {
     # Startseite
-    "– für Die Siedler III": "– for The Settlers III",
+    "für Die Siedler III": "for The Settlers III",
     "Grafik": "Graphics",
+    "Wie soll das Spiel aussehen?": "How should the game look?",
     "_Original": "_Original",
-    "Unveränderte Spielgrafik": "Unchanged game graphics",
-    "_HD": "_HD",
-    "Doppelte Auflösung": "Twice the resolution",
-    "Pakete fehlen, siehe Erweitert": "Packs are missing, see Advanced",
-    "Auflösung": "Resolution",
-    "Original _4:3": "Original _4:3",
-    "Auflösung des Originals, bis 1024 × 768": "Resolution of the original, up to 1024 × 768",
-    "_1080p": "_1080p",
-    "Breitbild, 1920 × 1080": "Widescreen, 1920 × 1080",
+    "Die unveränderte Grafik von früher, mit sichtbaren Pixeln": "The unchanged graphics of old, with visible pixels",
+    "_Modernisiert": "Mode_rnized",
+    "Schärfer und mit mehr Details (HD)": "Sharper and with more detail (HD)",
+    "Dafür fehlen die HD-Pakete. Wähle ihren Ordner unter „Erweitert“.":
+        "This needs the HD packs. Choose their folder under “Advanced”.",
+    "Wie groß soll das Bild sein?": "How large should the picture be?",
+    "K_lassisch": "Class_ic",
+    "Fast quadratisches Bild wie auf alten Monitoren (4:3)": "Almost square picture as on old monitors (4:3)",
+    "_Full HD": "_Full HD",
     "_WQHD": "_WQHD",
-    "Breitbild, 2560 × 1440": "Widescreen, 2560 × 1440",
-    "4K (_UHD)": "4K (_UHD)",
-    "Breitbild, 3840 × 2160": "Widescreen, 3840 × 2160",
-    "Keine Stufe gewählt: Es gilt Breitbild 16:9 mit der Ausgabegröße unter „Erweitert“.":
-        "No step selected: 16:9 widescreen with the output size under “Advanced” applies.",
-    "Keine Stufe gewählt: Es gilt 4:3 mit der Ausgabegröße unter „Erweitert“.":
-        "No step selected: 4:3 with the output size under “Advanced” applies.",
-    "Dein Monitor hat {b} × {h} Bildpunkte und vergrößert 1080p. Schärfer ist WQHD.":
-        "Your monitor has {b} × {h} pixels and enlarges 1080p. WQHD is sharper.",
+    "_4K": "_4K",
+    "Passt zu deinem Monitor": "Fits your monitor",
+    "Du kannst das jederzeit ändern, deine Spielstände bleiben erhalten.":
+        "You can change this at any time, your saved games are kept.",
+    "Dein Monitor zeigt nur {b} × {h} Bildpunkte. {stufe} bringt dort keinen Vorteil.":
+        "Your monitor only shows {b} × {h} pixels. {stufe} has no advantage there.",
+    "Mehr Details in 4K: Stelle unter „Erweitert“ die HD-Detailstufe auf 3×.":
+        "More detail in 4K: set the HD detail level to 3× under “Advanced”.",
+    "Die HD-Grafik wird für WQHD berechnet und auf 4K vergrößert. Echte 4K-Details brauchen HD-Pakete der Stufe 3×.":
+        "The HD graphics are made for WQHD and enlarged to 4K. Real 4K detail needs HD packs of level 3×.",
+    "Empfohlen": "Recommended",
+    "Die Bildgröße ist unter „Erweitert“ eingestellt, im Breitbild (16:9).":
+        "The picture size is set under “Advanced”, in widescreen (16:9).",
+    "Die Bildgröße ist unter „Erweitert“ eingestellt, im klassischen Format (4:3).":
+        "The picture size is set under “Advanced”, in the classic format (4:3).",
+    "Dein Monitor hat {b} × {h} Bildpunkte und vergrößert Full HD. Schärfer ist WQHD.":
+        "Your monitor has {b} × {h} pixels and enlarges Full HD. WQHD is sharper.",
     "Komfort": "Convenience",
     "_Karte mit der Maus bewegen": "_Move the map with the mouse",
     "Rad scrollt, mittlere Taste zieht": "Wheel scrolls, middle button drags",
     "Spielstände be_nennen": "_Name saved games",
     "Fragt vor dem Überschreiben nach": "Asks before overwriting",
-    "_Tag und Nacht (experimentell)": "_Day and night (experimental)",
-    "Nachts wird die Karte dunkler und bläulich": "At night the map turns darker and bluish",
     "Diese S3.EXE ist eine unbekannte Fassung. HD und Komfort können wirkungslos bleiben.":
         "This S3.EXE is an unknown version. HD and the convenience options may have no effect.",
     "_Erweitert": "_Advanced",
@@ -46,10 +53,11 @@ TEXTE = {
     "Spielprogramm fehlt": "The game program is missing",
     "Spieldateien fehlen": "The game files are missing",
     "Das Spiel läuft bereits": "The game is already running",
-    "Spiel gefunden, HD-Pakete fehlen": "Game found, HD packs are missing",
-    "Neuer HD-Boden fehlt, es gilt der weiche": "New HD ground is missing, the soft one applies",
-    "Spiel und HD-Pakete gefunden": "Game and HD packs found",
-    "Spiel gefunden, HD-Pakete unvollständig": "Game found, HD packs incomplete",
+    "Bereit, aber ohne HD-Grafik": "Ready, but without HD graphics",
+    "Bereit, aber der neue HD-Boden fehlt": "Ready, but the new HD ground is missing",
+    "Dunkle Ansicht": "Dark mode",
+    "Bereit, aber die HD-Detailstufe passt nicht": "Ready, but the HD detail level does not match",
+    "Bereit, aber die HD-Pakete sind unvollständig": "Ready, but the HD packs are incomplete",
     # Meldungen auf der Startseite
     "Einstellungen geprüft": "Settings checked",
     "Ver_standen": "_Understood",
@@ -65,60 +73,72 @@ TEXTE = {
     "Es fehlt {datei}. Hole die Datei aus dem Projekt zurück.":
         "{datei} is missing. Restore the file from the project.",
     "Spielprogramm nicht gefunden": "Game program not found",
-    "Baue es im Ordner dieses Repositorys, wie in s3/README.md beschrieben: erst "
-    "tools/lift_s3.sh mit deinem Spielordner, dann\n{befehl}":
+    "Baue es im Ordner dieses Repositorys, wie in s3/README.md beschrieben: erst tools/lift_s3.sh "
+    "mit deinem Spielordner, dann\n{befehl}":
         "Build it in the folder of this repository, as described in s3/README.en.md: first "
         "tools/lift_s3.sh with your game folder, then\n{befehl}",
-    "Baubefehl _kopieren": "Copy _build command",
+    "Baubefehl kop_ieren": "Copy _build command",
     "Baubefehl kopiert": "Build command copied",
     "Spieldateien nicht gefunden": "Game files not found",
     "Wähle den Ordner, in dem dein Spiel installiert ist. Darin liegt die Datei S3.EXE.":
         "Choose the folder your game is installed in. It contains the file S3.EXE.",
-    "Spielordner _wählen": "Choose game _folder",
+    "Spielordner wä_hlen": "Choose game fol_der",
     "Das Spiel ließ sich nicht starten": "The game could not be started",
     "Das Spiel wurde unerwartet beendet": "The game ended unexpectedly",
     "Das Protokoll zeigt, was zuletzt passiert ist.": "The log shows what happened last.",
-    "_Protokoll öffnen": "Open _log",
-    "_Mit Original-Grafik starten": "Start with original _graphics",
+    "Pro_tokoll öffnen": "Open _log",
+    "Mit Original_grafik starten": "Start with original _graphics",
     # Erweitert: Bildschirm und Grafik
     "Erweitert": "Advanced",
+    "Lieblingsvolk": "Favourite people",
+    "Bestimmt Bilder und Farben im Launcher, nicht dein Volk im Spiel.":
+        "Sets pictures and colours in the launcher, not your people in the game.",
+    "Alle Völker": "All peoples",
+    "Römer": "Romans",
+    "Ägypter": "Egyptians",
+    "Asiaten": "Asians",
+    "Amazonen": "Amazons",
     "Bildschirm": "Display",
     "_Monitor": "_Monitor",
     "Größter Monitor": "Largest monitor",
-    "Hauptmonitor": "Primary monitor",
+    "Immer der Hauptmonitor": "Always the primary monitor",
     "Hier erscheint das Spiel": "The game appears here",
+    "Hier erscheint das Spiel, {b} × {h} Bildpunkte": "The game appears here, {b} × {h} pixels",
     "(nicht angeschlossen)": "(not connected)",
-    "Nicht angeschlossen, es gilt der größte Monitor": "Not connected, the largest monitor applies",
+    "Nicht angeschlossen, das Spiel erscheint auf {name}": "Not connected, the game appears on {name}",
     "_Vollbild": "Full scree_n",
     "Im Spiel jederzeit mit Alt+Eingabe umschaltbar": "Alt+Enter switches at any time in the game",
     "_Bildrate": "Refresh _rate",
     "So oft wird das Bild neu gezeichnet": "How often the picture is redrawn",
     "Wie der Monitor": "Same as the monitor",
+    "Wie der Monitor ({hz} Hz)": "Same as the monitor ({hz} Hz)",
     "60 Hz wie bisher": "60 Hz as before",
     "_Ausgabegröße": "Output si_ze",
-    "Fenster-/Vollbildgröße; die Auflösungsstufen stellen sie mit ein":
-        "Window/full screen size; the resolution steps set it too",
-    "1080p (1920 × 1080)": "1080p (1920 × 1080)",
+    "Folgt der Bildgröße auf der Startseite, nur für Sonderfälle ändern":
+        "Follows the picture size on the start page, change only in special cases",
+    "Full HD (1920 × 1080)": "Full HD (1920 × 1080)",
     "WQHD (2560 × 1440)": "WQHD (2560 × 1440)",
     "4K (3840 × 2160)": "4K (3840 × 2160)",
-    "HD-Fak_tor": "HD f_actor",
-    "Um wie viel HD das Bild zusammensetzt; 3× für native 4K-Details":
-        "How many times HD composes the picture; 3× for native 4K detail",
-    "2× (Vorgabe)": "2× (default)",
+    "HD-De_tailstufe": "HD det_ail level",
+    "3× zeigt auf einem 4K-Monitor mehr Details": "3× shows more detail on a 4K monitor",
+    "Deine Pakete enthalten nur diese Stufe": "Your packs only contain this level",
+    "Deine Pakete haben eine andere Detailstufe. Es erscheint die vergrößerte Originalgrafik.":
+        "Your packs have another detail level. The enlarged original graphics appear.",
+    "2× (für WQHD)": "2× (for WQHD)",
     "3× (für 4K)": "3× (for 4K)",
-    "R_enderer": "Ren_derer",
-    "Welches SDL-Backend das Bild auf den Monitor bringt": "Which SDL backend brings the picture to the monitor",
-    "Wie bisher": "As before",
+    "Grafik_schnittstelle": "Graphics _driver",
+    "Nur ändern, wenn das Bild fehlerhaft ist": "Change only if the picture is faulty",
+    "Automatisch": "Automatic",
     "OpenGL": "OpenGL",
     "Vulkan": "Vulkan",
     "SDL-GPU": "SDL-GPU",
     "Software": "Software",
-    "_Kantenfilter": "_Edge filter",
-    "Glättet die Kanten der Originalgrafik": "Smooths the edges of the original graphics",
+    "_Kanten glätten": "Smooth _edges",
+    "Macht die Treppenstufen der Originalgrafik weicher": "Softens the jagged edges of the original graphics",
     "Aus": "Off",
-    "Scale2x": "Scale2x",
-    "HQ2x": "HQ2x",
-    "_Skalierung": "_Scaling",
+    "Leicht (Scale2x)": "Light (Scale2x)",
+    "Stark (HQ2x)": "Strong (HQ2x)",
+    "Ver_größerung": "Enlar_gement",
     "So wird das Bild auf Monitorgröße gebracht": "How the picture is fitted to the monitor",
     "Pixelgrafik": "Pixel art",
     "Weich": "Soft",
@@ -130,28 +150,33 @@ TEXTE = {
     "Aussehen des Geländes und seiner Übergänge": "Look of the terrain and its transitions",
     "{datei} fehlt oder ist beschädigt, es gilt der weiche Boden":
         "{datei} is missing or damaged, the soft ground applies",
-    "_Grafikpakete": "_Graphics packs",
-    "Aussehen von Bäumen, Waren, Tieren und Gebäuden mit HD": "Look of trees, goods, animals and buildings with HD",
+    "HD-_Pakete": "_HD packs",
     "Keine gefunden": "None found",
     "Standardordner": "Default folder",
-    "Mit HD bleibt der Kantenfilter aus und „Ganzzahlig“ entfällt: Beides passt nur zur Originalgrafik.":
-        "With HD the edge filter stays off and “Integer” is not available: both only suit the original graphics.",
-    "Bei ganzzahliger Skalierung bleibt der Kantenfilter aus. HD-Boden wirkt nur mit HD-Grafik.":
-        "With integer scaling the edge filter stays off. HD ground only works with HD graphics.",
-    "HD-Boden wirkt nur mit HD-Grafik.": "HD ground only works with HD graphics.",
-    "HD-Pakete": "HD packs",
+    "„Kanten glätten“ und „Ganzzahlig“ gibt es nur mit der Grafik „Original“.":
+        "“Smooth edges” and “Integer” are only available with the “Original” graphics.",
+    "Bei ganzzahliger Vergrößerung werden keine Kanten geglättet. HD-Einstellungen wirken nur mit „Modernisiert“.":
+        "Integer enlargement does not smooth edges. HD settings only work with “Modernized”.",
+    "HD-Einstellungen wirken nur mit „Modernisiert“.": "HD settings only work with “Modernized”.",
     "Ordner _wählen": "Choose _folder",
     "Ordner mit HD-Paketen wählen": "Choose folder with HD packs",
     "Wird geprüft …": "Checking …",
     "Im gewählten Ordner liegen keine Pakete mehr.": "The chosen folder no longer contains any packs.",
-    "Nicht gefunden. HD ist gesperrt, bis du einen Ordner mit Paketen (.s3hd) wählst.":
-        "Not found. HD is disabled until you choose a folder with packs (.s3hd).",
+    "Wähle den Ordner mit den HD-Paketen (.s3hd), um „Modernisiert“ freizuschalten.":
+        "Choose the folder with the HD packs (.s3hd) to unlock “Modernized”.",
     "Vollständig, {zahl} Pakete": "Complete, {zahl} packs",
     "es fehlen {pakete}": "missing: {pakete}",
     "beschädigt sind {pakete}": "damaged: {pakete}",
-    "Unvollständig: {teile}. Dort erscheint die Originalgrafik verdoppelt.":
-        "Incomplete ({teile}). The original graphics appear there, doubled.",
-    # Erweitert: Sprache und Hilfe bei Problemen
+    "Unvollständig: {teile}. Dort erscheint die vergrößerte Originalgrafik.":
+        "Incomplete ({teile}). The enlarged original graphics appear there.",
+    # Erweitert: Experimentell, Sprache und Hilfe bei Problemen
+    "Experimentell": "Experimental",
+    "Noch nicht fertig erprobt. Du kannst es jederzeit wieder ausschalten.":
+        "Not fully tested yet. You can switch it off again at any time.",
+    "Mit dieser unbekannten S3.EXE kann es wirkungslos bleiben.": "With this unknown S3.EXE it may have no effect.",
+    "Tag und _Nacht": "Da_y and night",
+    "Nachts wird die Karte dunkler und bläulich. Ein Tag dauert etwa 8 Minuten.":
+        "At night the map turns darker and bluish. A day takes about 8 minutes.",
     "Sprache": "Language",
     "Sp_rache (Language)": "_Language (Sprache)",
     "Für den Launcher und die Meldungen des Spielprogramms": "For the launcher and the messages of the game program",
@@ -160,9 +185,28 @@ TEXTE = {
     "English": "English",
     "Hilfe bei Problemen": "Troubleshooting",
     "Startbefehl": "Start command",
-    "Ko_pieren": "_Copy",
+    "Für Fachleute: startet das Spiel ohne den Launcher": "For experts: starts the game without the launcher",
+    "Befehl": "Command",
+    "Kop_ieren": "_Copy",
     "Startbefehl kopieren": "Copy start command",
     "Startbefehl kopiert": "Start command copied",
+    "Über Terra Renovata": "About Terra Renovata",
+    "Inoffizielles Projekt ohne Verbindung zu Ubisoft oder Blue Byte. „Die Siedler“ ist eine Marke der Rechteinhaber.":
+        "Unofficial project, not affiliated with Ubisoft or Blue Byte. “The Settlers” is a trademark of its owners.",
+    "Lizenz": "Licence",
+    "MIT-Lizenz, © 2026 rengare und Kattuul. Sie gilt nicht für das Spiel.":
+        "MIT licence, © 2026 rengare and Kattuul. It does not cover the game.",
+    "Lesen": "Read",
+    "Lizenz im Browser lesen": "Read licence in the browser",
+    "Rechtliche Hinweise": "Legal notes",
+    "Auch zu Bestandteilen anderer Projekte und deren Lizenzen":
+        "Including components from other projects and their licences",
+    "docs/LEGAL.md": "docs/LEGAL.en.md",
+    "Rechtliche Hinweise im Browser lesen": "Read legal notes in the browser",
+    "Repository": "Repository",
+    "Öffnen": "Open",
+    "Repository im Browser öffnen": "Open repository in the browser",
+    "Die Seite ließ sich nicht öffnen": "The page could not be opened",
     "Protokoll": "Log",
     "Ö_ffnen": "O_pen",
     "Protokoll öffnen": "Open log",
@@ -170,13 +214,13 @@ TEXTE = {
         "There is no log yet. It is created at the first start.",
     "Das Protokoll ließ sich nicht öffnen": "The log could not be opened",
     "Spieldateien": "Game files",
-    "Ordner wä_hlen": "C_hoose folder",
+    "Ordner wä_hlen": "Choo_se folder",
     "Spielordner wählen": "Choose game folder",
     "Nicht gefunden": "Not found",
-    "Alles auf Original zurücksetzen": "Reset everything to original",
-    "Spielstände bleiben erhalten": "Saved games are kept",
+    "Alles zurücksetzen": "Reset everything",
+    "Spielstände, Ordner und Sprache bleiben erhalten": "Saved games, folders and language are kept",
     "_Zurücksetzen": "Rese_t",
-    "Alles auf Original zurückgesetzt": "Everything reset to original",
+    "Alles zurückgesetzt": "Everything reset",
     "_Rückgängig": "_Undo",
     # Kurze Hinweise am unteren Rand
     "Einstellungen nicht gespeichert: {grund}": "Settings not saved: {grund}",
@@ -184,8 +228,8 @@ TEXTE = {
     "In diesem Ordner liegen keine HD-Pakete (.s3hd)": "This folder contains no HD packs (.s3hd)",
     "In diesem Ordner liegt keine S3.EXE": "This folder contains no S3.EXE",
     # Ohne Fenster, siehe start.py
-    "Der Launcher braucht PyGObject, GTK 4 und libadwaita ({fehler}).\n"
-    "Ohne ihn startet s3/launcher/s3-starten.sh <Spielordner> das Spiel.":
-        "The launcher needs PyGObject, GTK 4 and libadwaita ({fehler}).\n"
-        "Without it, s3/launcher/s3-starten.sh <game folder> starts the game.",
+    "Der Launcher braucht PyGObject, GTK 4 und libadwaita ({fehler}).\nOhne ihn startet "
+    "s3/launcher/s3-starten.sh <Spielordner> das Spiel.":
+        "The launcher needs PyGObject, GTK 4 and libadwaita ({fehler}).\nWithout it, "
+        "s3/launcher/s3-starten.sh <game folder> starts the game.",
 }

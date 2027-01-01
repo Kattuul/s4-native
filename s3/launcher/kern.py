@@ -23,6 +23,8 @@ from sprache import SPRACHEN, tr
 FILTER = ("none", "scale2x", "hq2x")
 SKALIERUNG = ("pixelart", "linear", "nearest", "integer")
 BILDRATE = ("auto", "60")
+ANSICHTEN = ("system", "hell", "dunkel")
+VOELKER = ("alle", "roemer", "aegypter", "asiaten", "amazonen")
 HD_BODEN = ("soft", "hard", "eigen")
 RENDERER = ("auto", "opengl", "vulkan", "gpu", "software")
 HD_FAKTOR = ("2", "3")
@@ -139,6 +141,8 @@ class Einstellungen:
     renderer: str = "auto"
     hd_faktor: str = "2"
     ausgabe: str = "auto"
+    volk: str = "alle"
+    ansicht: str = "system"
 
 
 ORIGINAL = Einstellungen()
@@ -151,6 +155,8 @@ _AUSWAHL = {
     "renderer": RENDERER,
     "hd_faktor": HD_FAKTOR,
     "ausgabe": AUSGABE,
+    "volk": VOELKER,
+    "ansicht": ANSICHTEN,
 }
 _JA_NEIN = {"ja": True, "nein": False}
 _ABSCHNITT = "launcher"
@@ -253,18 +259,21 @@ class Monitor:
     hoehe: int
     haupt: bool
     auswahl: str = ""
+    x: int = 0
+    y: int = 0
+    hz: int | None = None
+    edid: str = ""
 
     @property
-    def text(self) -> str:
-        name = self.name or "Monitor"
+    def anzeigename(self) -> str:
+        name = self.edid or self.name or "Monitor"
         if self.auswahl == str(self.index):
             name = f"{self.index + 1}: {name}"
-        haupt = f", {tr('Hauptmonitor')}" if self.haupt else ""
-        return f"{name} ({self.breite} × {self.hoehe}{haupt})"
+        return name
 
 
 _MONITOR = re.compile(
-    r"^display (\d+): (.*?)\s+(\d+)x(\d+) at -?\d+\+-?\d+\s*(\(primary\))?\s*$"
+    r"^display (\d+): (.*?)\s+(\d+)x(\d+) at (-?\d+)\+(-?\d+)\s*(\(primary\))?\s*$"
 )
 
 
@@ -275,7 +284,7 @@ def monitore_lesen(ausgabe: str) -> list[Monitor]:
     der genau einen Monitor trifft, taugt als Auswahl, sonst der Index.
     """
     roh = [
-        Monitor(int(m[1]), m[2].strip(), int(m[3]), int(m[4]), bool(m[5]))
+        Monitor(int(m[1]), m[2].strip(), int(m[3]), int(m[4]), bool(m[7]), x=int(m[5]), y=int(m[6]))
         for m in map(_MONITOR.match, ausgabe.splitlines())
         if m
     ]
@@ -304,6 +313,29 @@ def monitore_erkennen(programm: Path) -> list[Monitor]:
     return monitore_lesen(r.stdout.decode("utf-8", "replace"))
 
 
+def geraetedaten_zuordnen(
+    monitore: Sequence[Monitor], geraete: Sequence[tuple[str, int, int, int, str]]
+) -> list[Monitor]:
+    """Ergänzt Bildrate und Modellname aus der EDID, die s3play nicht nennt.
+
+    geraete: Name, x, y, Bildrate in Millihertz und Modell, wie GTK sie meldet.
+    Gleiche Namen trennt die Lage; was nicht eindeutig passt, bleibt ohne Angaben.
+    """
+    def ergaenzt(m: Monitor) -> Monitor:
+        treffer = [r for r in geraete if r[0] == m.name]
+        if len(treffer) != 1 or sum(x.name == m.name for x in monitore) != 1:
+            treffer = [r for r in treffer or geraete if r[1:3] == (m.x, m.y)]
+        if len(treffer) != 1:
+            return m
+        *_, rate, modell = treffer[0]
+        return replace(m, hz=round(rate / 1000) or None, edid=modell)
+
+    neu = [ergaenzt(m) for m in monitore]
+    # Tragen zwei Monitore dasselbe Modell, unterscheidet sie nur ihr Name in s3play.
+    namen = [m.anzeigename for m in neu]
+    return [replace(m, edid="") if namen.count(m.anzeigename) > 1 else m for m in neu]
+
+
 def monitor_angeschlossen(auswahl: str, monitore: Sequence[Monitor]) -> bool:
     """Ohne Monitorliste gilt jede Auswahl als gültig."""
     if auswahl in ("largest", "primary") or not monitore:
@@ -314,16 +346,40 @@ def monitor_angeschlossen(auswahl: str, monitore: Sequence[Monitor]) -> bool:
 
 
 def spielmonitor(auswahl: str, monitore: Sequence[Monitor]) -> Monitor | None:
-    """Der Monitor, auf dem das Spiel erscheint; None, wenn er nicht bekannt ist."""
+    """Der Monitor, auf dem das Spiel erscheint; None, wenn er nicht bekannt ist.
+
+    Wie in s3play: ohne Hauptmonitor gilt der erste, bei gleicher Größe der letzte.
+    """
     if not monitore:
         return None
     if auswahl == "primary":
-        return next((m for m in monitore if m.haupt), None)
+        return next((m for m in monitore if m.haupt), monitore[0])
     if auswahl.isdigit():
         return next((m for m in monitore if m.index == int(auswahl)), None)
     if auswahl != "largest":
         return next((m for m in monitore if auswahl.lower() in m.name.lower()), None)
-    return max(monitore, key=lambda m: m.breite * m.hoehe)
+    return max(reversed(monitore), key=lambda m: m.breite * m.hoehe)
+
+
+def passende_stufe(e: Einstellungen, monitore: Sequence[Monitor]) -> str | None:
+    """Die größte Stufe, die der Spielmonitor ganz zeigt; None, wenn er unbekannt oder kleiner ist."""
+    m = spielmonitor(e.monitor, monitore)
+    if m is None:
+        return None
+    if m.breite < 1.5 * m.hoehe:
+        return "original"
+    return next((n for n in reversed(STUFEN) if n != "original" and _zeigt(m, n)), None)
+
+
+def _zeigt(m: Monitor, name: str) -> bool:
+    breite, hoehe = map(int, STUFEN[name][1].split("x"))
+    return m.breite >= breite and m.hoehe >= hoehe
+
+
+def zu_gross(e: Einstellungen, monitore: Sequence[Monitor]) -> Monitor | None:
+    """Der Spielmonitor, wenn er weniger Bildpunkte hat als die gewählte Stufe, sonst None."""
+    m, name = spielmonitor(e.monitor, monitore), stufe(e)
+    return m if m and name not in (None, "original") and not _zeigt(m, name) else None
 
 
 def zu_klein(e: Einstellungen, monitore: Sequence[Monitor]) -> Monitor | None:
@@ -337,26 +393,27 @@ def zu_klein(e: Einstellungen, monitore: Sequence[Monitor]) -> Monitor | None:
 
 
 @lru_cache(maxsize=128)
-def _paket_heil(datei: str, groesse: int, _zeit: int) -> bool:
-    """Prüft Kennung und Verzeichnis eines Pakets (Format: s3/play/src/hdpack.rs)."""
+def _paket_faktor(datei: str, groesse: int, _zeit: int) -> int:
+    """Prüft ein Paket und nennt seine Vergrößerung, 0 bei Schäden (Format: s3/play/src/hdpack.rs)."""
     try:
         with open(datei, "rb") as f:
             kopf = f.read(16)
-            if len(kopf) < 16 or kopf[:8] != b"S3HD0001":
-                return False
+            if len(kopf) < 16 or kopf[:8] not in (b"S3HD0001", b"S3HD0002"):
+                return 0
+            faktor = 2 if kopf[:8] == b"S3HD0001" else struct.unpack_from("<I", kopf, 12)[0]
             laenge = 40 * struct.unpack_from("<I", kopf, 8)[0]
             if 16 + laenge > groesse:
-                return False
+                return 0
             tabelle = f.read(laenge)
     except OSError:
-        return False
+        return 0
     if len(tabelle) != laenge:
-        return False
+        return 0
     for _, kleidung, art, b, h, start in struct.iter_unpack("<IIH10xHHQ8x", tabelle):
         je_punkt = 1 if art & 255 == 0 else 6 if kleidung else 4
         if start % 4 or start + b * h * je_punkt > groesse:
-            return False
-    return True
+            return 0
+    return faktor
 
 
 @dataclass(frozen=True)
@@ -364,6 +421,8 @@ class HdPakete:
     ordner: Path
     fehlend: tuple[str, ...] = ()
     beschaedigt: tuple[str, ...] = ()
+    # Vergrößerungen der brauchbaren Pakete; das Spiel nutzt nur Pakete mit dem eingestellten HD-Faktor.
+    faktoren: tuple[int, ...] = (2,)
 
     @property
     def vollstaendig(self) -> bool:
@@ -379,13 +438,13 @@ class HdPakete:
         if self.beschaedigt:
             teile.append(tr("beschädigt sind {pakete}", pakete=", ".join(self.beschaedigt)))
         return tr(
-            "Unvollständig: {teile}. Dort erscheint die Originalgrafik verdoppelt.", teile="; ".join(teile)
+            "Unvollständig: {teile}. Dort erscheint die vergrößerte Originalgrafik.", teile="; ".join(teile)
         )
 
 
 def hd_pruefen(ordner: Path) -> HdPakete | None:
     """None, wenn der Ordner kein brauchbares Paket enthält."""
-    fehlend, beschaedigt = [], []
+    fehlend, beschaedigt, faktoren = [], [], set()
     for nummer in HD_DATEIEN:
         datei = ordner / f"{nummer}.s3hd"
         try:
@@ -393,11 +452,13 @@ def hd_pruefen(ordner: Path) -> HdPakete | None:
         except OSError:
             fehlend.append(nummer)
             continue
-        if not _paket_heil(str(datei), s.st_size, s.st_mtime_ns):
+        if faktor := _paket_faktor(str(datei), s.st_size, s.st_mtime_ns):
+            faktoren.add(faktor)
+        else:
             beschaedigt.append(nummer)
     if len(fehlend) + len(beschaedigt) == len(HD_DATEIEN):
         return None
-    return HdPakete(ordner, tuple(fehlend), tuple(beschaedigt))
+    return HdPakete(ordner, tuple(fehlend), tuple(beschaedigt), tuple(sorted(faktoren)))
 
 
 def hd_auswahl(orte: Sequence[Path]) -> list[Path]:

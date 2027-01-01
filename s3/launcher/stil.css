@@ -1,20 +1,66 @@
 /* Gedämpfter Text bleibt über 4,5:1. */
 window { --dim-opacity: 0.8; }
 
+/* Waldgrün und warmes Papier statt der Systemfarben, außer bei hohem Kontrast. */
+window.hell:not(.kontrast) {
+  --accent-bg-color: #2f6b45;
+  --accent-fg-color: white;
+  --accent-color: #2a6340;
+  --window-bg-color: #f6f3ea;
+  --view-bg-color: #fffdf7;
+  --card-bg-color: #fffdf7;
+  --headerbar-bg-color: #f6f3ea;
+}
+window.dunkel:not(.kontrast) {
+  --accent-bg-color: #357a4e;
+  --accent-fg-color: white;
+  --accent-color: #8fd3a4;
+  --window-bg-color: #1b211d;
+  --view-bg-color: #222924;
+  --card-bg-color: #29312b;
+  --headerbar-bg-color: #1b211d;
+  --popover-bg-color: #2e3730;
+}
+
+/* Akzentfarbe des Lieblingsvolks. Alle Völker und Amazonen behalten das Waldgrün. */
+window.hell.roemer:not(.kontrast) { --accent-bg-color: #9a3a22; --accent-color: #8a3320; }
+window.dunkel.roemer:not(.kontrast) { --accent-bg-color: #a8452c; --accent-color: #f2a58e; }
+window.hell.aegypter:not(.kontrast) { --accent-bg-color: #7a5410; --accent-color: #6f4c0e; }
+window.dunkel.aegypter:not(.kontrast) { --accent-bg-color: #86601a; --accent-color: #e8c173; }
+window.hell.asiaten:not(.kontrast) { --accent-bg-color: #1f5c73; --accent-color: #1c5468; }
+window.dunkel.asiaten:not(.kontrast) { --accent-bg-color: #2a6a84; --accent-color: #8cc9e0; }
+
 .kopftitel { font-size: 40px; font-weight: 800; }
 .kopfzusatz { font-size: 16px; font-weight: bold; }
 .gross .kopftitel { font-size: 52px; }
 .gross .kopfzusatz { font-size: 22px; }
-.schmal .kopftitel { font-size: 34px; }
+.schmal .kopftitel { font-size: 32px; }
 .kopf.hell, .kopf.hell headerbar { color: #1b2f23; }
 .kopf.dunkel, .kopf.dunkel headerbar { color: #f4f1e2; }
 .kopf headerbar { background: none; box-shadow: none; }
 
-.karte { border-radius: 12px; outline: 0 solid transparent; }
+.karte { border-radius: 14px; outline: 0 solid transparent; transition: box-shadow 150ms; }
+.karte:hover:not(.gewaehlt) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-color) 55%, transparent), 0 3px 10px rgb(0 0 0 / 14%);
+}
 .karte checkbutton { outline: none; font-weight: bold; }
-.karte.gewaehlt { box-shadow: 0 0 0 2px var(--accent-color); }
-.karte:focus-within { outline: 3px solid var(--accent-color); outline-offset: 3px; }
+.karte.gewaehlt {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 9%, var(--card-bg-color));
+  box-shadow: 0 0 0 3px var(--accent-color), 0 3px 10px rgb(0 0 0 / 14%);
+}
+/* Der Fokusrahmen erscheint nur bei Tastaturbedienung und mit Abstand zum Auswahlrahmen. */
+.tastatur .karte:focus-within { outline: 2px solid var(--accent-color); outline-offset: 5px; }
 .karte .untertitel { opacity: var(--dim-opacity); }
+.vorschau { border-radius: 8px; }
+.pille {
+  background-color: var(--accent-bg-color); color: var(--accent-fg-color);
+  border-radius: 99px; padding: 2px 10px; font-size: 0.82em; font-weight: bold;
+}
+.passt { color: var(--accent-color); font-weight: bold; }
+.tipp {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 14%, var(--window-bg-color));
+  border-radius: 10px; padding: 8px 12px;
+}
 .kontrast .karte { box-shadow: 0 0 0 1px currentColor; }
 .kontrast .karte.gewaehlt { box-shadow: 0 0 0 3px currentColor; }
 
@@ -23,6 +69,8 @@ button.suggested-action {
   background-color: color-mix(in srgb, var(--accent-bg-color) 75%, black);
   color: white;
 }
+.startknopf { border-radius: 99px; padding: 10px 22px; font-weight: bold; }
+.nebenknopf { border-radius: 99px; padding: 8px 18px; }
 
 .meldung { border-radius: 12px; padding: 14px 16px; }
 .meldung.alarm {
@@ -49,3 +97,17 @@ radio:checked {
   background-image: radial-gradient(circle, var(--view-fg-color) 4.5px, transparent 5.5px);
   box-shadow: inset 0 0 0 2px var(--view-fg-color);
 }
+
+/* Umschalter für die helle und dunkle Ansicht. */
+.tagnacht { min-width: 64px; min-height: 32px; padding: 0; border-radius: 99px; box-shadow: none;
+  background: url("bilder/schalter-tag.svg") center / 64px 32px no-repeat; }
+.tagnacht, .tagnacht > slider { transition: background 220ms ease-in-out, filter 150ms; }
+.tagnacht:hover { filter: brightness(1.08); }
+.tagnacht:checked { background: url("bilder/schalter-nacht.svg") center / 64px 32px no-repeat; }
+.tagnacht { outline: none; }
+.tastatur .tagnacht:focus { outline: 2px solid var(--accent-color); outline-offset: 3px; }
+.kontrast .tagnacht { box-shadow: 0 0 0 2px currentColor; }
+.tagnacht > image { opacity: 0; }
+.tagnacht > slider { min-width: 24px; min-height: 24px; margin: 4px; border-radius: 99px; box-shadow: none;
+  background: url("bilder/schalter-sonne.svg") center / 24px 24px no-repeat; }
+.tagnacht:checked > slider { background: url("bilder/schalter-mond.svg") center / 24px 24px no-repeat; }

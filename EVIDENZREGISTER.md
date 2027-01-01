@@ -93,7 +93,11 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 **Nachtrag (27.12.2026, Rechner des Maintainers, echtes Spiel, Stand dc92f1d):** Der Maintainer hat den Launcher auf Englisch umgestellt, das Spiel mit Slotnamen gestartet und im Speichermenü die englischen Zeilen („Overwrite?“, „Enter: OK  Esc: Back“) angesehen; alles passte. Die automatisierten Tests des Launchers bestanden dort ebenfalls (39 Kerntests, 19 Oberflächentests, 2 Fototests übersprungen). **Stufe: lokal beobachtet.** Bildmodus und Auflösung dieses Laufs sind nicht festgehalten.
 
-**Grenzen:** Mit der Fassung in diesem Repository ist nur ein Spielstart belegt (HD, 1280×720), „Original“ und 4:3 noch nicht. Im getesteten Klon lag kein gebautes `s3play`; die Suche in `target/` ist nur mit der Attrappe geprüft. Nicht geprüft: Screenreader, ein echter Absturz (nur nachgestellte), andere Distributionen, ältere Versionen von GTK und libadwaita. Die CI führt die Tests des Launchers nicht aus.
+**Nachtrag (01.01.2027, Bazzite, Python 3.15, GTK 4.24, libadwaita 1.10, Attrappe statt Spiel):** Die Oberfläche ist neu gestaltet: Startseite mit zwei Fragen (Aussehen, Bildgröße), Bilder und Farben nach Lieblingsvolk, Schalter für hell und dunkel, Tag und Nacht unter „Experimentell“, Monitor mit Modellname und Bildrate. 49 Kerntests und 36 Oberflächentests bestanden (2 davon, die Fototests, in einem eigenen Lauf), der Tastaturtest auf Deutsch und auf Englisch ohne Bedienelement ohne Namen. An den Optionen für `s3play` ändert die Gestaltung nichts. **Stufe: bestätigt für diese Tests.** Nicht geprüft: ein Screenreader, das Öffnen der Links im Browser, große Systemschrift mit dem neuen Schalter.
+
+**Nachtrag (01.01.2027, Rechner des Maintainers, echtes Spiel, Stand 221e41a):** Der Maintainer hat das Spiel über den neu gestalteten Launcher gestartet und in WQHD ohne Probleme gespielt. Gespeicherte Einstellungen dabei: „Modernisiert“ (HD, zweifach), Ausgabe 2560×1440, Vollbild, Maus und Spielstandnamen an. **Stufe: lokal beobachtet.** Dauer und Spielszenen sind nicht festgehalten; die anderen Stufen wurden mit dieser Fassung nicht gespielt.
+
+**Grenzen:** Belegt sind Spielstarts mit HD in 1280×720 und in WQHD, „Original“ und 4:3 noch nicht. Im getesteten Klon lag kein gebautes `s3play`; die Suche in `target/` ist nur mit der Attrappe geprüft. Nicht geprüft: Screenreader, ein echter Absturz (nur nachgestellte), andere Distributionen, ältere Versionen von GTK und libadwaita. Die CI führt die Tests des Launchers nicht aus.
 
 ### S3-RENDERER
 

@@ -137,7 +137,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertTrue(f.stufen["original"].knopf.get_active())
         self.assertTrue(f.vollbild.get_active())
         self.assertFalse(f.maus.get_active() or f.namen.get_active() or f.tag_nacht.get_active())
-        self.assertEqual(f.status.get_label(), "Spiel und HD-Pakete gefunden")
+        self.assertEqual(f.status.get_label(), "")
         self.assertTrue(f.startknopf.get_sensitive())
         self.assertIs(f.get_default_widget(), f.startknopf)
         self.assertFalse(self.p.einstellungen.exists(), "Öffnen allein speichert nichts")
@@ -238,6 +238,104 @@ class Oberflaeche(unittest.TestCase):
         f.stufen["wqhd"].knopf.set_active(True)
         self.assertFalse(f.stufenhinweis.get_visible())
 
+    def test_monitor_mit_edid_namen(self):
+        f = self.oeffnen()
+        text = lambda: f.monitor.get_selected_item().get_string()
+        self.assertTrue(lauf_schleife(lambda: f.monitore_bekannt))
+        f._monitore_da([])
+        self.assertEqual(text(), "Größter Monitor")
+        acer = kern.Monitor(0, 'Acer 27"', 2560, 1440, True, 'Acer 27"')
+        samsung = kern.Monitor(1, "Samsung", 1920, 1080, False, "Samsung")
+        geraete = [('Acer 27"', 0, 0, 74994, "Acer VG270U"), ("Samsung", 0, 0, 60000, "SyncMaster")]
+        with mock.patch.object(oberflaeche, "geraetedaten", lambda: geraete):
+            f._monitore_da([acer, samsung])
+            namen = [t for _, t in f.monitor.eintraege]
+            self.assertEqual(namen, ["Acer VG270U", "SyncMaster", "Immer der Hauptmonitor"])
+            self.assertEqual(f.monitor.get_subtitle(), "Hier erscheint das Spiel, 2560 × 1440 Bildpunkte")
+            self.assertEqual(text(), namen[0])
+            # Nur das Anzeigen ändert die Vorgabe nicht; gespeichert wird der Name für s3play.
+            self.assertEqual(f.e.monitor, "largest")
+            for stelle, wert in ((1, "Samsung"), (0, 'Acer 27"'), (2, "primary"), (0, 'Acer 27"')):
+                f.monitor.set_selected(stelle)
+                lauf_schleife(dauer=0.2)
+                self.assertEqual(self.gespeichert().monitor, wert)
+                self.assertEqual([t for _, t in f.monitor.eintraege], namen)
+                self.assertEqual(text(), namen[stelle])
+            f._monitore_da([samsung])
+            self.assertIn("nicht angeschlossen", text())
+            self.assertEqual(f.monitor.get_subtitle(), "Nicht angeschlossen, das Spiel erscheint auf SyncMaster")
+
+    def test_bildrate_nennt_hertz(self):
+        f = self.oeffnen()
+        text = lambda: f.bildrate.get_selected_item().get_string()
+        self.assertTrue(lauf_schleife(lambda: f.monitore_bekannt))
+        f._monitore_da([])
+        self.assertEqual(text(), "Wie der Monitor")
+        acer, dell = kern.Monitor(0, "Acer", 2560, 1440, False, "Acer"), kern.Monitor(1, "Dell", 1920, 1080, True, "Dell")
+        raten = [("Acer", 0, 0, 74994, ""), ("Dell", 0, 0, 143856, "")]
+        with mock.patch.object(oberflaeche, "geraetedaten", lambda: raten):
+            f._monitore_da([acer, dell])
+            self.assertEqual(text(), "Wie der Monitor (75 Hz)")
+            f.monitor.set_selected(2)  # Immer der Hauptmonitor
+            lauf_schleife(dauer=0.2)
+            self.assertEqual(text(), "Wie der Monitor (144 Hz)")
+            f.bildrate.set_selected(1)
+            self.assertEqual(self.gespeichert().bildrate, "60")
+            f.bildrate.set_selected(0)
+            self.assertEqual(self.gespeichert().bildrate, "auto")
+            # Abgezogen: Es gilt wieder der größte Monitor, auch für die Bildrate.
+            f.monitor.set_selected(1)
+            self.assertEqual(self.gespeichert().monitor, "Dell")
+            f._monitore_da([acer])
+            self.assertEqual(text(), "Wie der Monitor (75 Hz)")
+            raten.clear()
+            f._monitore_da([acer])
+            self.assertEqual(text(), "Wie der Monitor")
+
+    def test_hinweise_zu_monitor_und_4k(self):
+        kern.speichern(self.p.einstellungen, kern.replace(kern.ORIGINAL, hd=True))
+        f = self.oeffnen()
+        f._monitore_da([kern.Monitor(0, "Testmonitor", 2560, 1440, True)])
+        marken = {n: k.marke.get_label() for n, k in f.stufen.items() if k.marke.get_visible()}
+        self.assertEqual(marken, {"wqhd": "Passt zu deinem Monitor"})
+        self.assertEqual(f.hd.marke.get_label(), "Empfohlen")
+        f.stufen["4k"].knopf.set_active(True)
+        self.assertIn("nur 2560 × 1440", f.stufenhinweis.get_label())
+        # Auf einem 4K-Monitor zählt, welche Detailstufe die Pakete haben.
+        f._monitore_da([kern.Monitor(0, "Testmonitor", 3840, 2160, True)])
+        self.assertIn("Stufe 3×", f.stufenhinweis.get_label())
+        self.assertFalse(f.hd_faktor.get_sensitive())
+        for n in kern.HD_DATEIEN:
+            (self.hd / f"{n}.s3hd").write_bytes(paket(faktor=3))
+        f.pruefen()
+        self.assertTrue(lauf_schleife(lambda: not f._prueft))
+        self.assertIn("auf 3×", f.stufenhinweis.get_label())
+        self.assertIn("passt nicht", f.status.get_label())
+        self.assertTrue(f.hd_faktor.get_sensitive())
+        f.hd_faktor.set_selected(1)
+        self.assertFalse(f.stufenhinweis.get_visible())
+        self.assertEqual(f.status.get_label(), "")
+        self.assertIn("--hd-factor 3", f.befehl_zeile.get_subtitle())
+        # Die Liste schrumpft erst nach dem Signal, sonst stürzt libadwaita ab.
+        self.assertEqual(f.hd_faktor.get_model().get_n_items(), 2)
+        lauf_schleife(dauer=0.1)
+        self.assertEqual(f.hd_faktor.get_model().get_n_items(), 1)
+        self.assertEqual(f.hd_faktor.get_selected_item().get_string(), dict(oberflaeche.HD_FAKTOR)["3"])
+        self.assertEqual(self.gespeichert().hd_faktor, "3")
+        # Ohne HD gilt der 4K-Hinweis nicht.
+        f._uebernehmen(kern.replace(f.e, hd_faktor="2"))
+        f.original.knopf.set_active(True)
+        self.assertFalse(f.stufenhinweis.get_visible())
+
+    def test_karten_je_reihe(self):
+        f = self.oeffnen()
+        waagerecht, senkrecht = Gtk.Orientation.HORIZONTAL, Gtk.Orientation.VERTICAL
+        for breite, reihe, paar in ((760, waagerecht, waagerecht), (600, senkrecht, waagerecht), (400, senkrecht, senkrecht)):
+            f.set_default_size(breite, 940)
+            lauf_schleife(dauer=0.6)
+            self.assertEqual({r.get_orientation() for r in f.reihen}, {reihe}, breite)
+            self.assertEqual({p.get_orientation() for p in f.paare}, {paar}, breite)
+
     def test_aeltere_breitbild_einstellung_bleibt(self):
         self.p.einstellungen.parent.mkdir(parents=True, exist_ok=True)
         self.p.einstellungen.write_text("[launcher]\nbreitbild = ja\n")
@@ -295,20 +393,20 @@ class Oberflaeche(unittest.TestCase):
         f = self.oeffnen()
         f.ansicht.push_by_tag("erweitert")
         f.sprache.set_selected(2)
-        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_label() == "_Start game"))
+        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_child().get_label() == "_Start game"))
         self.assertEqual(self.gespeichert(), kern.replace(kern.ORIGINAL, hd=True, maus=True, sprache="en"))
         self.assertEqual(f.ansicht.get_visible_page().get_tag(), "erweitert")
         fokus = f.get_focus()
         self.assertTrue(fokus is f.sprache or fokus.is_ancestor(f.sprache), "Fokus bleibt auf der Zeile")
-        self.assertEqual(f.status.get_label(), "Game and HD packs found")
+        self.assertEqual(f.status.get_label(), "")
         self.assertTrue(f.hd.knopf.get_active() and f.maus.get_active())
         self.assertEqual([t for _, t in f.sprache.eintraege], ["Same as the system", "Deutsch", "English"])
         self.assertIn("S3_LANG=en", f.befehl_zeile.get_subtitle())
-        self.assertEqual(f.kopfbild.masse[1], 150)
+        self.assertEqual(f.kopfbild.masse[1], 132)
         f._zuruecksetzen()
         self.assertEqual(self.gespeichert(), kern.replace(kern.ORIGINAL, sprache="en"), "Sprache bleibt")
         f.sprache.set_selected(0)
-        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_label() == "Spiel _starten"))
+        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_child().get_label() == "Spiel _starten"))
         f.ansicht.pop()
         self.assertTrue(lauf_schleife(lambda: f.get_default_widget() is f.startknopf), "Eingabe startet das Spiel")
         self.assertEqual(self.gespeichert(), kern.ORIGINAL)
@@ -321,7 +419,7 @@ class Oberflaeche(unittest.TestCase):
             for tag in ("start", "erweitert"):
                 texte = []
                 for w in kinder(f.ansicht.find_page(tag)):
-                    if isinstance(w, (Gtk.Button, Gtk.Label)) and w.get_use_underline():
+                    if isinstance(w, (Gtk.Button, Gtk.Label, Adw.ButtonContent)) and w.get_use_underline():
                         texte.append(w.get_label() or "")
                     elif isinstance(w, Adw.PreferencesRow) and w.get_use_underline():
                         texte.append(w.get_title())
@@ -332,6 +430,111 @@ class Oberflaeche(unittest.TestCase):
                 self.assertEqual({k: t for k, t in tasten.items() if len(t) > 1}, {}, f"{wahl}, {tag}")
             f.destroy()
 
+    def test_experimentelles_steht_unter_erweitert(self):
+        f = self.oeffnen()
+        start, erweitert = (f.ansicht.find_page(s) for s in ("start", "erweitert"))
+        self.assertTrue(f.tag_nacht.is_ancestor(f.experimentell) and f.experimentell.is_ancestor(erweitert))
+        self.assertFalse(f.tag_nacht.is_ancestor(start))
+        self.assertFalse(f.tag_nacht.get_active(), "aus, bis man es einschaltet")
+        self.assertNotIn("unbekannt", f.experimentell.get_description())
+        f.tag_nacht.set_active(True)
+        self.assertEqual(self.gespeichert(), kern.replace(kern.ORIGINAL, tag_nacht=True))
+        self.assertIn("--day-night", f.befehl_zeile.get_subtitle())
+        f._zuruecksetzen()
+        self.assertFalse(f.tag_nacht.get_active())
+        self.assertEqual(self.gespeichert(), kern.ORIGINAL)
+
+    def test_experimentelles_mit_unbekannter_exe(self):
+        with mock.patch.object(kern, "exe_bekannt", lambda _o: False):
+            f = self.oeffnen()
+            self.assertIn("unbekannten S3.EXE", f.experimentell.get_description())
+
+    def test_lieblingsvolk(self):
+        f = self.oeffnen()
+        self.assertEqual(list(f.volkkarten), list(kern.VOELKER))
+        self.assertTrue(f.volkkarten["alle"].knopf.get_active())
+        for volk in kern.VOELKER[1:]:
+            f.volkkarten[volk].knopf.set_active(True)
+            self.assertEqual(self.gespeichert(), kern.replace(kern.ORIGINAL, volk=volk))
+            self.assertEqual([v for v, k in f.volkkarten.items() if k.knopf.get_active()], [volk])
+        befehl = f.befehl_zeile.get_subtitle()
+        f.sprache.set_selected(2)
+        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_child().get_label() == "_Start game"))
+        self.assertTrue(f.volkkarten[volk].knopf.get_active(), "Sprachwechsel behält das Volk")
+        for andere in ("asiaten", "alle"):
+            f.volkkarten[andere].knopf.set_active(True)
+            self.assertEqual(
+                [v for v in kern.VOELKER if f.has_css_class(v)], [andere], "nur die Farbe des gewählten Volks"
+            )
+        f.sprache.set_selected(0)
+        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_child().get_label() == "Spiel _starten"))
+        f._zuruecksetzen()
+        self.assertTrue(f.volkkarten["alle"].knopf.get_active())
+        self.assertEqual(f.befehl_zeile.get_subtitle(), befehl, "das Spiel erfährt nichts vom Volk")
+
+    def test_helle_und_dunkle_ansicht(self):
+        stil = Adw.StyleManager.get_default()
+        self.addCleanup(stil.set_color_scheme, Adw.ColorScheme.DEFAULT)
+        f = self.oeffnen()
+        system = stil.get_dark()
+        andere = "hell" if system else "dunkel"
+        befehl = f.befehl_zeile.get_subtitle()
+        self.assertEqual(f.hell_dunkel.get_active(), system)
+        f.hell_dunkel.set_active(not system)
+        self.assertEqual(stil.get_dark(), not system)
+        self.assertEqual(self.gespeichert(), kern.replace(kern.ORIGINAL, ansicht=andere))
+        self.assertEqual(f.befehl_zeile.get_subtitle(), befehl, "das Spiel erfährt nichts von der Ansicht")
+        f.sprache.set_selected(2)
+        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_child().get_label() == "_Start game"))
+        self.assertEqual(f.hell_dunkel.get_active(), not system, "Sprachwechsel behält die Ansicht")
+        f.sprache.set_selected(0)
+        self.assertTrue(lauf_schleife(lambda: f.startknopf.get_child().get_label() == "Spiel _starten"))
+        f.hell_dunkel.set_active(system)
+        self.assertEqual(stil.get_dark(), system)
+        self.assertEqual(self.gespeichert(), kern.ORIGINAL, "folgt wieder dem System")
+        f.hell_dunkel.set_active(not system)
+        f._zuruecksetzen()
+        self.assertEqual(f.hell_dunkel.get_active(), system)
+        self.assertEqual(self.gespeichert(), kern.ORIGINAL)
+
+    def test_fokusrahmen_nur_bei_tastaturbedienung(self):
+        f = self.oeffnen()
+        lauf_schleife(dauer=0.6)
+
+        def bedienen(*befehl):
+            lauf = subprocess.Popen(["xdotool", *befehl])
+            lauf_schleife(dauer=0.6)
+            self.assertEqual(lauf.wait(), 0)
+
+        self.assertFalse(f.has_css_class("tastatur"), "beim Start gibt es nur den Auswahlrahmen")
+        fenster = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--name", "Terra Renovata"], capture_output=True, text=True
+        ).stdout.split()[0]
+        bedienen("windowfocus", fenster)
+        for taste in ("Tab", "Right"):
+            bedienen("key", taste)
+            self.assertTrue(f.has_css_class("tastatur"), taste)
+            f.set_focus_visible(False)
+            self.assertTrue(f.has_css_class("tastatur"), "bleibt, auch wenn GTK den Fokus ausblendet")
+            ok, p = f.original.compute_point(f, Graphene.Point().init(20, 20))
+            self.assertTrue(ok)
+            bedienen("mousemove", str(int(p.x)), str(int(p.y)), "click", "1")
+            self.assertFalse(f.has_css_class("tastatur"), "nach einem Mausklick")
+
+    def test_gespeicherte_ansicht_gilt_beim_start(self):
+        stil = Adw.StyleManager.get_default()
+        self.addCleanup(stil.set_color_scheme, Adw.ColorScheme.DEFAULT)
+        for ansicht, dunkel in (("dunkel", True), ("hell", False)):
+            kern.speichern(self.p.einstellungen, kern.replace(kern.ORIGINAL, ansicht=ansicht))
+            f = self.oeffnen()
+            self.assertEqual((stil.get_dark(), f.hell_dunkel.get_active()), (dunkel, dunkel))
+
+    def test_original_braucht_keine_hd_pakete(self):
+        for x in self.hd.iterdir():
+            x.unlink()
+        f = self.oeffnen()
+        self.assertEqual(f.status.get_label(), "")
+
     def test_ohne_hd_pakete(self):
         for x in self.hd.iterdir():
             x.unlink()
@@ -339,7 +542,10 @@ class Oberflaeche(unittest.TestCase):
         f = self.oeffnen()
         self.assertFalse(f.hd.knopf.get_sensitive())
         self.assertTrue(f.original.knopf.get_active())
-        self.assertEqual(f.hd.untertitel.get_label(), "Pakete fehlen, siehe Erweitert")
+        self.assertIn("fehlen die HD-Pakete", f.hd.untertitel.get_label())
+        self.assertFalse(f.hd.marke.get_visible(), "ohne Pakete keine Empfehlung")
+        self.assertEqual(f.status.get_label(), "Bereit, aber ohne HD-Grafik")
+        self.assertTrue(f.hd_knopf.get_sensitive(), "der Ordner bleibt wählbar")
         self.assertTrue(f.startknopf.get_sensitive())
         self.assertTrue(self.gespeichert().hd)
         self.foto("hd-gesperrt")
@@ -362,7 +568,7 @@ class Oberflaeche(unittest.TestCase):
         befehl = f.befehl_zeile.get_subtitle()
         self.assertIn("--hd-ground eigen", befehl)
         self.assertIn('S3_HD_BODEN="$HOME/.local/share/s3-native/hd/ground.bin"', befehl)
-        self.assertEqual(f.status.get_label(), "Spiel und HD-Pakete gefunden")
+        self.assertEqual(f.status.get_label(), "")
         ziel = self.t / "ziel"
         self.attrappe(ZIEL=ziel)
         f.starten()
@@ -375,7 +581,7 @@ class Oberflaeche(unittest.TestCase):
         f = self.oeffnen()
         self.assertEqual(f.boden.eintraege[2][1], "Neu (fehlt)")
         self.assertIn("es gilt der weiche Boden", f.boden.get_subtitle())
-        self.assertIn("weiche", f.status.get_label())
+        self.assertIn("HD-Boden fehlt", f.status.get_label())
         self.assertIn("--hd-ground soft", f.befehl_zeile.get_subtitle())
         self.assertTrue(f.startknopf.get_sensitive())
         self.assertEqual(self.gespeichert().hd_boden, "eigen", "die Wahl bleibt gespeichert")
@@ -399,7 +605,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual([t for _, t in f.pakete.eintraege], ["Bisher", "Neu gestaltet"])
         for stelle, name in ((1, "neu-gestaltet"), (0, "bisher")):
             f.pakete.set_selected(stelle)
-            self.assertNotIn("keine Pakete mehr", f.hd_zeile.get_subtitle())
+            self.assertNotIn("keine Pakete mehr", f.pakete.get_subtitle())
             self.assertEqual(self.gespeichert().hd_ordner, str(self.hd / name))
             self.assertTrue(lauf_schleife(lambda: not f._prueft))
             self.assertEqual(f.pakete.get_selected(), stelle)
@@ -458,6 +664,25 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual(argumente[argumente.index("--display") + 1], "largest")
         self.assertEqual(self.gespeichert().monitor, "Fernseher")
 
+    def test_lizenz_und_repository(self):
+        f = self.oeffnen()
+        adressen = []
+        f._netz_oeffnen = adressen.append
+        knoepfe, offen = [], [f.projekt_zeile.get_parent()]
+        while offen:
+            w = offen.pop(0)
+            if isinstance(w, Gtk.Button):
+                knoepfe.append(w)
+            kind = w.get_first_child()
+            while kind:
+                offen.append(kind)
+                kind = kind.get_next_sibling()
+        for knopf in knoepfe:
+            knopf.emit("clicked")
+        basis = "https://github.com/Kattuul/terra-renovata"
+        self.assertEqual(adressen, [f"{basis}/blob/main/LICENSE", f"{basis}/blob/main/docs/LEGAL.md", basis])
+        self.assertEqual(f.projekt_zeile.get_subtitle(), basis)
+
     def test_normales_ende(self):
         self.attrappe(DAUER=1.5)
         f = self.oeffnen()
@@ -484,7 +709,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(self.app.beendet)
         self.assertEqual(f.absturz.titel.get_label(), "Das Spiel wurde unerwartet beendet")
         knoepfe = [k for k in kinder(f.absturz) if isinstance(k, Gtk.Button)]
-        self.assertEqual([k.get_label() for k in knoepfe], ["_Mit Original-Grafik starten", "_Protokoll öffnen"])
+        self.assertEqual([k.get_label() for k in knoepfe], ["Mit Original_grafik starten", "Pro_tokoll öffnen"])
         self.assertIn("--hd", (self.t / "ziel").read_text().split())
         lauf_schleife(f.startknopf.get_sensitive)
         self.foto("absturz")
