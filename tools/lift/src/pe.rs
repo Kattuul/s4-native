@@ -236,6 +236,16 @@ mod tests {
     }
 
     #[test]
+    fn shifts_a_dword_index_by_a_byte_displacement_divided_by_four() {
+        // Synthetic LEA edx, [ecx+ecx*8+0x120], later used as a dword index.
+        let mut img = image(&[0x8d, 0x94, 0xc9, 0x20, 0x01, 0, 0]);
+        let byte_shift = 0x1e780;
+        img.add_to_const(0x40_1000, 0x120, byte_shift / 4).unwrap();
+        assert_eq!(img.sections[0].data, [0x8d, 0x94, 0xc9, 0x00, 0x7b, 0, 0]);
+        assert_eq!((img.read32(0x40_1003).unwrap() - 0x120) * 4, byte_shift);
+    }
+
+    #[test]
     fn adds_to_an_immediate() {
         // push 0xc7720
         let mut img = image(&[0x68, 0x20, 0x77, 0x0c, 0x00]);
