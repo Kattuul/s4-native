@@ -76,9 +76,9 @@ A dedicated Vulkan path with device/surface selection and a productive GPU game 
 
 **Open item: draw the ground on the GPU during fast map scrolling (2027-01-01).** The own ground (`--hd-ground eigen`) is produced on the CPU. That is enough as long as only narrow strips come into the picture. Fast movements and map jumps need a large part of the picture in a single step.
 
-- *Cost today:* In one measured game session (preset `4k`, monitor with 2560×1440 at 75 Hz, single run), 11 to 24 % of the frames in sections with much movement took longer than 13.3 ms, mostly 20 to 40 ms. About 15 frames were around 100 ms; such a frame cost 1.0 to 1.8 s of CPU time across all cores. At rest it is about 7 ms.
+- *Cost without the interim solution:* In one measured game session (preset `4k`, monitor with 2560×1440 at 75 Hz, single run), 11 to 24 % of the frames in sections with much movement took longer than 13.3 ms, mostly 20 to 40 ms. About 15 frames were around 100 ms; such a frame cost 1.0 to 1.8 s of CPU time across all cores. At rest it is about 7 ms.
 - *Preferred route:* Move the ground to the dGPU as the first dedicated drawing pass of work package 4: map corners, light and ground tiles as buffers and textures, colour and water in the shader. Following work package 5, the result stays on the GPU. Without that second part, the upload uses up the gain again.
-- *Interim solution on the CPU:* During fast movements, first draw new areas more coarsely and sharpen them over the next frames. This is being tried in a test copy and does not replace the GPU route.
+- *Interim solution on the CPU:* During fast movements, first draw new areas more coarsely and sharpen them over the next frames. This is implemented and measured (`S3-BODEN-SCROLL` in the evidence register), but does not replace the GPU route.
 - *Done when:* fast scrolling and map jumps stay below the monitor's frame time without coarse drawing, the image comparison with the CPU ground shows no visible differences, and the software path is preserved as a fallback.
 
 **Acceptance:** Every increment must meet the following criteria:

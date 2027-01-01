@@ -435,6 +435,27 @@ The following evidence and its limits apply to the first version, which darkened
 
 **Level: confirmed for the named runs and conditions.**
 
+### S3-BODEN-SCROLL (own ground while scrolling the map)
+
+**Technical context:** Affects only `--hd-ground eigen` (`s3/play/src/boden.rs`). While the map scrolls, only the missing strips are drawn anew, no longer whole ground tiles. If more than 60,000 points are missing in one frame, for example after a map jump, the game first draws them at a quarter of the resolution per direction and then sharpens at most 40,000 points per frame, starting at the centre of the picture. Without movement everything is still sharp at once.
+
+**Evidence (2027-01-01, release build, Ryzen 7 5700 with 8 cores, 8 drawing threads):**
+
+- *Tests:* 141 Rust tests of `s3-play`, 45 core and 24 interface tests of the launcher (2 skipped) and 39 pack tests passed. In the image comparison between ground drawn sharp at once and ground sharpened later, none of 76,308,480 points differs once sharpening is complete.
+- *Test bench without the game, lit map:* a map jump costs 10.5 instead of 77.5 ms. With at most 120,000 points per frame, sharpening cost a median of 4.1 ms (at most 8.0), with 40,000 points 1.9 ms (at most 3.8).
+- *Measured game sessions of the maintainer:* large settlement, 2560×1440 monitor at 75 Hz, one run each. Counted are the frames of the section with map scrolling, `total_ms` without `present_ms`:
+
+| State | Preset | above 13.3 ms | above 40 ms | longest frame |
+|---|---|---|---|---|
+| strips only, no coarse drawing | `4k` | 12.7 % | 30 frames | 129 ms |
+| coarse drawing, up to 120,000 points per frame | `wqhd` | 21.4 % | 0 | 24 ms |
+| coarse drawing, up to 40,000 points per frame | `wqhd` | 5.4 % | 0 | 22 ms |
+| coarse drawing, up to 40,000 points per frame | `4k` | 1.3 % | 0 | 24 ms |
+
+**Limits:** The map was scrolled by hand and differently in every run, so the rows are only roughly comparable. On this monitor the `4k` preset was capped at 2560×1440; no 4K monitor was checked. After a long jump the ground is sharp everywhere only after just under a second. The jump frame itself still takes about 18 ms in the large settlement, loading a saved game about 140 ms once.
+
+**Level: confirmed for the named runs and conditions.**
+
 ## 4. Evidence needed for the next goals
 
 | Goal | Required before completion is reported |

@@ -435,6 +435,27 @@ Die folgende Evidenz und ihre Grenzen gelten der ersten Fassung, die das ganze B
 
 **Stufe: bestätigt für die genannten Läufe und Bedingungen.**
 
+### S3-BODEN-SCROLL (eigener Boden beim Kartenverschieben)
+
+**Technischer Zusammenhang:** Betrifft nur `--hd-ground eigen` (`s3/play/src/boden.rs`). Beim Verschieben der Karte entstehen nur noch die fehlenden Streifen neu, nicht mehr ganze Bodenstücke. Fehlen in einem Bild mehr als 60.000 Punkte, etwa nach einem Kartensprung, zeichnet das Spiel sie erst mit einem Viertel der Auflösung je Richtung und zieht danach höchstens 40.000 Punkte je Bild scharf nach, die Bildmitte zuerst. Ohne Bewegung bleibt alles sofort scharf.
+
+**Evidenz (01.01.2027, Release-Build, Ryzen 7 5700 mit 8 Kernen, 8 Zeichenfäden):**
+
+- *Tests:* 141 Rust-Tests von `s3-play`, 45 Kern- und 24 Oberflächentests des Launchers (2 übersprungen) sowie 39 Pakettests bestanden. Im Bildvergleich zwischen sofort scharfem und nachgezogenem Boden weicht nach dem Nachziehen keiner von 76.308.480 Punkten ab.
+- *Prüfstand ohne Spiel, beleuchtete Karte:* Ein Kartensprung kostet 10,5 statt 77,5 ms. Mit höchstens 120.000 Punkten je Bild kostete das Nachziehen im Median 4,1 ms (höchstens 8,0), mit 40.000 Punkten 1,9 ms (höchstens 3,8).
+- *Gemessene Spielläufe des Maintainers:* große Siedlung, Monitor 2560×1440 mit 75 Hz, je ein Lauf. Gezählt sind die Bilder des Abschnitts mit Kartenverschieben, `total_ms` ohne `present_ms`:
+
+| Stand | Stufe | über 13,3 ms | über 40 ms | längstes Bild |
+|---|---|---|---|---|
+| nur Streifen, ohne Vorzeichnen | `4k` | 12,7 % | 30 Bilder | 129 ms |
+| Vorzeichnen, bis 120.000 Punkte je Bild | `wqhd` | 21,4 % | 0 | 24 ms |
+| Vorzeichnen, bis 40.000 Punkte je Bild | `wqhd` | 5,4 % | 0 | 22 ms |
+| Vorzeichnen, bis 40.000 Punkte je Bild | `4k` | 1,3 % | 0 | 24 ms |
+
+**Grenzen:** Die Karte wurde von Hand und in jedem Lauf anders verschoben, die Zeilen sind daher nur ungefähr vergleichbar. Die Stufe `4k` war auf diesem Monitor auf 2560×1440 begrenzt, ein 4K-Monitor ist nicht geprüft. Nach einem weiten Sprung ist der Boden erst nach knapp einer Sekunde überall scharf. Das Sprungbild selbst braucht in der großen Siedlung weiter rund 18 ms, das Laden eines Spielstands einmalig rund 140 ms.
+
+**Stufe: bestätigt für die genannten Läufe und Bedingungen.**
+
 ## 4. Nachweisbedarf der nächsten Ziele
 
 | Ziel | Vor einer Abschlussmeldung erforderlich |
