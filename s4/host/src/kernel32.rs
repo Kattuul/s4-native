@@ -363,6 +363,7 @@ fn wait_object(h: u32, timeout: u32) -> u32 {
                 if *st && !is_mutex {
                     if !s.manual {
                         *st = false;
+                        s.set_caller.store(0, Ordering::Relaxed);
                     }
                     return 0;
                 }
@@ -449,7 +450,46 @@ pub fn wait_multiple(c: &Cpu, n: u32, handles_at: u32, all: bool, timeout: u32) 
 }
 
 pub(crate) fn new_signal(manual: bool, initial: bool) -> Arc<Signal> {
-    Arc::new(Signal { state: Mutex::new(initial), cond: Condvar::new(), manual, owner: Mutex::new((0, 0)) })
+    Arc::new(Signal {
+        state: Mutex::new(initial), cond: Condvar::new(), manual,
+        set_caller: AtomicU32::new(0), owner: Mutex::new((0, 0)),
+    })
+}
+
+// Optional title-specific policy installed by the front end for a verified executable.
+// This deliberately differs from Windows ResetEvent for the matching call pair only.
+// Normal ResetEvent semantics are unchanged for every other caller and object.
+static PENDING_EVENT_POLICY: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
+
+pub fn preserve_pending_event_at(reset_caller: u32, set_caller: u32) {
+    let _ = PENDING_EVENT_POLICY.set((reset_caller, set_caller));
+}
+
+pub(crate) fn signal_event(s: &Signal, caller: u32) {
+    {
+        let mut state = s.state.lock().unwrap();
+        s.set_caller.store(caller, Ordering::Relaxed);
+        *state = true;
+    }
+    s.cond.notify_all();
+}
+
+/// Returns true only if a pending auto-reset signal was retained by the policy.
+fn reset_event(s: &Signal, caller: u32, policy: Option<(u32, u32)>) -> bool {
+    let mut state = s.state.lock().unwrap();
+    if let Some((reset_at, set_at)) = policy {
+        if caller == reset_at && !s.manual && *state
+            && s.set_caller.load(Ordering::Relaxed) == set_at && set_at != 0 {
+            return true;
+        }
+    }
+    *state = false;
+    s.set_caller.store(0, Ordering::Relaxed);
+    false
+}
+
+pub(crate) fn clear_event(s: &Signal) {
+    reset_event(s, 0, None);
 }
 
 /// The exit code the guest ended with, for a front end that ends the program itself ([`exit_in_front_end`]).
@@ -727,17 +767,21 @@ pub fn all() -> Vec<Shim> {
         }),
         // events, mutexes, waiting, threads
         shim!("CreateEventA", 4, |_, a| handles::insert(Obj::Event(new_signal(a[1] != 0, a[2] != 0)))),
-        shim!("SetEvent", 1, |_, a| match handles::get(a[0]) {
+        shim!("SetEvent", 1, |c, a| match handles::get(a[0]) {
             Some(Obj::Event(s)) => {
-                *s.state.lock().unwrap() = true;
-                s.cond.notify_all();
+                let caller = if PENDING_EVENT_POLICY.get().is_some() { c.mem.r32(c.esp) } else { 0 };
+                signal_event(&s, caller);
                 1
             }
             _ => 0,
         }),
-        shim!("ResetEvent", 1, |_, a| match handles::get(a[0]) {
+        shim!("ResetEvent", 1, |c, a| match handles::get(a[0]) {
             Some(Obj::Event(s)) => {
-                *s.state.lock().unwrap() = false;
+                let policy = PENDING_EVENT_POLICY.get().copied();
+                let caller = if policy.is_some() { c.mem.r32(c.esp) } else { 0 };
+                if reset_event(&s, caller, policy) && std::env::var_os("S4_WAIT_TRACE").is_some() {
+                    eprintln!("retained pending event t{} handle {:#x} from {caller:#x}", me(), a[0]);
+                }
                 1
             }
             _ => 0,
@@ -1386,4 +1430,70 @@ fn next_find(c: &mut Cpu, h: u32, data: u32, wide: bool) -> u32 {
     g.next += 1;
     fill_find_data(c, data, &n, &m, wide);
     1
+}
+
+#[cfg(test)]
+mod pending_event_tests {
+    use super::*;
+    const POLICY: Option<(u32, u32)> = Some((0x1234, 0x5678));
+
+    #[test]
+    fn pending_event_policy_keeps_only_the_matching_auto_reset_signal() {
+        let event = new_signal(false, false);
+        signal_event(&event, 0x5678);
+        assert!(reset_event(&event, 0x1234, POLICY));
+        let handle = handles::insert(Obj::Event(event.clone()));
+        assert_eq!(wait_object(handle, 0), 0);
+        assert_eq!(wait_object(handle, 0), WAIT_TIMEOUT);
+        handles::close(handle);
+    }
+
+    #[test]
+    fn pending_event_policy_does_not_restore_consumed_or_overwritten_signals() {
+        let event = new_signal(false, false);
+        let handle = handles::insert(Obj::Event(event.clone()));
+        signal_event(&event, 0x5678);
+        assert_eq!(wait_object(handle, 0), 0);
+        assert!(!reset_event(&event, 0x1234, POLICY));
+        assert_eq!(wait_object(handle, 0), WAIT_TIMEOUT);
+
+        signal_event(&event, 0x5678);
+        signal_event(&event, 0); // host-side signal, not the matching guest call
+        assert!(!reset_event(&event, 0x1234, POLICY));
+        assert_eq!(wait_object(handle, 0), WAIT_TIMEOUT);
+
+        signal_event(&event, 0x5678);
+        clear_event(&event); // unconditional reset, e.g. PulseEvent
+        assert_eq!(wait_object(handle, 0), WAIT_TIMEOUT);
+        handles::close(handle);
+    }
+
+    #[test]
+    fn pending_event_policy_is_local_to_each_event() {
+        let render = new_signal(false, false);
+        let other = new_signal(false, false);
+        signal_event(&render, 0x5678);
+        signal_event(&other, 0x5679);
+        assert!(!reset_event(&other, 0x1234, POLICY));
+        assert!(reset_event(&render, 0x1234, POLICY));
+        assert!(*render.state.lock().unwrap());
+        assert!(!*other.state.lock().unwrap());
+    }
+
+    #[test]
+    fn pending_event_policy_keeps_normal_reset_semantics_elsewhere() {
+        let event = new_signal(false, true);
+        assert!(!reset_event(&event, 0x1234, POLICY)); // initial state is not an explicit acknowledgement
+        signal_event(&event, 0x5678);
+        assert!(!reset_event(&event, 0x1235, POLICY));
+        assert!(!*event.state.lock().unwrap());
+        signal_event(&event, 0x5679);
+        assert!(!reset_event(&event, 0x1234, POLICY));
+        signal_event(&event, 0x5678);
+        assert!(!reset_event(&event, 0x1234, None));
+        let manual = new_signal(true, false);
+        signal_event(&manual, 0x5678);
+        assert!(!reset_event(&manual, 0x1234, POLICY));
+        assert!(!*manual.state.lock().unwrap());
+    }
 }

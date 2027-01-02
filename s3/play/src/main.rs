@@ -1765,6 +1765,15 @@ fn main() {
             }
             let path = game.join("S3.EXE");
             let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            // Experiment: the timer's reset must not discard an outstanding render acknowledgement.
+            if std::env::var("S3_KEEP_RENDER_ACK").as_deref() == Ok("1") {
+                if slotnames::sha256_hex(&bytes) == slotmenu::EXE_SHA256 {
+                    s4_host::kernel32::preserve_pending_event_at(0x52313d, 0x42cfad);
+                    eprintln!("render acknowledgement experiment: on");
+                } else {
+                    eprintln!("render acknowledgement experiment: unsupported S3.EXE; off");
+                }
+            }
             w.load("S3.EXE", &bytes);
             // The Indeo 5 codec of the game's movies.
             match std::fs::read(game.join("ir50_32.dll")) {
