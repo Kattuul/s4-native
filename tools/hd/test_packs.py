@@ -597,6 +597,19 @@ class BlenderPack(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'keep-unplanned'):
             self.export([self.entry(1, 13)], 3, keep=True)
 
+    def test_keep_unplanned_copies_the_pictures_of_a_moving_graphic(self):
+        # A moving shadow (kind from 0x80) has one byte per pixel like any other shadow.
+        write_base_pack(self.base, [
+            (100, 0, 1, 13, 0, 1, 2, 3, 4, bytes(3 * 4 * 4)),
+            (200, 0, 0x81, 16, 0, 5, 6, 2, 2, b'\1\2\3\4'),
+            (200, 0, 0x41, 16, 0, 5, 6, 1, 1, b'\5\6\7\x08'),
+        ])
+        out = self.export([self.entry(1, 13)], 2, keep=True)
+        with open(out, 'rb') as f:
+            b = f.read()
+        self.assertEqual(struct.unpack_from('<H', b, 16 + 40 + 8)[0], 0x81)
+        self.assertEqual(b[-8:], b'\1\2\3\4\5\6\7\x08')
+
     def test_the_same_input_gives_the_same_pack(self):
         self.export([self.entry(1, 13), self.entry(0, 16)], 3)
         with open(self.out, 'rb') as f:

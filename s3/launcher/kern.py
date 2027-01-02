@@ -410,7 +410,9 @@ def _paket_faktor(datei: str, groesse: int, _zeit: int) -> int:
     if len(tabelle) != laenge:
         return 0
     for _, kleidung, art, b, h, start in struct.iter_unpack("<IIH10xHHQ8x", tabelle):
-        je_punkt = 1 if art & 255 == 0 else 6 if kleidung else 4
+        # 0 und ab 0x80: Schatten, auch die weiteren Bilder eines bewegten Schattens.
+        schatten = art & 255 == 0 or art & 255 >= 0x80
+        je_punkt = 1 if schatten else 6 if kleidung else 4
         if start % 4 or start + b * h * je_punkt > groesse:
             return 0
     return faktor

@@ -496,6 +496,14 @@ class Dateien(Basis):
         (o / "01.s3hd").unlink()
         self.assertIsNone(kern.hd_pruefen(o))
 
+    def test_bewegter_schatten_ist_unbeschaedigt(self):
+        """Weitere Bilder eines bewegten Schattens (Art ab 0x80) haben wie jeder Schatten ein Byte je Punkt."""
+        d = self.t / "13.s3hd"
+        eintrag = struct.pack("<IIHHHHhhHHQQ", 5, 0, 0x81, 0, 0, 0, 0, 0, 2, 2, 56, 0)
+        for laenge, faktor in ((4, 2), (3, 0)):
+            d.write_bytes(struct.pack("<8sII", b"S3HD0001", 1, 0) + eintrag + bytes(laenge))
+            self.assertEqual(kern._paket_faktor(str(d), d.stat().st_size, laenge), faktor)
+
     def test_lage(self):
         lage = kern.lage_pruefen(ORIGINAL, self.p)
         self.assertTrue(lage.startbereit)

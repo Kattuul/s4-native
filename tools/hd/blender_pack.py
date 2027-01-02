@@ -178,7 +178,8 @@ def main(args=None):
         for e in entries:
             if (e[2], e[3], e[4]) in planned:
                 continue
-            size = e[8] * e[9] * (1 if e[2] == 0 else 6 if e[1] else 4)
+            # 0 and from 0x80: shadows, also the further pictures of a moving one (s3/play/src/hdpack.rs)
+            size = e[8] * e[9] * (1 if e[2] == 0 or e[2] >= 0x80 else 6 if e[1] else 4)
             done.append(((e[0], e[1], e[2], e[3], e[4]), (e[6], e[7], e[8], e[9]), data[e[10]:e[10] + size]))
 
     if not done:

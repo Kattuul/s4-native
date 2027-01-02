@@ -212,6 +212,15 @@ The publication state follows solely from the Git history and remotes, not from 
 
 **Limits:** Map jumps and the first picture after loading take considerably longer than one frame at 75 Hz (13 ms). Lava did not occur on any of the 178 maps checked and was viewed only as a recreated single picture. The game uses factor 2; factor 3 has run only in tests and a comparison program. Nothing was run on processors other than x86-64. After scrolling, individual colour values can deviate by one step from a completely redrawn picture (rounding).
 
+### S3-HD, moving graphics
+
+**Technical context:** A pack of large graphics can hold up to 63 further pictures for a graphic (format: `docs/blender-export.en.md`). `s3/play/src/hd.rs` shows them one after another, each for 64 ms, for example for a waving flag. This affects only the display with `--hd`; game logic and saved games stay untouched. The launcher and `blender_pack.py` also count the further shadows with 1 byte per pixel.
+
+**Evidence (2027-01-02):** 144 Rust tests of `s3-play`, 50 core tests of the launcher and 40 pack tests passed; new among them are two Rust tests, one core test and one pack test for this, all with artificial images. Two runs in the game with a local pack containing a moving flag (500 pictures each) gave 99 % of frame times up to 8.0 and 8.5 ms and no message about damaged packs.
+**Level: confirmed for these tests and runs.**
+
+**Limits:** No building with a moving flag stood in the game runs. Its movement in the game is therefore checked only with artificial images, its display on the monitor not at all.
+
 ### S3-CLOCK
 
 **Technical context:** The game clock is observed through the project's own evaluation `gamestate::current()` and the optional trace `S3_CLOCK_TRACE=1`. The local static evaluation and the series of measurements support the statements on +4 per pass of the map loop, on pausing and on the time base for clicks. Original instructions, exact binary addresses and locations in the lifted code have been removed from the sections S3-CLOCK and S3-DAYNIGHT edited here and from ROADMAP.md. Older sections of this file that were not edited, and other holdings, are unaffected by this and are not classified as cleaned up or fit for publication; local lifted sources, game binaries, logs and frame dumps stay outside the repository.
