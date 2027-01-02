@@ -216,10 +216,10 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 **Technischer Zusammenhang:** Ein Paket großer Grafiken kann zu einer Grafik bis zu 63 weitere Bilder enthalten (Format: `docs/blender-export.md`). `s3/play/src/hd.rs` zeigt sie nacheinander, jedes 64 ms lang, zum Beispiel für eine wehende Fahne. Das betrifft nur die Anzeige mit `--hd`; Spiellogik und Spielstände bleiben unberührt. Launcher und `blender_pack.py` zählen auch die weiteren Schatten mit 1 Byte je Punkt.
 
-**Evidenz (02.01.2027):** 144 Rust-Tests von `s3-play`, 50 Kerntests des Launchers und 40 Pakettests bestanden; neu sind zwei Rust-Tests, ein Kerntest und ein Pakettest dazu, alle mit künstlichen Bildern. Zwei Läufe im Spiel mit einem lokalen Paket mit bewegter Fahne (je 500 Bilder) ergaben 99 % der Bildzeiten bis 8,0 und 8,5 ms und keine Meldung über beschädigte Pakete.
-**Stufe: bestätigt für diese Tests und Läufe.**
+**Evidenz (02.01.2027):** 144 Rust-Tests von `s3-play`, 50 Kerntests des Launchers und 40 Pakettests bestanden; neu sind zwei Rust-Tests, ein Kerntest und ein Pakettest dazu, alle mit künstlichen Bildern. Zwei Läufe im Spiel mit einem lokalen Paket mit bewegter Fahne (je 500 Bilder) ergaben 99 % der Bildzeiten bis 8,0 und 8,5 ms und keine Meldung über beschädigte Pakete. Sichtprüfung durch den Maintainer im laufenden Spiel bei 2560×1440: Die Fahne am Lazarett der Römer weht flüssig.
+**Stufe: bestätigt für diese Tests und Läufe und dieses eine Gebäude.**
 
-**Grenzen:** In den Spielläufen stand kein Gebäude mit bewegter Fahne. Ihre Bewegung im Spiel ist daher nur mit künstlichen Bildern geprüft, ihre Darstellung am Monitor nicht.
+**Grenzen:** In den gemessenen Spielläufen stand kein Gebäude mit bewegter Fahne; die Bildzeiten gelten also ohne sichtbare Fahne. Die Sichtprüfung umfasst ein Gebäude, eine Auflösung und einen Rechner, ohne Messung. Andere bewegte Grafiken wurden im Spiel nicht gesehen.
 
 ### S3-CLOCK
 

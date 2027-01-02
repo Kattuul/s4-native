@@ -216,10 +216,10 @@ The publication state follows solely from the Git history and remotes, not from 
 
 **Technical context:** A pack of large graphics can hold up to 63 further pictures for a graphic (format: `docs/blender-export.en.md`). `s3/play/src/hd.rs` shows them one after another, each for 64 ms, for example for a waving flag. This affects only the display with `--hd`; game logic and saved games stay untouched. The launcher and `blender_pack.py` also count the further shadows with 1 byte per pixel.
 
-**Evidence (2027-01-02):** 144 Rust tests of `s3-play`, 50 core tests of the launcher and 40 pack tests passed; new among them are two Rust tests, one core test and one pack test for this, all with artificial images. Two runs in the game with a local pack containing a moving flag (500 pictures each) gave 99 % of frame times up to 8.0 and 8.5 ms and no message about damaged packs.
-**Level: confirmed for these tests and runs.**
+**Evidence (2027-01-02):** 144 Rust tests of `s3-play`, 50 core tests of the launcher and 40 pack tests passed; new among them are two Rust tests, one core test and one pack test for this, all with artificial images. Two runs in the game with a local pack containing a moving flag (500 pictures each) gave 99 % of frame times up to 8.0 and 8.5 ms and no message about damaged packs. Visual check by the maintainer in the running game at 2560×1440: the flag on the Roman infirmary waves smoothly.
+**Level: confirmed for these tests and runs and this one building.**
 
-**Limits:** No building with a moving flag stood in the game runs. Its movement in the game is therefore checked only with artificial images, its display on the monitor not at all.
+**Limits:** No building with a moving flag stood in the measured game runs, so the frame times apply without a visible flag. The visual check covers one building, one resolution and one computer, without a measurement. Other moving graphics were not seen in the game.
 
 ### S3-CLOCK
 
