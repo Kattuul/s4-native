@@ -184,6 +184,37 @@ Still without work packages and order:
 - Touchscreens and gestures on trackpads
 - Ray tracing or path tracing and Lossless Scaling
 
+## Ideas from the brainstorming (2027-01-02)
+
+The maintainer's ideas. They are not committed to, have no order and no work packages yet; those will be put together next, by effort and complexity. The classification is a first estimate without any investigation in the game.
+
+### Presentation only (fits goal 4)
+
+- **Water at the waterworks:** water visibly flows into the basin next to the building. Animated HD graphics already exist.
+- **Shipbuilding:** improved animation.
+- **Carrying frame:** settlers carry raw materials and goods on a frame instead of in their hands. Decide before the characters are modelled.
+- **Faces:** slightly different faces for each character of a people, to make them feel more alive. It is open whether a character can be recognised permanently and whether the difference is visible at this size.
+
+### Seasons (extends goal 6)
+
+- Seasons in a rhythm whose timing is still to be defined; possibly droughts and the like. So far goal 6 changes graphics only; effects on the game would be new game rules.
+
+### New game rules
+
+These ideas change the game logic and therefore go beyond the goals so far. Before any commitment, the following need to be clarified: feasibility in the lifted `S3.EXE`, pathfinding, computer opponents, saved games, multiplayer and legal questions. They would be optional; the original behaviour would remain the default.
+
+- **Walls with gates**, similar to *Age of Empires II*.
+- **Road building with bridges**, possibly for the Romans only.
+- **Draining swamps** to gain land.
+- **Dams** that also act as a weapon: if the enemy tears them down, a flood wave follows.
+- **Water mills** that may only be built on flowing water.
+- **Quarries in the mountains.**
+- **Horse breeding** in addition to donkey breeding.
+- **Transport carts** for raw materials and goods, pulled by donkeys or horses.
+- **Growing more kinds of food** besides grain.
+- **Warships and fishing boats.**
+- **Lighthouses** that improve the navigation and speed of ships, especially in the dark.
+
 ## Assumptions vs. evidence (overview)
 
 **[Evidenced for the measurement conditions named]** clock starting value 0, +4 steps, median 64 ms under SDL dummy conditions, pause behaviour, the menu cases examined and the reset on loading in the cases checked. **[Evidenced with distinctions]** existing read-only hook paths and the limited writing `slotmenu` precedent. **[Open]** overflow in practice, dependence on the speed setting, further game contexts, motifs relevant to seasons, unit/order structures, saved-game content and long-term LAN synchronisation. **[Assumption]** that the original has no day-night cycle and that goal 7 can be limited to single player. **[Open for legal review]** older analysis documents, address constants in the code, commit messages and Git history.
