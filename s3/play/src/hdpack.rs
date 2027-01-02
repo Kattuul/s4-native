@@ -23,6 +23,10 @@
 //! (64 bits, a multiple of 4), 8 bytes nothing. Pixels: RGBA for a picture, followed by brightness and share of the
 //! clothes (a byte each) if there are any; the coverage (a byte) for a shadow.
 //!
+//! **Moving graphics.** A graphic may have up to 63 further pictures, for example of a flag: entries with the same
+//! offset and the kinds 0x41, 0x42, … (pictures) or 0x81, 0x82, … (shadows), without gaps. The graphic itself is the
+//! first picture; each is shown for 64 ms, then it starts over. Programs that do not know these kinds show the first.
+//!
 //! `S3HD0001`, a count, 4 bytes nothing, then 40 bytes per graphic: the graphic's offset in the game's file, the offset
 //! of the clothes it contains (0: none), kind (0 shadow, 1 picture), sequence and picture number (16 bits each), 2 bytes
 //! nothing, left and top edge (16 bits, in the game's pixels from the object's position), width and height (16 bits, in
@@ -90,6 +94,22 @@ impl Large {
     }
 }
 
+/// How long each picture of a moving graphic is shown, in ms.
+const STEP: u128 = 64;
+/// The further pictures of a moving graphic have its offset and these kinds plus their number (1 to 63).
+/// A program that does not know them shows the graphic itself, which is picture 0.
+const MOVING_PICTURE: u8 = 0x40;
+const MOVING_SHADOW: u8 = 0x80;
+
+fn is_shadow(kind: u8) -> bool {
+    kind == 0 || kind >= MOVING_SHADOW
+}
+
+/// The one of `pictures` to show `ms` after the start.
+pub fn moment(pictures: &[Arc<Large>], ms: u128) -> &Arc<Large> {
+    &pictures[(ms / STEP) as usize % pictures.len()]
+}
+
 /// By kind and offset.
 type Pack = HashMap<(u8, u32), Arc<Large>>;
 
@@ -130,13 +150,13 @@ fn parse(b: &'static [u8], name: &str, or: &str) -> Option<(Pack, usize)> {
         let (x, y) = (u16(e + 16) as i16 as i32, u16(e + 18) as i16 as i32);
         let (w, h) = (u16(e + 20) as usize, u16(e + 22) as usize);
         let at = u32(e + 24) as usize | (u32(e + 28) as usize) << 32;
-        let size = w * h * if kind == 0 { 1 } else if clothes != 0 { 6 } else { 4 };
+        let size = w * h * if is_shadow(kind) { 1 } else if clothes != 0 { 6 } else { 4 };
         let Some(pixels) = at.checked_add(size).and_then(|end| b.get(at..end)).filter(|_| at % 4 == 0) else {
             say!("hd: {name} ist bei Grafik {i} beschädigt", "hd: {name} is damaged at graphic {i}");
             continue;
         };
         let clothes = (clothes != 0).then_some(clothes);
-        out.insert((kind, offset), Arc::new(Large { w, h, x, y, clothes, shadow: kind == 0, pixels, spans: OnceLock::new() }));
+        out.insert((kind, offset), Arc::new(Large { w, h, x, y, clothes, shadow: is_shadow(kind), pixels, spans: OnceLock::new() }));
     }
     Some((out, factor))
 }
@@ -260,6 +280,26 @@ impl Packs {
             }
         }
         self.graphic(file, kind, offset, None)
+    }
+
+    /// All pictures of a graphic that moves by itself, like a flag; empty for the others. They all come from the
+    /// pack that [`Packs::find`] takes the graphic from, so a season never mixes with the pack without one.
+    pub fn moving(&mut self, file: u8, kind: u8, offset: u32) -> Vec<Arc<Large>> {
+        let more = match kind {
+            0 => MOVING_SHADOW,
+            1 => MOVING_PICTURE,
+            _ => return Vec::new(),
+        };
+        let mut from = self.season;
+        let mut first = self.graphic(file, kind, offset, from);
+        if first.is_none() && from.is_some() {
+            from = None;
+            first = self.graphic(file, kind, offset, from);
+        }
+        let Some(first) = first else { return Vec::new() };
+        let mut all = vec![first];
+        all.extend((1..64).map_while(|i| self.graphic(file, more + i, offset, from)));
+        if all.len() > 1 { all } else { Vec::new() }
     }
 
     /// The graphic from one pack file, read on first use. A season pack that is not there is no error: that is the
@@ -519,5 +559,19 @@ pub mod tests {
         p.set_season(Season::Summer);
         assert!(p.find(10, 1, 200).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_moving_graphic_has_all_its_pictures() {
+        let g = |offset, kind, n: usize, v| Graphic { offset, clothes: 0, kind, at: (0, 0), size: (2, 2), pixels: vec![v; n] };
+        let mut p = Packs::from_bytes(10, 2, &pack(&[g(5, 1, 16, 10), g(5, 0x41, 16, 11), g(5, 0x42, 16, 12), g(7, 0, 4, 1), g(7, 0x81, 4, 2), g(9, 1, 16, 3), g(9, 0x42, 16, 4)]));
+        let all = p.moving(10, 1, 5);
+        assert_eq!(all.len(), 3);
+        let seen: Vec<u32> = [0, 63, 64, 128, 191, 192].iter().map(|&ms| moment(&all, ms).colour()[0] & 255).collect();
+        assert_eq!(seen, [10, 10, 11, 12, 12, 10]);
+        let shadows = p.moving(10, 0, 7);
+        assert_eq!((shadows.len(), shadows[1].shadow(), shadows[1].span(0)), (2, &[2u8; 4][..], (0, 2)));
+        // A gap ends the movement, and most graphics stand still.
+        assert!(p.moving(10, 1, 9).is_empty() && p.moving(10, 1, 7).is_empty() && p.moving(10, 2, 5).is_empty());
     }
 }

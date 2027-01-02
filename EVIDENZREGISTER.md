@@ -212,6 +212,15 @@ Der Veröffentlichungsstand ergibt sich allein aus Git-Historie und Remotes, nic
 
 **Grenzen:** Kartensprünge und das erste Bild nach dem Laden dauern deutlich länger als ein Bild bei 75 Hz (13 ms). Lava kam auf keiner der 178 geprüften Karten vor und wurde nur als nachgestelltes Einzelbild angesehen. Das Spiel nutzt Faktor 2; Faktor 3 ist nur in Tests und einem Vergleichsprogramm gelaufen. Auf anderen Prozessoren als x86-64 wurde nichts ausgeführt. Nach dem Scrollen können einzelne Farbwerte um eine Stufe von einem ganz neu gezeichneten Bild abweichen (Rundung).
 
+### S3-HD, bewegte Grafiken
+
+**Technischer Zusammenhang:** Ein Paket großer Grafiken kann zu einer Grafik bis zu 63 weitere Bilder enthalten (Format: `docs/blender-export.md`). `s3/play/src/hd.rs` zeigt sie nacheinander, jedes 64 ms lang, zum Beispiel für eine wehende Fahne. Das betrifft nur die Anzeige mit `--hd`; Spiellogik und Spielstände bleiben unberührt. Launcher und `blender_pack.py` zählen auch die weiteren Schatten mit 1 Byte je Punkt.
+
+**Evidenz (02.01.2027):** 144 Rust-Tests von `s3-play`, 50 Kerntests des Launchers und 40 Pakettests bestanden; neu sind zwei Rust-Tests, ein Kerntest und ein Pakettest dazu, alle mit künstlichen Bildern. Zwei Läufe im Spiel mit einem lokalen Paket mit bewegter Fahne (je 500 Bilder) ergaben 99 % der Bildzeiten bis 8,0 und 8,5 ms und keine Meldung über beschädigte Pakete.
+**Stufe: bestätigt für diese Tests und Läufe.**
+
+**Grenzen:** In den Spielläufen stand kein Gebäude mit bewegter Fahne. Ihre Bewegung im Spiel ist daher nur mit künstlichen Bildern geprüft, ihre Darstellung am Monitor nicht.
+
 ### S3-CLOCK
 
 **Technischer Zusammenhang:** Die Spieluhr wird über die projekteigene Auswertung `gamestate::current()` und den optionalen Trace `S3_CLOCK_TRACE=1` beobachtet. Die lokale statische Auswertung und die Messreihe stützen die Aussagen zu +4 pro Map-Loop-Durchlauf, Pause und Klick-Zeitbasis. Originalinstruktionen, genaue Binäradressen und Lift-Fundstellen sind aus den hier bearbeiteten Abschnitten S3-CLOCK und S3-DAYNIGHT sowie aus ROADMAP.md entfernt. Unbearbeitete ältere Abschnitte dieser Datei und andere Bestände bleiben davon unberührt und sind nicht als bereinigt oder veröffentlichtungsfähig eingestuft; lokale Lift-Quellen, Spiel-Binaries, Logs und Frame-Dumps bleiben außerhalb des Repositories.

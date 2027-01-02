@@ -46,6 +46,12 @@ Ohne `--keep-unplanned` enthält das Ergebnis **nur** die geplanten Einträge (e
 
 Fehlerfälle brechen mit klarer Meldung ab und schreiben nichts: ungültiger Faktor, `render_scale` kein Vielfaches, unbekannter oder mehrdeutiger Schlüssel, doppelte Planeinträge, falsche Bildgröße, leeres Bild, Position/Größe passt nicht ins Packformat, Kleider ohne `light`/`share`.
 
+## Bewegte Grafiken
+
+Eine Grafik kann sich von selbst bewegen, zum Beispiel eine Fahne. Dazu enthält das Paket neben dem gewöhnlichen Eintrag bis zu 63 weitere Bilder: gleicher Offset, als Art `0x40 + i` für ein Bild und `0x80 + i` für einen Schatten, mit i ab 1 und ohne Lücke. Der gewöhnliche Eintrag ist das erste Bild; jedes Bild steht 64 ms, danach beginnt die Folge von vorn. Ein Schatten hat auch hier 1 Byte je Punkt. Fassungen von `s3play` ohne diese Ergänzung zeigen nur das erste Bild. Alle Bilder kommen aus demselben Paket, Jahreszeitenpakete mischen sich nicht mit dem Paket ohne Jahreszeit (`s3/play/src/hdpack.rs`, Test `a_moving_graphic_has_all_its_pictures`).
+
+`blender_pack.py` legt solche Bilder nicht neu an: `kind` im Plan benennt immer einen Eintrag des Basispakets. Mit `--keep-unplanned` kopiert es vorhandene weitere Bilder unverändert mit.
+
 ## Fallback-Semantik bei partiellen Paketen (verbindlich seit AP 4K-02, in AP 4K-04 gepinnt)
 
 Ein Paket wird nur verwendet, wenn sein erklärter Faktor zu `--hd-factor` passt; sonst gilt es als leer (einmalige zweisprachige Meldung), und ein 2×-Paket wird niemals still als 3× gelesen. Innerhalb eines passenden Pakets gilt die Rückgriffskette **je Grafik**: Jahreszeitenpaket mit passendem Faktor → Paket ohne Jahreszeit mit passendem Faktor → eigene Grafik des Spiels, um den Faktor des Composers vergrößert (`s3/play/src/hdpack.rs`, Tests `a_partial_pack_falls_back_per_graphic`, `a_pack_of_another_factor_is_not_used`).

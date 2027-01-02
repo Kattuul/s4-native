@@ -46,6 +46,12 @@ Without `--keep-unplanned` the result contains **only** the planned entries (a p
 
 Error cases stop with a clear message and write nothing: invalid factor, `render_scale` not a multiple, unknown or ambiguous key, duplicate plan entries, wrong picture size, empty picture, position/size not fitting the pack format, clothes without `light`/`share`.
 
+## Moving graphics
+
+A graphic can move by itself, for example a flag. For this the pack holds up to 63 further pictures besides the usual entry: the same offset, and as kind `0x40 + i` for a picture and `0x80 + i` for a shadow, with i from 1 and without gaps. The usual entry is the first picture; each picture is shown for 64 ms, then the sequence starts over. A shadow has 1 byte per pixel here too. Versions of `s3play` without this addition show only the first picture. All pictures come from the same pack; season packs do not mix with the pack without a season (`s3/play/src/hdpack.rs`, test `a_moving_graphic_has_all_its_pictures`).
+
+`blender_pack.py` does not create such pictures: `kind` in the plan always names an entry of the base pack. With `--keep-unplanned` it copies existing further pictures over unchanged.
+
 ## Fallback semantics for partial packs (binding since AP 4K-02, pinned in AP 4K-04)
 
 A pack is only used when its declared factor equals `--hd-factor`; otherwise it counts as empty (one-time bilingual notice), and a 2× pack is never silently read as 3×. Within a matching pack the fallback chain holds **per graphic**: season pack with matching factor → pack without season with matching factor → the game's own graphic, enlarged by the composer's factor (`s3/play/src/hdpack.rs`, tests `a_partial_pack_falls_back_per_graphic`, `a_pack_of_another_factor_is_not_used`).

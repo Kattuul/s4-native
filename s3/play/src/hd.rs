@@ -611,6 +611,8 @@ pub struct Composer {
     sprites: Vec<Arc<Sprite>>,
     /// The large graphic of each sprite.
     large: Vec<Option<Arc<Large>>>,
+    /// The sprites whose large graphic moves by itself, with its pictures.
+    moving: Vec<(usize, Vec<Arc<Large>>)>,
     expand: Vec<u32>,
     threads: usize,
     /// S3_HD_CHECK=1: no large graphics, and every picture is compared with the game's, enlarged by the factor.
@@ -840,6 +842,7 @@ impl Composer {
             seasons: Seasons::default(),
             sprites: Vec::new(),
             large: Vec::new(),
+            moving: Vec::new(),
             expand,
             threads,
             check: false,
@@ -902,6 +905,7 @@ impl Composer {
         }
         self.packs.set_season(want);
         self.large.clear();
+        self.moving.clear();
     }
 
     /// The game's frame `f`, which shows the scene `id` (0: none) and `texts`, in the factor's size; `out` is a frame to reuse.
@@ -982,6 +986,14 @@ impl Composer {
         for i in self.large.len()..self.sprites.len() {
             let s = &self.sprites[i];
             self.large.push(self.packs.find(s.file, s.kind, s.offset));
+            let pictures = self.packs.moving(s.file, s.kind, s.offset);
+            if !pictures.is_empty() {
+                self.moving.push((i, pictures));
+            }
+        }
+        let ms = self.started.elapsed().as_millis();
+        for (i, pictures) in &self.moving {
+            self.large[*i] = Some(crate::hdpack::moment(pictures, ms).clone());
         }
         let (mut plan, mut own) = (Vec::new(), false);
         if let Some(s) = scene {
@@ -2008,5 +2020,19 @@ mod tests {
         assert_eq!(at_k(&out, 30, 30, 3), white);
         assert_eq!(at_k(&out, 31, 30, 3), mix(back, white, 129));
         assert_eq!(at_k(&out, 30, 31, 3), back);
+    }
+
+    #[test]
+    fn a_moving_graphic_shows_the_picture_of_the_moment() {
+        let g = |kind, v| Graphic { offset: 5, clothes: 0, kind, at: (0, 0), size: (2, 2), pixels: [v, v, v, 255].repeat(4) };
+        let packs = Packs::from_bytes(10, 2, &pack(&[g(1, 10), g(0x41, 20), g(0x42, 30)]));
+        let mut c = composer(Ground::Hard, packs, vec![full(PICTURE, 5, (4, 4), (0, 0), 1)]);
+        let s = scene(vec![entry(0, PICTURE, 10, 22)]);
+        let f = frame(&c, &s);
+        // In the middle of each picture, so that a slow computer does not matter; the last one is the first again.
+        for (ms, colour) in [(20, 0xff0a_0a0a), (84, 0xff14_1414), (148, 0xff1e_1e1e), (212, 0xff0a_0a0a)] {
+            c.started = std::time::Instant::now() - std::time::Duration::from_millis(ms);
+            assert_eq!(at(&c.compose(&f, Some(&s), None), 20, 44), colour, "{ms}");
+        }
     }
 }
