@@ -201,6 +201,37 @@ Noch ohne Arbeitspakete und Reihenfolge:
 - Touchscreens und Gesten auf Trackpads
 - Raytracing oder Pathtracing und Lossless Scaling
 
+## Ideensammlung aus dem Brainstorming (02.01.2027)
+
+Ideen des Maintainers. Sie sind noch nicht zugesagt, haben keine Reihenfolge und keine Arbeitspakete; diese werden als Nächstes nach Aufwand und Komplexität geschnürt. Die Einordnung ist eine erste Einschätzung ohne Untersuchung am Spiel.
+
+### Nur Darstellung (passt zu Ziel 4)
+
+- **Wasser am Wasserwerk:** Wasser fließt sichtbar in das Becken am Gebäude. Bewegte HD-Grafiken gibt es schon.
+- **Schiffsbau:** verbesserte Animation.
+- **Tragegestell:** Siedler tragen Rohstoffe und Waren auf einem Gestell statt in den Händen. Vor dem Modellieren der Figuren entscheiden.
+- **Gesichter:** leicht abweichende Gesichter je Figur eines Volkes für mehr Lebendigkeit. Offen ist, ob sich eine Figur dauerhaft wiedererkennen lässt und ob man den Unterschied bei der Figurengröße sieht.
+
+### Jahreszeiten (ergänzt Ziel 6)
+
+- Jahreszeiten in einem Rhythmus, der noch zeitlich festzulegen ist; eventuell auch Dürreperioden und Ähnliches. Ziel 6 ändert bisher nur die Grafik; Folgen für das Spiel wären neue Spielregeln.
+
+### Neue Spielregeln
+
+Diese Ideen ändern die Spiellogik und gehen damit über die bisherigen Ziele hinaus. Vor jeder Zusage sind zu klären: Machbarkeit in der gehobenen `S3.EXE`, Wegfindung, Computergegner, Spielstände, Mehrspieler und rechtliche Fragen. Sie wären abschaltbar; das Originalverhalten bliebe Standard.
+
+- **Mauern mit Toren**, ähnlich wie in *Age of Empires II*.
+- **Straßenbau mit Brücken**, eventuell nur für die Römer.
+- **Sümpfe trockenlegen**, um Land zu gewinnen.
+- **Staudämme**, die auch als Waffe wirken: Reißt der Gegner sie ein, entsteht eine Flutwelle.
+- **Wassermühlen**, die nur an Fließgewässern gebaut werden dürfen.
+- **Steinbrüche in Gebirgen.**
+- **Pferdezucht** als Ergänzung zur Eselzucht.
+- **Transportkarren** für Rohstoffe und Waren, gezogen von Eseln oder Pferden.
+- **Anbau weiterer Lebensmittel** neben Getreide.
+- **Kriegsschiffe und Fischerboote.**
+- **Leuchttürme**, die Navigation und Geschwindigkeit der Schiffe verbessern, vor allem im Dunkeln.
+
 ## Annahmen vs. Belegtes (Übersicht)
 
 **[Belegt für die genannten Messbedingungen]** Uhr-Startwert 0, +4-Schritte, Median 64 ms unter SDL-Dummy-Bedingungen, Pause-Verhalten, untersuchten Menü-Fälle und Lade-Reset in den geprüften Fällen. **[Belegt differenziert]** vorhandene lesende Hook-Pfade und der begrenzte schreibende `slotmenu`-Präzedenzfall. **[Offen]** Überlauf in der Praxis, Geschwindigkeitsabhängigkeit, weitere Spielkontexte, saisonrelevante Motive, Einheiten-/Auftragsstrukturen, Savegame-Inhalt und LAN-Langzeitsynchronisation. **[Annahme]** ein fehlender Original-Tag-Nacht-Zyklus und die Beschränkbarkeit von Ziel 7 auf den Einzelspieler. **[Offen zur rechtlichen Prüfung]** ältere Analyse-Doku, Adresskonstanten im Code, Commit-Nachrichten und Git-History.
