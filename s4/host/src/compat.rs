@@ -227,10 +227,9 @@ pub fn all() -> Vec<Shim> {
         }),
         sh!("kernel32.dll", "PulseEvent", 1, |_, a| {
             let Some(Obj::Event(s)) = handles::get(a[0]) else { return 0 };
-            *s.state.lock().unwrap() = true;
-            s.cond.notify_all();
+            crate::kernel32::signal_event(&s, 0);
             std::thread::yield_now();
-            *s.state.lock().unwrap() = false;
+            crate::kernel32::clear_event(&s);
             1
         }),
         // (flags, source, message id, language, buffer, size, arguments)

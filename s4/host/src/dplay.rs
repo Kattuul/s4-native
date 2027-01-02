@@ -287,8 +287,7 @@ impl Net {
             q.push_back((from, msg));
             if let Some(p) = self.players.get(&to) {
                 if let Some(Obj::Event(s)) = handles::get(p.event) {
-                    *s.state.lock().unwrap() = true;
-                    s.cond.notify_all();
+                    crate::kernel32::signal_event(&s, 0);
                 }
             }
         }

@@ -14,6 +14,8 @@ pub struct Signal {
     pub state: Mutex<bool>,
     pub cond: Condvar,
     pub manual: bool,
+    /// Caller of the most recent explicit event signal; guarded by state.
+    pub(crate) set_caller: std::sync::atomic::AtomicU32,
     /// Mutexes: (owner thread id, recursion count).
     pub owner: Mutex<(u32, u32)>,
 }
